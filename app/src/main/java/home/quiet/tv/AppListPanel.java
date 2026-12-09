@@ -578,7 +578,7 @@ final class AppListPanel extends ManagementPanel {
         String title=action==AppOperations.Action.UNINSTALL?"卸载应用":action.label;
         addAction(actions,title,glyph,()->confirmOperation(app,action));
     }
-    private boolean canHide(AppRepository.App app){return operations.hidingProtection(app).isEmpty()&&new ChildModeStore(this).eligible(app.pkg)&&AppCoverPolicy.allowed(this,app.pkg);}
+    private boolean canHide(AppRepository.App app){return operations.hidingProtection(app).isEmpty()&&new ChildModeStore(this).hideEligible(app.pkg)&&AppCoverPolicy.allowed(this,app.pkg);}
     private void confirmHideApp(AppRepository.App app){
         if(busy)return;
         if(!canHide(app)||new ChildModeStore(this).hidden(app.pkg)){error("此应用必须保留或已不可用");return;}

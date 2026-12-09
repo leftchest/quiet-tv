@@ -109,7 +109,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private String protection(){AppRepository.App app=metadata(pkg);return app==null?"保留桌面管理入口":new AppOperations(this).protection(app);}
     private boolean canHide(){
         AppRepository.App app=metadata(pkg);
-        return app!=null && new AppOperations(this).hidingProtection(app).isEmpty() && new ChildModeStore(this).eligible(pkg) && new HomeAppCatalog(this).launchable().containsKey(pkg);
+        return app!=null && new AppOperations(this).hidingProtection(app).isEmpty() && new ChildModeStore(this).hideEligible(pkg) && new HomeAppCatalog(this).launchable().containsKey(pkg);
     }
     private void content(String page,String title){
         endMenu("open_"+page);

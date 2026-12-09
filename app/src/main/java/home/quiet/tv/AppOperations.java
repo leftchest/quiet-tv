@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.content.Context;
+import android.content.pm.*;
 import android.os.Build;
 import java.io.*;
 import java.util.*;
@@ -20,17 +21,15 @@ final class AppOperations {
     private String protection(AppRepository.App app,boolean packageManagement){
         if(Arrays.asList("android","com.android.systemui","com.android.settings","com.android.tv.settings","com.android.packageinstaller","com.google.android.packageinstaller","com.android.permissioncontroller","com.google.android.permissioncontroller").contains(app.pkg))return "系统核心组件只读";
         if(app.pkg.equals(context.getPackageName()) || app.pkg.equals("home.quiet.tv.test"))return "Quiet TV 与管理验证组件只读";
-        if(home.quiet.proxy.ProxyContract.isPackage(app.pkg))return "HOME 代理请先恢复系统原桌面，再通过系统设置处理";
+        if(packageManagement && home.quiet.proxy.ProxyContract.isPackage(app.pkg))return "HOME 代理请先恢复系统原桌面，再通过系统设置处理";
         if(new HomeGuardState(context,false).protects(app.pkg,presets))return "此原桌面或依赖必须保留";
         if(packageManagement && app.system && presets.app(app.pkg)==null)return "关键组件或用途未确认的预装包只读";
-        if(isHome(app.pkg))return "桌面组件请通过桌面配置与恢复原桌面处理";
+        if(packageManagement && isCurrentHome(app.pkg))return "当前桌面请通过桌面配置与恢复原桌面处理";
         return "";
     }
-    private Set<String> homePackages;
-    private boolean isHome(String pkg){
-        if(presets.home().startsWith(pkg+"/"))return true;
-        if(homePackages==null){Set<String> values=new HashSet<>();for(android.content.pm.ResolveInfo value:context.getPackageManager().queryIntentActivities(HomeController.homeIntent(),HomeController.METADATA))if(value.activityInfo!=null)values.add(value.activityInfo.packageName);homePackages=values;}
-        return homePackages.contains(pkg);
+    private boolean isCurrentHome(String pkg){
+        ResolveInfo home=context.getPackageManager().resolveActivity(HomeController.homeIntent(),PackageManager.MATCH_DEFAULT_ONLY);
+        return home!=null && home.activityInfo!=null && pkg.equals(home.activityInfo.packageName);
     }
     enum Action {
         ENABLE("重新启用"), DISABLE("禁用"), UNINSTALL("卸载"), RESTORE("恢复安装");

@@ -100,14 +100,18 @@ final class ChildModeStore {
         }
     }
     boolean grant(String pkg,long amount){synchronized(LOCK){ChildModePolicy.Rule r=rule(pkg);r.grant(amount);return save(pkg,r);}}
-    boolean eligible(String pkg){
+    boolean hideEligible(String pkg){
         if(pkg.equals(context.getPackageName()) || pkg.startsWith("home.quiet.tv."))return false;
         PackageManager pm=context.getPackageManager();
-        for(ResolveInfo home:pm.queryIntentActivities(HomeController.homeIntent(),0))if(home.activityInfo!=null && pkg.equals(home.activityInfo.packageName))return false;
         try{ApplicationInfo info=pm.getApplicationInfo(pkg,0);if(!info.enabled || !AppAvailability.installed(pm,info))return false;
             for(String action:new String[]{android.provider.Settings.ACTION_SETTINGS,android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS})for(ResolveInfo setting:pm.queryIntentActivities(new Intent(action),0))if(setting.activityInfo!=null && pkg.equals(setting.activityInfo.packageName))return false;
             return !new HomeGuardState(context).protects(pkg);
         }catch(PackageManager.NameNotFoundException e){return false;}
+    }
+    boolean eligible(String pkg){
+        if(!hideEligible(pkg))return false;
+        for(ResolveInfo home:context.getPackageManager().queryIntentActivities(HomeController.homeIntent(),0))if(home.activityInfo!=null && pkg.equals(home.activityInfo.packageName))return false;
+        return true;
     }
     void fault(String reason){if(!reason.equals(fault()))DiagnosticLog.info("child.timer.fault","recorded="+!reason.isEmpty());commit(preferences.edit().putString("timerFault",reason));ChildUsageService.changed();}
     String fault(){return preferences.getString("timerFault","");}
