@@ -256,12 +256,20 @@ public final class HomeAppActionsActivity extends ManagementUi {
         if(fromDock)positionDockMenu();
         View requested=retainedFocus.isEmpty()?null:menuBox.findViewWithTag(retainedFocus);
         if(requested==null||!requested.isEnabled())requested=focus;
+        if(requested==null||!requested.isEnabled())requested=firstEnabledMenuOption();
         retainedFocus="";
         AppMenu current=menuBox;
         View target=requested;
         current.record("show","");
         OneShotPreDrawListener.add(current,()->focusMenu(current,target));
         dialog.show();
+    }
+    private View firstEnabledMenuOption(){
+        for(int i=0;i<box.getChildCount();i++){
+            View child=box.getChildAt(i);
+            if(child.isEnabled()&&child.getVisibility()==View.VISIBLE)return child;
+        }
+        return null;
     }
     private void positionDockMenu(){
         android.util.DisplayMetrics display=getResources().getDisplayMetrics();
