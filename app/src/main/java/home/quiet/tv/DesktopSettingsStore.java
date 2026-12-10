@@ -100,7 +100,9 @@ final class DesktopSettingsStore {
     boolean recentApps(){return preferences.getBoolean("recent-apps",false);}
     boolean autoOpenUsb(){return preferences.getBoolean("auto-open-usb",false);}
     boolean hideHomeAppsOnSecondScreen(){return preferences.getBoolean("hide-home-apps-on-second-screen",false);}
-    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+secondFollowHome()+":"+secondGridLimit()+":"+hideHomeAppsOnSecondScreen()+":"+iconShape()+":"+secondIconShape();}
+    // With no Home app area there is no Dock whose entries could be hidden on the second screen.
+    boolean effectiveHideHomeAppsOnSecondScreen(){return showHomeApps()&&hideHomeAppsOnSecondScreen();}
+    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+secondFollowHome()+":"+secondGridLimit()+":"+effectiveHideHomeAppsOnSecondScreen()+":"+iconShape()+":"+secondIconShape();}
     boolean showWatchTv(){return preferences.getBoolean("show-watch-tv",false);}
     static final String[] CONTROL_VISIBILITY={"always","focus"};
     String quickControlVisibility(){return "focus".equals(preferences.getString("quick-control-visibility","always"))?"focus":"always";}

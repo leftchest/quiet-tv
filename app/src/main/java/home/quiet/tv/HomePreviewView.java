@@ -178,7 +178,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         DesktopSettingsStore settings=new DesktopSettingsStore(context);final String shape=string(settings,"icon-shape"),secondShape=secondShape(settings);
         final int dockLimit=number(settings,"dock-limit"),columns=secondColumns(settings);
         final HomeActivity.GridMetrics gridMetrics=gridMetrics(settings);
-        boolean draftGrid=settings.showHomeApps()&&settings.hideHomeAppsOnSecondScreen()&&dockLimit!=settings.appearance("dock-limit");
+        boolean draftGrid=settings.effectiveHideHomeAppsOnSecondScreen()&&dockLimit!=settings.appearance("dock-limit");
         if(applied!=null&&applied.key.equals(key)){if(pendingKey!=null){++generation;pendingKey=null;}return;}
         HomePreviewCache.Scene saved=cache.scene(),previous=applied!=null?applied:saved;
         HomePreviewCache.Scene local=previous!=null&&previous.key.sameApps(key)?new HomePreviewCache.Scene(key,previous.art,previous.names,previous.gridArt,previous.gridNames,previous.ids,previous.gridIds):draftGrid?null:HomeActivity.previewScene(key,columns,shape,secondShape,gridMetrics);
@@ -193,7 +193,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
                 ArrayList<HomeAppCatalog.Entry> catalogApps=new HomeAppCatalog(context).desktop(packages);Map<String,Bitmap> artwork=new HashMap<>();
                 for(String pkg:packages)for(HomeAppCatalog.Entry app:catalogApps)if(pkg.equals(app.id)){ids.add(pkg);names.add(app.label);Bitmap image=previewEntry(context,app,shape);art.add(image);artwork.put(pkg,image);break;}
                 ArrayList<String> orderedIds=HomeOrderStore.project(new HomeOrderStore(context).displayOrder(),HomeAppCatalog.gridIds(catalogApps));
-                orderedIds=HomeAppCatalog.gridIds(orderedIds,packages,dockLimit,settings.showHomeApps(),settings.hideHomeAppsOnSecondScreen());
+                orderedIds=HomeAppCatalog.gridIds(orderedIds,packages,dockLimit,settings.showHomeApps(),settings.effectiveHideHomeAppsOnSecondScreen());
                 for(String id:previewGridIds(orderedIds,columns,gridMetrics))for(HomeAppCatalog.Entry app:catalogApps)if(id.equals(app.id)){
                     gridIds.add(id);gridNames.add(app.label);Bitmap image=AppFolderStore.isFolder(id)?null:artwork.get(id);gridArt.add(image!=null?image:previewEntry(context,app,secondShape));break;
                 }

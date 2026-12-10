@@ -10,6 +10,7 @@ import java.util.*;
 /** Inline options preview on focus; confirmation alone saves a choice. */
 final class DisplayAppearanceChoice extends LinearLayout {
     static final float LAYOUT_BUTTON_INSET=9.6f, LAYOUT_BUTTON_GAP=6, LAYOUT_BUTTON_HEIGHT=42;
+    static final float LABEL_INSET=12;
     interface Preview {void value(String key,Object value);void clear(String key);}
     interface Access {String read();void save(String value)throws IOException;}
     interface Failure {void failed(String message);}
@@ -54,7 +55,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
         expandedContent=null;
         if(trigger!=null&&!inline&&!optionsOnly){for(int i=getChildCount()-1;i>=0;i--)if(getChildAt(i)!=trigger)removeViewAt(i);}else{trigger=null;removeAllViews();}
         boolean matchLayoutButtons="quick-control-visibility".equals(key);
-        int captionInset=p(16);
+        int captionInset=ui.px(LABEL_INSET);
         int optionInset=matchLayoutButtons?ui.px(LAYOUT_BUTTON_INSET):captionInset;
         rows.clear();setPadding(inline?optionInset:0,inline?p(12):0,inline?optionInset:0,inline?p(12):0);pendingLabel=null;
         if(inline){

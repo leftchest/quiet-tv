@@ -190,7 +190,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         homeButtonRow.setOnClickListener(v->homeButtons.show(null));
 
         LinearLayout dock=group(controls,Section.APPS);
-        choice(dock,"home-apps",tr("首页应用区域","Home app area"));
+        DesktopSettingsRow homeApps=choice(dock,"home-apps",tr("首页应用区域","Home app area"));
+        homeApps.setPadding(px(DisplayAppearanceChoice.LABEL_INSET),0,homeApps.getPaddingRight(),homeApps.getPaddingBottom());
         appearanceChoice(dock,"app-title-position",tr("首页应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
         appearanceChoice(dock,DesktopSettingsStore.APP_FOCUS_STYLE,tr("应用焦点样式","App focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
             chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
@@ -656,6 +657,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         updatePreviewInsets();
         for(WallpaperAdjustment adjustment:adjustments.values())if(!adjustment.draft.editing())adjustment.render(adjustment.committed());
         for(Map.Entry<String,DesktopSettingsRow> entry:choices.entrySet())entry.getValue().checked(checked(entry.getKey()));
+        DesktopSettingsRow hideSecond=choices.get("hide-home-apps-on-second-screen");
+        if(hideSecond!=null)hideSecond.available(desktopStore.showHomeApps());
         refreshWeatherRow();
         boolean weatherVisible=weatherStore.enabled(),timeVisible=desktopStore.showTime(),dateVisible=desktopStore.showDate();
         weatherRow.setVisibility(weatherVisible?View.VISIBLE:View.GONE);

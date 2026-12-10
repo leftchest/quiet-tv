@@ -1234,7 +1234,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 fullAppOrder.clear();fullAppOrder.addAll(gridOrder);
                 for(String pkg:pinned)for(App app:found)if(pkg.equals(app.pkg)&&nextDock.size()<desktopSettings.appearance("dock-limit"))nextDock.add(app);
                 HashMap<String,App> byId=new HashMap<>();for(App app:found)byId.put(app.pkg,app);
-                for(String id:HomeAppCatalog.gridIds(gridOrder,pinned,desktopSettings.appearance("dock-limit"),homeAppsVisible,desktopSettings.hideHomeAppsOnSecondScreen()))nextApps.add(byId.get(id));
+                for(String id:HomeAppCatalog.gridIds(gridOrder,pinned,desktopSettings.appearance("dock-limit"),homeAppsVisible,desktopSettings.effectiveHideHomeAppsOnSecondScreen()))nextApps.add(byId.get(id));
                 if(folderOverlay!=null)folderOverlay.refresh(byId.get(folderOverlay.folderId()));
                 previewCatalog=Collections.unmodifiableMap(new HashMap<>(byId));previewCatalogRevision=packageRevision;homeHeader.refreshFolderShortcut();
                 // Keep an actionable empty state on HOME, without saving it as a pinned app.
