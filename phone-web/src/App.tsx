@@ -46,8 +46,8 @@ import { AboutSettings, type AboutTab } from './AboutSettings';
 const tabs=['桌面显示','快捷控制','应用与图标','儿童模式','常用工具','通用设置','更新与帮助'];
 const childTab=3,toolsTab=4,generalTab=5,helpTab=6;
 const desktopCategories=[
-  ['home','首屏'],['saver','屏保'],['wallpaper','壁纸'],
-  ['apps','菜单栏'],['second','第二屏'],['feedback','操作反馈'],
+  ['home','首屏'],['wallpaper','壁纸'],
+  ['apps','菜单栏'],['second','第二屏'],['saver','屏保'],['feedback','操作反馈'],
 ] as const;
 type DesktopCategory=typeof desktopCategories[number][0];
 const defaultDesktopCategory=desktopCategories[0][0];
@@ -568,9 +568,9 @@ export function App(){
         {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
       </Group>;
     case 'second':return <Group>
-        {controls(['secondFollowHome','secondNames'])}
+        {controls(['secondHideHomeApps','secondNames'])}
+        {controls(['recentApps','secondFollowHome'])}
         {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
-        {controls(['secondHideHomeApps','recentApps'])}
         <Row title="第二屏背景" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
           navigate onClick={()=>fields('第二屏背景',second)}/>
       </Group>;

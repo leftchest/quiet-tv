@@ -140,11 +140,11 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"layout","appearance","桌面布局",new Object[]{"classic","gallery"},new String[]{"经典布局","艺术画廊"});
         choice(fields,"iconSize","appearance","Dock 图标大小",new Object[]{"small","medium","large"},new String[]{"小","中","大"});
         choice(fields,"iconShape","appearance","Dock 图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
-        choice(fields,"secondGridLimit","appearance","第二屏列数",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
-        choice(fields,"secondShape","appearance","第二屏图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
+        choice(fields,"secondGridLimit","appearance","图标显示列数",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
+        choice(fields,"secondShape","appearance","图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         choice(fields,"appNames","appearance","首页应用名称",new Object[]{"hidden","below","top-left"},new String[]{"不显示","下方","左上角"});
         choice(fields,"appFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
-        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","跟随主屏"},{"secondNames","第二屏应用名称"},{"secondHideHomeApps","第二屏隐藏首屏应用"},{"recentApps","第二屏按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
+        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","图标布局静态跟随主屏"},{"secondNames","显示应用名称"},{"secondHideHomeApps","隐藏首屏应用"},{"recentApps","按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         fields.getJSONObject("topShelf").put("supportedApps",new JSONArray(TopShelfContent.supportedApps(true)));
         fields.put("showGreeting",field("greeting","显示问候语","toggle")).put("showAvatar",field("greeting","显示头像","toggle"));
@@ -478,7 +478,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 List<String> next=ids(value,allowed,DockStore.CAPACITY);if(next.size()>store.capacity()&&!new HashSet<>(existing).containsAll(next))throw new IllegalArgumentException();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!store.saveOrder(next))throw new IOException("Dock 顺序保存未确认");return;
             }
             case "gridOrder":{
-                if(new DesktopSettingsStore(context).recentApps())throw new PhoneSettingsServer.Rejected("请先关闭第二屏按最近使用排序");
+                if(new DesktopSettingsStore(context).recentApps())throw new PhoneSettingsServer.Rejected("请先关闭按最近使用排序");
                 List<String> available=HomeAppCatalog.gridIds(new HomeAppCatalog(context).desktop(new DockStore(context).load()));List<String> next=ids(value,available,available.size());if(next.size()!=available.size())throw new PhoneSettingsServer.Conflict();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!new HomeOrderStore(context).save(next,available,false))throw new IOException("应用顺序保存未确认");return;
             }
             default:throw new IllegalArgumentException();

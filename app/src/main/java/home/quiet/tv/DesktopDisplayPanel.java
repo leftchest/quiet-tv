@@ -41,9 +41,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private String previewFocus="",saveError="";
     private boolean previewSecond;
     private enum Section {
-        HOME(2,"首屏","Home"), SAVER(5,"屏保","Screensaver"), WALLPAPER(1,"壁纸","Wallpaper"),
+        HOME(2,"首屏","Home"), WALLPAPER(1,"壁纸","Wallpaper"),
         APPS(3,"菜单栏","Menu bar"), SECOND(4,"第二屏","Second screen"),
-        FEEDBACK(6,"操作反馈","Feedback");
+        SAVER(5,"屏保","Screensaver"), FEEDBACK(6,"操作反馈","Feedback");
 
         // Saved IDs follow the original order, independently of the tab order.
         final int savedId;
@@ -206,12 +206,12 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
             chinese?new String[]{"半透明","磨砂玻璃","液态玻璃"}:new String[]{"Translucent","Frosted glass","Liquid glass"}).singleRow();
 
         LinearLayout secondBackground=group(controls,Section.SECOND);
-        choice(secondBackground,DesktopSettingsStore.SECOND_FOLLOW_HOME,tr("跟随主屏","Follow Home"));
-        choice(secondBackground,"all-apps-names",tr("第二屏应用名称","Second-screen app names"));
-        secondGridLimitChoice=appearanceChoice(secondBackground,"second-grid-limit",tr("第二屏列数","Second-screen columns"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});
-        secondIconShapeChoice=appearanceChoice(secondBackground,"second-icon-shape",tr("第二屏图标外形","Second-screen icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
-        choice(secondBackground,"hide-home-apps-on-second-screen",tr("第二屏隐藏首屏应用","Hide Home apps on second screen"));
-        choice(secondBackground,"recent-apps",tr("第二屏按最近使用排序","Sort second screen by recent use"));
+        choice(secondBackground,"hide-home-apps-on-second-screen",tr("隐藏首屏应用","Hide Home apps"));
+        choice(secondBackground,"all-apps-names",tr("显示应用名称","Show app names"));
+        choice(secondBackground,"recent-apps",tr("按最近使用排序","Sort by recent use"));
+        choice(secondBackground,DesktopSettingsStore.SECOND_FOLLOW_HOME,tr("图标布局静态跟随主屏","Follow Home icon layout"));
+        secondGridLimitChoice=appearanceChoice(secondBackground,"second-grid-limit",tr("图标显示列数","Icon columns"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});
+        secondIconShapeChoice=appearanceChoice(secondBackground,"second-icon-shape",tr("图标外形","Icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         secondBlur=wallpaperControl(secondBackground,true,"blur");
         secondBrightness=wallpaperControl(secondBackground,true,"brightness");
         secondFade=wallpaperControl(secondBackground,true,"fade");
@@ -645,8 +645,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.equals("display-home-quote"))return tr("在首屏显示每日格言。","Show the daily quote on Home.");
         if(tag.equals("display-"+DesktopSettingsStore.SECOND_FOLLOW_HOME))return tr("第二屏与首屏使用相同的列数、图标外形、Dock 大小和聚焦放大。","Use the Home screen's columns, icon shape, Dock size and focus magnification on the second screen.");
         if(tag.equals("display-hide-home-apps-on-second-screen")||tag.equals("display-recent-apps"))return tr("调整第二屏的应用显示与排序。","Adjust apps and sorting on the second screen.");
-        if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭跟随主屏后，单独设置第二屏列数。","Set the second-screen column count when Follow Home is off.");
-        if(tag.startsWith("appearance-second-icon-shape"))return tr("关闭跟随主屏后，单独设置第二屏图标外形。","Set the second-screen icon shape when Follow Home is off.");
+        if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭图标布局静态跟随主屏后，单独设置图标显示列数。","Set the icon column count when Follow Home icon layout is off.");
+        if(tag.startsWith("appearance-second-icon-shape"))return tr("关闭图标布局静态跟随主屏后，单独设置图标外形。","Set the icon shape when Follow Home icon layout is off.");
         if(tag.startsWith("appearance-"+GlassStyle.KEY))return tr("应用于菜单栏、顶部按钮和弹窗。","Applies to the Dock, top buttons, and dialogs.");
         if(tag.equals("key-sounds"))return tr("控制遥控器操作时的按键音。","Play sounds for remote-control actions.");
         if(tag.startsWith("appearance-key-sound-theme"))return tr("选择按键音色，开启按键音后可试听。","Choose a sound style. Enable key sounds to hear it.");
