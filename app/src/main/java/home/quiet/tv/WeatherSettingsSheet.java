@@ -29,7 +29,7 @@ final class WeatherSettingsSheet {
     private final Runnable changed,closed;
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
-    private DesktopSettingsRow firstScreen,automatic,city,refreshRow,serviceRow;
+    private DesktopSettingsRow automatic,city,refreshRow,serviceRow;
     private TextView status,autoSummary,serviceCopy,weatherAttribution;
     private String root="sources",error="",lastWeatherState;
     private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
@@ -62,15 +62,6 @@ final class WeatherSettingsSheet {
             else ui.error(failure);
         }
     }
-    private void toggleFirstScreen(){
-        store.enabled(!store.enabled());
-        if(firstScreen!=null)firstScreen.checked(store.enabled());
-        controller.settingsChanged();
-        changed.run();
-        ui.weatherSettingsChanged();
-        PhoneSettingsSession.get(ui).configurationChanged();
-        refresh();
-    }
     static String updateLabel(AppManagementActivity ui,WeatherData data,boolean loading,String failure){
         if(loading)return ui.tr("刷新中…","Updating…");
         long now=System.currentTimeMillis();
@@ -100,15 +91,14 @@ final class WeatherSettingsSheet {
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
-        sheet.body.removeAllViews();providers.clear();firstScreen=automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=weatherAttribution=null;
+        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=weatherAttribution=null;
         if(root.equals("location")){
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
             city=row(group,tr("手动选择位置","Choose location manually"),"weather-sheet-city",this::showCity,false);
         }else if(root.equals("details")){
-            sheet.body.addView(ui.section(tr("首屏与位置","Home and location")));
+            sheet.body.addView(ui.section(tr("位置","Location")));
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
-            firstScreen=row(group,tr("首屏显示天气","Show weather on Home"),"weather-sheet-enabled",this::toggleFirstScreen,true);
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
             city=row(group,tr("手动选择位置","Choose location manually"),"weather-sheet-city",this::showCity,false);
             sheet.body.addView(ui.section(tr("来源与服务","Sources and services")));
@@ -143,7 +133,7 @@ final class WeatherSettingsSheet {
             if(sheet!=current||version!=renderGeneration||!sheet.dialog.isShowing())return;
             View target=tag==null?null:sheet.box.findViewWithTag(tag);
             if(target==null||!target.isShown()||!target.isEnabled())
-                target=firstScreen!=null?firstScreen:automatic!=null?automatic:refreshRow.isEnabled()?refreshRow:providers.get(store.provider());
+                target=automatic!=null?automatic:refreshRow.isEnabled()?refreshRow:providers.get(store.provider());
             if(target!=null)target.requestFocusFromTouch();
         });
     }
@@ -245,7 +235,6 @@ final class WeatherSettingsSheet {
     private void refresh(){
         if(sheet==null)return;
         WeatherData data=store.cached(ui.chinese());
-        if(firstScreen!=null)firstScreen.checked(store.enabled());
         if(city!=null)city.value(store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
         if(automatic!=null)automatic.checked(store.automatic());
         if(refreshRow!=null){

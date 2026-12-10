@@ -547,6 +547,7 @@ export function App(){
         </>}
         <Row title="天气" icon="SunIcon" value={v.weatherEnabled?`已显示  ${String(v.autoLocation?v.locatedCity||'未定位':v.city||'尚未选择')}`:'已关闭'}
           navigate onClick={()=>open({kind:'weather',title:'天气'})}/>
+        {controls(['weatherEnabled'])}
       </Group>;
     }
     case 'apps':return <Group>
@@ -964,10 +965,7 @@ export function App(){
         disabled={busy||!!field.disabledReason||view.id==='wallMode'&&!canWrite} hint={field.disabledReason}
         onChange={value=>void selectValue(view.id!,value,true)}/>;
     }
-    case 'weather':return <Group>
-      {controls(['weatherEnabled'])}
-      <WeatherSettings client={client} open={open}/>
-    </Group>;
+    case 'weather':return <WeatherSettings client={client} open={open}/>;
     case 'weather-component':return <WeatherComponent client={client} disabled={busy||!canWrite}
       actionsHost={pageActionsHost} run={action=>perform('components',action,'weather')}/>;
     case 'remote-assistant':return <OpenAssistant/>;
