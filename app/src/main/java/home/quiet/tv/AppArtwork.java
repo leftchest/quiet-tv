@@ -14,6 +14,7 @@ final class AppArtwork {
     static final int WIDTH=360,HEIGHT=203,NEUTRAL=0xff505966;
     private static final int ICON_SAMPLE=192;
     private static final float LOGO=.5f;
+    private static final android.util.LruCache<String,Drawable> APPLICATION_ICONS=new android.util.LruCache<>(64);
     private static volatile int cachedDisplayWidth=-1,cachedOutputWidth=WIDTH;
 
     static Bitmap load(Context context,ResolveInfo info){
@@ -110,6 +111,18 @@ final class AppArtwork {
         Drawable icon=declaredIcon(pm,pm.getApplicationInfo(pkg,0),0);
         return icon==null?new QuickControlIcon("app-window"):icon;
     }
+    static Drawable applicationIcon(Context context,ResolveInfo entry){
+        if(entry==null||entry.activityInfo==null||entry.activityInfo.applicationInfo==null)return new QuickControlIcon("app-window");
+        ApplicationInfo app=entry.activityInfo.applicationInfo;
+        int density=context.getResources().getDisplayMetrics().densityDpi;
+        String key=app.packageName+":"+app.sourceDir+":"+density;
+        Drawable icon=APPLICATION_ICONS.get(key);
+        if(icon!=null)return icon;
+        icon=declaredIcon(context.getPackageManager(),app,0,density);
+        if(icon==null)icon=new QuickControlIcon("app-window");
+        APPLICATION_ICONS.put(key,icon);
+        return icon;
+    }
 
     static boolean displayedAsContain(Context context,String pkg){
         AppCoverStore covers=AppCoverStore.get(context);
@@ -148,11 +161,22 @@ final class AppArtwork {
         catch(PackageManager.NameNotFoundException|android.content.res.Resources.NotFoundException|SecurityException e){return null;}
     }
     private static Drawable declaredIcon(PackageManager pm,ApplicationInfo app,int activityIcon){
+        return declaredIcon(pm,app,activityIcon,android.util.DisplayMetrics.DENSITY_XXXHIGH);
+    }
+    private static Drawable declaredIcon(PackageManager pm,ApplicationInfo app,int activityIcon,int density){
         if(app==null)return null;
-        Drawable icon=resource(pm,app,activityIcon);
-        if(icon==null)icon=resource(pm,app,app.icon);
-        if(icon==null)icon=resource(pm,app,app.logo);
+        android.content.res.Resources resources;
+        try{resources=pm.getResourcesForApplication(app);}
+        catch(PackageManager.NameNotFoundException unavailable){return null;}
+        Drawable icon=iconResource(resources,activityIcon,density);
+        if(icon==null)icon=iconResource(resources,app.icon,density);
+        if(icon==null)icon=iconResource(resources,app.logo,density);
         return icon;
+    }
+    private static Drawable iconResource(android.content.res.Resources resources,int id,int density){
+        if(id==0)return null;
+        try{return Build.VERSION.SDK_INT>=15?resources.getDrawableForDensity(id,density):resources.getDrawable(id);}
+        catch(android.content.res.Resources.NotFoundException|SecurityException unavailable){return null;}
     }
     private static boolean bannerUsable(Drawable banner){
         return banner!=null&&banner.getIntrinsicWidth()>0&&banner.getIntrinsicHeight()>0

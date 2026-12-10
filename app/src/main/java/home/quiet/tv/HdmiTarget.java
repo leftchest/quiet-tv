@@ -35,14 +35,20 @@ final class HdmiTarget {
     }
     @androidx.annotation.RequiresApi(21)
     static final class Api21 {
-        static List<HdmiTarget> available(Context context){return available(context,new TvInputController(context).inspectSources());}
+        static List<HdmiTarget> available(Context context){
+            TvInputController controller=new TvInputController(context);
+            return available(context,controller.inspectHdmiSources(),controller);
+        }
         static SavedInputLaunch prepare(Context context,HdmiTarget target)throws Exception{return InputLaunch.saved(context,target);}
         static String foreground(Context context,HdmiTarget target)throws Exception{
             InputLaunch launch=InputLaunch.saved(context,target);
             return launch==null||!"standard".equals(target.kind)||launch.intents.isEmpty()?"":launch.intents.get(0).getComponent().flattenToString();
         }
         static List<HdmiTarget> available(Context context,TvInputController.Snapshot snapshot){
-            ArrayList<HdmiTarget> result=new ArrayList<>();TvInputController controller=new TvInputController(context);
+            return available(context,snapshot,new TvInputController(context));
+        }
+        private static List<HdmiTarget> available(Context context,TvInputController.Snapshot snapshot,TvInputController controller){
+            ArrayList<HdmiTarget> result=new ArrayList<>();
             for(TvInputInfo input:snapshot.inputs)try{
                 if(input.getType()!=TvInputInfo.TYPE_HDMI)continue;
                 Intent route=controller.hdmiIntent(input);if(route==null)continue;

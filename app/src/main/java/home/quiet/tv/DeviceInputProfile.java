@@ -10,6 +10,8 @@ import java.util.*;
 final class DeviceInputProfile {
     private final Context context;
     private final SharedPreferences prefs;
+    private JSONObject activeValue;
+    private boolean activeRead;
     private static final Object profileLock=new Object();
     private static String pending="",request="",pendingTarget="";
     private static long requestAt;
@@ -57,9 +59,12 @@ final class DeviceInputProfile {
         }
         return value;
     }
-    JSONObject active(){
-        try{JSONObject value=new JSONObject(prefs.getString("profile","{}"));return Build.FINGERPRINT.equals(value.optString("fingerprint"))&&(value.optInt("schemaVersion")==1||value.optInt("schemaVersion")==2&&packagesMatch(value.optJSONObject("packageVersions")))?value:new JSONObject();}
-        catch(JSONException invalid){return new JSONObject();}
+    synchronized JSONObject active(){
+        if(activeRead)return activeValue;
+        activeRead=true;
+        try{JSONObject value=new JSONObject(prefs.getString("profile","{}"));activeValue=Build.FINGERPRINT.equals(value.optString("fingerprint"))&&(value.optInt("schemaVersion")==1||value.optInt("schemaVersion")==2&&packagesMatch(value.optJSONObject("packageVersions")))?value:new JSONObject();}
+        catch(JSONException invalid){activeValue=new JSONObject();}
+        return activeValue;
     }
     private boolean packagesMatch(JSONObject versions){
         if(versions==null)return false;
@@ -120,6 +125,7 @@ final class DeviceInputProfile {
             // overwritten using the revision observed before that wait.
             if(!digest(prefs.getString("profile","")).equals(expected))throw new IllegalStateException("本机配置已变化，请重新读取");
             if(!prefs.edit().putString("profile",desired).commit())throw new IllegalStateException("本机配置未保存");
+            synchronized(this){activeRead=false;activeValue=null;}
         }
     }
     @androidx.annotation.RequiresApi(21)

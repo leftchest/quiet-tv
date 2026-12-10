@@ -34,7 +34,9 @@ final class TvInputController {
 
     private final Context context;
     private final PackageManager pm;
-    TvInputController(Context context){this.context=context;pm=context.getPackageManager();TvInputRoutes.ensureLoaded(context);}
+    private final DeviceInputProfile profile;
+    private final Map<String,Intent> hdmiRoutes=new HashMap<>();
+    TvInputController(Context context){this.context=context;pm=context.getPackageManager();profile=new DeviceInputProfile(context);TvInputRoutes.ensureLoaded(context);}
 
     List<TvInputInfo> rawInputs(){
         TvInputManager manager=(TvInputManager)context.getSystemService(Context.TV_INPUT_SERVICE);
@@ -43,13 +45,13 @@ final class TvInputController {
     }
     TvInputInfo findInput(String id){for(TvInputInfo input:rawInputs())if(input.getId().equals(id))return input;return null;}
     TvInputInfo mappedInput(TvInputInfo input){
-        String target=new DeviceInputProfile(context).target(input.getId());
+        String target=profile.target(input.getId());
         if(target.equals(input.getId()))return input;
         TvInputInfo mapped=findInput(target);
         return mapped!=null && mapped.isPassthroughInput() && enabledSystem(context,mapped.getServiceInfo())?mapped:null;
     }
     JSONObject maintenanceInputs() throws Exception {
-        Snapshot snapshot=inspectSources();JSONArray values=new JSONArray();DeviceInputProfile profile=new DeviceInputProfile(context);
+        Snapshot snapshot=inspectSources();JSONArray values=new JSONArray();
         Set<String> shown=new HashSet<>();for(TvInputInfo input:snapshot.inputs)shown.add(input.getId());
         for(TvInputInfo input:snapshot.raw)try{
             values.put(new JSONObject().put("id",input.getId()).put("label",inputLabel(input)).put("firmwareLabel",input.loadLabel(context).toString())
@@ -71,7 +73,14 @@ final class TvInputController {
         Snapshot snapshot=inspect();
         snapshot.vendor=new VendorTvInputs(context).inspect();
         snapshot.vendorReported.addAll(snapshot.vendor.sources);
-        mergeVendorSources(snapshot);
+        if(!snapshot.vendor.sources.isEmpty())mergeVendorSources(snapshot);
+        return snapshot;
+    }
+    Snapshot inspectHdmiSources(){
+        Snapshot snapshot=inspectInputs();
+        snapshot.vendor=new VendorTvInputs(context).inspect();
+        snapshot.vendorReported.addAll(snapshot.vendor.sources);
+        if(!snapshot.vendor.sources.isEmpty())mergeVendorSources(snapshot);
         return snapshot;
     }
     static Set<Integer> unresolvedTypes(Map<String,Integer> registered,Set<String> covered,Set<Integer> visibleStandardTypes,Set<Integer> playableStandardTypes){
@@ -96,7 +105,7 @@ final class TvInputController {
         }catch(RuntimeException unavailable){unknown=true;}
         Map<String,Integer> counts=new HashMap<>();
         for(VendorTvInputs.Source source:snapshot.vendor.sources)counts.put(source.key,counts.containsKey(source.key)?counts.get(source.key)+1:1);
-        DeviceInputProfile profile=new DeviceInputProfile(context);Set<String> covered=new HashSet<>();
+        Set<String> covered=new HashSet<>();
         for(VendorTvInputs.Source source:snapshot.vendor.sources){
             String target=profile.vendorTarget(source.key);
             if(counts.get(source.key)==1&&registered.containsKey(target)&&registered.get(target)==source.type)covered.add(target);
@@ -105,7 +114,7 @@ final class TvInputController {
         for(TvInputInfo input:snapshot.inputs)try{
             int type=input.getType();
             visibleStandardTypes.add(type);
-            if(type==TvInputInfo.TYPE_HDMI&&hdmiIntent(input)!=null)playableStandardTypes.add(type);
+            if(type==TvInputInfo.TYPE_HDMI&&!playableStandardTypes.contains(type)&&hdmiIntent(input)!=null)playableStandardTypes.add(type);
         }catch(RuntimeException unavailable){unknown=true;}
         Set<Integer> unresolved=unresolvedTypes(registered,covered,visibleStandardTypes,playableStandardTypes);
         for(Iterator<VendorTvInputs.Source> it=snapshot.vendor.sources.iterator();it.hasNext();){
@@ -119,6 +128,14 @@ final class TvInputController {
     }
 
     Snapshot inspect(){
+        Snapshot result=inspectInputs();
+        TvInputPanels.Snapshot nativePanels=new TvInputPanels(context).inspect();
+        result.nativePanels.panels.addAll(nativePanels.panels);
+        result.nativePanels.profilesUnavailable=nativePanels.profilesUnavailable;
+        DiagnosticLog.info("input.panels","available="+result.nativePanels.panels.size()+" unavailable="+result.nativePanels.profilesUnavailable);
+        return result;
+    }
+    private Snapshot inspectInputs(){
         Snapshot result=new Snapshot();
         try{
             TvInputManager manager=(TvInputManager)context.getSystemService(Context.TV_INPUT_SERVICE);
@@ -126,13 +143,12 @@ final class TvInputController {
             else{List<TvInputInfo> raw=manager.getTvInputList();if(raw==null)throw new IllegalStateException("Null input list");result.raw.addAll(raw);filterInputs(result);}
         }catch(SecurityException failure){result.state=InputState.RESTRICTED;DiagnosticLog.error("input.enumeration.restricted",failure);}
         catch(RuntimeException failure){result.state=InputState.FAILED;DiagnosticLog.error("input.enumeration.failed",failure);}
-        TvInputPanels.Snapshot nativePanels=new TvInputPanels(context).inspect();result.nativePanels.panels.addAll(nativePanels.panels);result.nativePanels.profilesUnavailable=nativePanels.profilesUnavailable;
-        DiagnosticLog.info("input.enumeration","state="+result.state+" reported="+result.reported+" filtered="+result.filtered+" duplicates="+result.duplicates+" itemFailures="+result.itemFailures+" metadataWarnings="+result.metadataWarnings+" usable="+result.inputs.size()+" panels="+result.nativePanels.panels.size());
+        DiagnosticLog.info("input.enumeration","state="+result.state+" reported="+result.reported+" filtered="+result.filtered+" duplicates="+result.duplicates+" itemFailures="+result.itemFailures+" metadataWarnings="+result.metadataWarnings+" usable="+result.inputs.size());
         return result;
     }
 
     private void filterInputs(Snapshot result){
-        DeviceInputProfile profile=new DeviceInputProfile(context);LinkedHashMap<String,TvInputInfo> candidates=new LinkedHashMap<>();
+        LinkedHashMap<String,TvInputInfo> candidates=new LinkedHashMap<>();
         HashMap<String,String> parents=new HashMap<>();HashSet<String> hidden=new HashSet<>();boolean restricted=false;
         for(TvInputInfo input:result.raw){
             result.reported++;
@@ -215,7 +231,7 @@ final class TvInputController {
     }
     String inputLabel(TvInputInfo input){
         String paired=new SourcePairingStore(context).label(input.getId());if(!paired.isEmpty())return paired;
-        String custom=new DeviceInputProfile(context).label(input.getId());if(!custom.isEmpty())return custom;
+        String custom=profile.label(input.getId());if(!custom.isEmpty())return custom;
         Route route=correction(input);if(route!=null)return route.label;
         try{CharSequence label=input.loadLabel(context);if(label!=null&&label.length()>0)return label.toString();}
         catch(RuntimeException failure){DiagnosticLog.error("input.metadata.label_failed",failure);}
@@ -226,7 +242,7 @@ final class TvInputController {
         if((service.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0)return null;
         String label=null;
         if(input.getType()==TvInputInfo.TYPE_HDMI)try{CharSequence value=input.loadLabel(context);if(value!=null)label=value.toString();}catch(RuntimeException unavailable){DiagnosticLog.error("input.xiaomi.label.failed",unavailable);}
-        Integer custom=new DeviceInputProfile(context).xiaomi(input.getId());
+        Integer custom=profile.xiaomi(input.getId());
         Route route=custom==null?xiaomiRoute(Build.MODEL,service.packageName,input.getType(),input.getId(),Build.DISPLAY,label):new Route(null,custom);if(route==null){DiagnosticLog.info("input.xiaomi.route","provider="+service.packageName+" type="+input.getType()+" result=no_known_route");return null;}
         ComponentName target=new ComponentName("com.xiaomi.mitv.tvplayer","com.xiaomi.mitv.tvplayer."+route.activity);
         try{
@@ -251,6 +267,13 @@ final class TvInputController {
     }
     /** Resolve one direct HDMI route without dispatching or opening a source picker. */
     Intent hdmiIntent(TvInputInfo input){
+        String key=input.getId();
+        if(hdmiRoutes.containsKey(key))return hdmiRoutes.get(key);
+        Intent result=hdmiIntentUncached(input);
+        hdmiRoutes.put(key,result);
+        return result;
+    }
+    private Intent hdmiIntentUncached(TvInputInfo input){
         if(input.getType()!=TvInputInfo.TYPE_HDMI || !enabledSystem(context,input.getServiceInfo()))return null;
         input=mappedInput(input);if(input==null || input.getType()!=TvInputInfo.TYPE_HDMI)return null;
         Intent intent=knownInputIntent(input);

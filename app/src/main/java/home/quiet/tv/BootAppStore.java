@@ -101,10 +101,17 @@ final class BootAppStore {
     void cancelHdmiBoot(){synchronized(BootAppStore.class){
         if(hdmiBoot()){String boot=bootId();if(!boot.isEmpty()&&!boot.equals(preferences.getString("handled-boot","")))preferences.edit().putString("handled-boot",boot).commit();}
     }}
+    boolean selectable(String pkg){
+        return !pkg.isEmpty() && !pkg.equals(context.getPackageName()) && !"home.quiet.tv.test".equals(pkg);
+    }
     Intent launchIntent(String pkg){
-        if(pkg.isEmpty() || pkg.equals(context.getPackageName()) || "home.quiet.tv.test".equals(pkg))return null;
-        ResolveInfo info=new HomeAppCatalog(context).find(pkg);
-        return info==null?null:new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        if(!selectable(pkg))return null;
+        return launchIntent(new HomeAppCatalog(context).find(pkg));
+    }
+    static Intent launchIntent(ResolveInfo info){
+        if(info==null||info.activityInfo==null)return null;
+        String pkg=info.activityInfo.packageName;
+        return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(new ComponentName(pkg,info.activityInfo.name))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     }
