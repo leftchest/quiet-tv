@@ -142,20 +142,20 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"iconShape","appearance","Dock 图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         choice(fields,"secondGridLimit","appearance","图标显示列数",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
         choice(fields,"secondShape","appearance","图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
-        choice(fields,"appNames","appearance","首页应用名称",new Object[]{"hidden","below","top-left"},new String[]{"不显示","下方","左上角"});
-        choice(fields,"appFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
+        choice(fields,"appNames","appearance","首屏应用名称",new Object[]{"hidden","below","top-left"},new String[]{"不显示","下方","左上角"});
+        choice(fields,"appFocusStyle","appearance","首屏应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         choice(fields,"secondAppFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
-        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","图标布局静态跟随主屏"},{"secondNames","显示应用名称"},{"secondHideHomeApps","隐藏首屏应用"},{"recentApps","按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
+        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首屏应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","图标布局静态跟随主屏"},{"secondNames","显示应用名称"},{"secondHideHomeApps","隐藏首屏应用"},{"recentApps","按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
-        if(!desktop.showHomeApps())fields.getJSONObject("secondHideHomeApps").put("disabledReason","首页应用区域关闭时不生效");
+        if(!desktop.showHomeApps())fields.getJSONObject("secondHideHomeApps").put("disabledReason","首屏应用区域关闭时不生效");
         fields.getJSONObject("topShelf").put("supportedApps",new JSONArray(TopShelfContent.supportedApps(true)));
         fields.put("showGreeting",field("greeting","显示问候语","toggle")).put("showAvatar",field("greeting","显示头像","toggle"));
         fields.put("weatherEnabled",field("weather","首屏显示天气","toggle"));
         if(!desktop.avatarEnabled()&&new GreetingAvatarStore(context).existing(desktop.avatarFile())==null)fields.getJSONObject("showAvatar").put("disabledReason","请先上传头像");
         range(fields,"dockScale","dock","Dock 栏大小",70,130,5,"%",1);range(fields,"dockMagnification","dock","放大幅度",100,160,5,"%",1);
         choice(fields,"dockLimit","dock","Dock 应用数量",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
-        for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
+        for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","首屏 Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
         choice(fields,"glassStyle","dock","全局玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
         fields.put("dockGlass",field("dock","全局玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
         choice(fields,"quickControlVisibility","buttons","显示方式",DesktopSettingsStore.CONTROL_VISIBILITY,new String[]{"始终显示","聚焦时显示"});

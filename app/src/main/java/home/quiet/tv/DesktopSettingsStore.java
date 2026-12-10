@@ -120,7 +120,7 @@ final class DesktopSettingsStore {
         synchronized(MUTATIONS){saveValue(SECOND_FOLLOW_HOME,follow);}
     }
     int appearance(String key){
-        int fallback="dock-scale".equals(key)?100:"dock-limit".equals(key)?5:"dock-magnification".equals(key)?120:16;
+        int fallback="dock-scale".equals(key)?100:"dock-limit".equals(key)?5:"dock-magnification".equals(key)?110:16;
         // Keep previously pinned apps visible when the former seven-app default was never saved.
         if("dock-limit".equals(key)&&!preferences.contains(key))fallback=defaultDockLimit(dock.getString("packages","[]"));
         return preferences.getInt(key,fallback);

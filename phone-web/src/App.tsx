@@ -65,7 +65,7 @@ function positionTabIndicator(carousel:HTMLElement|null|undefined){
   else if(button.right>end)carousel.scrollLeft+=button.right-end;
 }
 const home=['homeBlurMode','homeBlur','homeBrightness','homeFade'],second=['secondBlur','secondBrightness','secondFade'];
-const dockFields=['dockScale','dockMagnify','dockMagnification','dockBackground'];
+const dockFields=['dockScale','dockMagnify','dockMagnification'];
 const BUILTIN_WALLPAPER='yosemite-valley';
 type Theme='system'|'light'|'dark';
 const themeLabels:Record<Theme,string>={system:'跟随系统',light:'浅色',dark:'深色'};
@@ -556,7 +556,7 @@ export function App(){
       </Group>;
     }
     case 'apps':return <Group>
-        {metadata?.fields.homeApps&&controls(['homeApps','appNames'])}
+        {metadata?.fields.homeApps&&controls(['homeApps','appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
         {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
         {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
         {metadata?.fields.dockLimit&&controls(['dockLimit'])}

@@ -190,10 +190,11 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         homeButtonRow.setOnClickListener(v->homeButtons.show(null));
 
         LinearLayout dock=group(controls,Section.APPS);
-        DesktopSettingsRow homeApps=choice(dock,"home-apps",tr("首页应用区域","Home app area"));
+        DesktopSettingsRow homeApps=choice(dock,"home-apps",tr("首屏应用区域","Home app area"));
         homeApps.setPadding(px(DisplayAppearanceChoice.LABEL_INSET),0,homeApps.getPaddingRight(),homeApps.getPaddingBottom());
-        appearanceChoice(dock,"app-title-position",tr("首页应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
-        appearanceChoice(dock,DesktopSettingsStore.APP_FOCUS_STYLE,tr("应用焦点样式","App focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
+        appearanceChoice(dock,"app-title-position",tr("首屏应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
+        choice(dock,"dock-background",tr("首屏 Dock 背景","Home Dock background"));
+        appearanceChoice(dock,DesktopSettingsStore.APP_FOCUS_STYLE,tr("首屏应用焦点样式","Home app focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
             chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
         appearanceChoice(dock,"icon-size",tr("Dock 图标大小","Dock icon size"),new String[]{"small","medium","large"},new String[]{"小","中","大"});
         appearanceChoice(dock,"icon-shape",tr("Dock 图标外形","Dock icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
@@ -202,7 +203,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         dockScale=appearanceControl(dock,"dock-scale",tr("Dock 栏大小","Dock size"),70,130,5);
         choice(dock,"dock-magnify",tr("聚焦放大","Focus magnification"));
         dockMagnification=appearanceControl(dock,"dock-magnification",tr("放大幅度","Magnification"),100,160,5);
-        choice(dock,"dock-background",tr("Dock 背景","Dock background"));
         appearanceChoice(dock,GlassStyle.KEY,tr("全局玻璃效果","Global glass effect"),GlassStyle.IDS,
             chinese?new String[]{"半透明","磨砂玻璃","液态玻璃"}:new String[]{"Translucent","Frosted glass","Liquid glass"}).singleRow();
 
