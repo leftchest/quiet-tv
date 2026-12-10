@@ -89,9 +89,16 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   const selected=second?(v.homeApps&&v.secondHideHomeApps?grid.filter(app=>!pinned.some(item=>item.id===app.id)):grid):pinned;
   const geometry=dockGeometry(pinned.length,v),unit=(n:number)=>`${n/9.6}cqw`,x=(n:number)=>`${n/9.6}%`,y=(n:number)=>`${n/5.4}%`;
   // Match the second screen's 960 × 540 layout and include the last partially visible row.
-  const columns=Number(v.dockLimit??5),gridAspect=v.iconShape==='rectangle'?16/9:1;
-  const gridCardHeight=(864/columns-16)/gridAspect;
-  const gridRows=Math.ceil((540-24)/(gridCardHeight+42));
+  const followHome=v.secondFollowHome!==false;
+  const requestedColumns=followHome?Number(v.dockLimit??5):Number(v.secondGridLimit??5),columns=[5,7,10,12].includes(requestedColumns)?requestedColumns:Number(v.dockLimit??5);
+  const requestedShape=followHome?String(v.iconShape):String(v.secondShape??v.iconShape),gridShape=['rectangle','square','circle'].includes(requestedShape)?requestedShape:v.iconShape;
+  const gridAspect=gridShape==='rectangle'?16/9:1,gridGap=columns>=12?10:columns>=10?12:16,gridLabelSize=followHome?14:columns>=12?12:columns>=10?13:14,gridLabelHeight=followHome?20:columns>=12?16:columns>=10?18:20;
+  const followDock=followHome?dockGeometry(columns,v):null;
+  const gridCellWidth=followDock?followDock.cardWidth+followDock.gap:864/columns,gridCardWidth=followDock?followDock.cardWidth:gridCellWidth-gridGap;
+  const gridCardHeight=followDock?followDock.cardHeight:gridCardWidth/gridAspect,gridRowGap=followHome?16+6+gridLabelHeight:gridGap+6+gridLabelHeight;
+  const gridCardPercent=followHome?gridCardWidth/gridCellWidth*100:100;
+  const gridSidePadding=followDock?followDock.left+followDock.padding-followDock.gap/2-48:0;
+  const gridRows=Math.ceil((540-24)/(gridCardHeight+gridRowGap));
   const outline=v.appFocusStyle==='outline';
   const progressive=!second&&v.homeBlurMode==='progressive';
   const movie=second?undefined:previewMovie(v);
@@ -110,15 +117,16 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
   const folderOutlines=client.metadata?.folderFocusOutlines as Record<string,FolderOutlineGeometry>|undefined;
   function art(app:App,height:number,outline=false){
-    const folderOutline=outline&&app.id.startsWith('quiet:folder:')?folderOutlines?.[String(v.iconShape)]:undefined;
-    const circle=v.iconShape==='circle';
+    const shape=second?gridShape:v.iconShape;
+    const folderOutline=outline&&app.id.startsWith('quiet:folder:')?folderOutlines?.[String(shape)]:undefined;
+    const circle=shape==='circle';
     return <div className={`tv-app ${circle?'round-icon':''} ${outline&&!folderOutline?'tv-app-focus-outline':''}`}
       style={{'--preview-card-radius':circle?'50%':unit(height*.22)} as CSSProperties}>
       <div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`}>
-        {app.cover&&<ResourceImage src={client.resource(app.cover)} alt={app.name}/>}
+        {(second&&app.cover2||app.cover)&&<ResourceImage src={client.resource(second&&app.cover2?app.cover2:app.cover!)} alt={app.name}/>}
       </div>
       {folderOutline&&<FolderFocusOutline geometry={folderOutline}/>}
-      {(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}
+      {(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name" style={second?{fontSize:unit(gridLabelSize),lineHeight:unit(gridLabelHeight)}:undefined}>{app.name}</span>}
     </div>;
   }
   const shortcutFolders=folderState(client).folders;
@@ -146,8 +154,8 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
       </span>)}</div>
     </>}
     {!second&&v.homeApps&&v.appNames==='top-left'&&selected.length>0&&<div className="tv-app-title" style={{top:y(titleTop(geometry.top))}}>{selected[0].name}</div>}
-    {second?<div className="tv-app-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>
-      {selected.slice(0,columns*gridRows).map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:gridAspect}}>
+    {second?<div className="tv-app-grid" style={{gridTemplateColumns:followHome?`repeat(${columns},${unit(gridCellWidth)})`:`repeat(${columns},minmax(0,1fr))`,columnGap:unit(followHome?0:gridGap),rowGap:unit(gridRowGap),justifyContent:'center',padding:`0 ${unit(gridSidePadding)}`}}>
+      {selected.slice(0,columns*gridRows).map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:gridAspect,width:`${gridCardPercent}%`,justifySelf:followHome?'center':undefined}}>
         {art(app,gridCardHeight,outline&&i===0)}
       </div>)}
     </div>:v.homeApps&&selected.length>0&&<div className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height)}}>{v.dockBackground&&glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive ? .54 : .48)} suspended={suspended}/>}{selected.map((app,i)=><div className="tv-dock-cell" key={app.id} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(app,geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!selected.length&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}>{glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive?.54:.48)} suspended={suspended} surface="empty"/>}<span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}

@@ -9,6 +9,7 @@ import java.util.Map;
 final class DesktopSettingsStore {
     static final Object MUTATIONS=new Object();
     static final String MOVIE_INFO="show-movie-info";
+    static final String SECOND_FOLLOW_HOME="second-follow-home";
     private final Context app;
     private final SharedPreferences preferences;
     private final SharedPreferences dock;
@@ -94,7 +95,7 @@ final class DesktopSettingsStore {
     boolean recentApps(){return preferences.getBoolean("recent-apps",false);}
     boolean autoOpenUsb(){return preferences.getBoolean("auto-open-usb",false);}
     boolean hideHomeAppsOnSecondScreen(){return preferences.getBoolean("hide-home-apps-on-second-screen",false);}
-    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+hideHomeAppsOnSecondScreen()+":"+iconShape();}
+    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+secondFollowHome()+":"+secondGridLimit()+":"+hideHomeAppsOnSecondScreen()+":"+iconShape()+":"+secondIconShape();}
     boolean showWatchTv(){return preferences.getBoolean("show-watch-tv",false);}
     static final String[] CONTROL_VISIBILITY={"always","focus"};
     String quickControlVisibility(){return "focus".equals(preferences.getString("quick-control-visibility","always"))?"focus":"always";}
@@ -103,6 +104,14 @@ final class DesktopSettingsStore {
     boolean showAllAppsNames(){return preferences.getBoolean("show-all-apps-names",true);}
     String iconSize(){String value=preferences.getString("icon-size","medium");return "small".equals(value)||"large".equals(value)?value:"medium";}
     String iconShape(){String value=preferences.getString("icon-shape","rectangle");return "square".equals(value)||"circle".equals(value)?value:"rectangle";}
+    boolean secondFollowHome(){return preferences.getBoolean(SECOND_FOLLOW_HOME,true);}
+    int secondGridLimitOverride(){int value=preferences.getInt("second-grid-limit",0);return value==5||value==7||value==10||value==12?value:0;}
+    int secondGridLimit(){if(secondFollowHome())return appearance("dock-limit");int value=secondGridLimitOverride();return value==0?appearance("dock-limit"):value;}
+    String secondIconShapeSetting(){String value=preferences.getString("second-icon-shape","");return "rectangle".equals(value)||"square".equals(value)||"circle".equals(value)?value:iconShape();}
+    String secondIconShape(){return secondFollowHome()?iconShape():secondIconShapeSetting();}
+    void secondFollowHome(boolean follow)throws IOException {
+        synchronized(MUTATIONS){saveValue(SECOND_FOLLOW_HOME,follow);}
+    }
     int appearance(String key){
         int fallback="dock-scale".equals(key)?100:"dock-limit".equals(key)?5:"dock-magnification".equals(key)?120:16;
         // Keep previously pinned apps visible when the former seven-app default was never saved.
@@ -129,13 +138,16 @@ final class DesktopSettingsStore {
         else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
         else if(APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
         else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
+        else if("second-icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
+        else if(SECOND_FOLLOW_HOME.equals(key))valid=value instanceof Boolean;
         else if("dock-magnify".equals(key))valid=value instanceof Boolean;
         else if(GlassStyle.KEY.equals(key))valid=GlassStyle.Mode.find(value)!=null;
-        else if(value instanceof Integer){int n=(Integer)value;switch(key){case "dock-scale":valid=n>=70&&n<=130&&n%5==0;break;case "dock-magnification":valid=n>=100&&n<=160&&n%5==0;break;case "dock-limit":valid=n==5||n==7||n==10||n==12;break;}}
+        else if(value instanceof Integer){int n=(Integer)value;switch(key){case "dock-scale":valid=n>=70&&n<=130&&n%5==0;break;case "dock-magnification":valid=n>=100&&n<=160&&n%5==0;break;case "dock-limit":valid=n==5||n==7||n==10||n==12;break;case "second-grid-limit":valid=n==5||n==7||n==10||n==12;break;}}
         if(!valid)throw new IOException("外观参数无效");
         saveValue(key,value);
     }}
     void savePhoneValue(String key,Object value)throws IOException {
+        if(SECOND_FOLLOW_HOME.equals(key)&&value instanceof Boolean){secondFollowHome((Boolean)value);return;}
         boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
             ||"home-wallpaper-brightness".equals(key)&&value instanceof Integer&&(Integer)value>=20&&(Integer)value<=100
             ||"greeting-text".equals(key)&&value instanceof String&&((String)value).length()<=GreetingInputServer.MAX_TEXT

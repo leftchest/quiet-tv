@@ -33,6 +33,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private static final String MANAGEMENT_ENTRY = HomeAppCatalog.MANAGEMENT;
     private static final String ADD_DOCK_ENTRY = "quiet:add-dock";
     private int appColumns=DockStore.INITIAL_DEFAULT_LIMIT;
+    private GridMetrics gridMetrics;
+    private String gridMetricsKey="";
     private PhoneSettingsServer.Active phoneActionAuthority;private String phoneWeatherKey="";
     private String appearanceKey="",pendingHomeAction="",quickReturn="",pendingButtonFocus="",pendingAppFocus="";
     private boolean pendingDockFocus;
@@ -41,7 +43,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private final Runnable phoneConfiguration=this::phoneConfigurationChanged;
     private final Runnable dailyQuoteChanged=()->refreshDailyQuote(false);
     private static java.lang.ref.WeakReference<HomeActivity> liveHome=new java.lang.ref.WeakReference<>(null);
-    private static final float CONTENT_MARGIN = 48;
+    static final float CONTENT_MARGIN = 48;
     // The complete first screen scrolls as one item; preserve its original composition.
     private static final float HOME_HEADER_HEIGHT = 540;
     static final float APP_TOP = 24, APP_GAP = 16, APP_LABEL_GAP = 6, APP_LABEL_HEIGHT = 20;
@@ -492,10 +494,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         updateHomeHint();
         applyDockAppearance();
         updateHeaderEntries();
-        int nextLimit=desktopSettings.appearance("dock-limit");
-        boolean columnsChanged=appColumns!=nextLimit;
+        int nextColumns=desktopSettings.secondGridLimit();
+        boolean columnsChanged=appColumns!=nextColumns;
         if(columnsChanged){
-            appColumns=nextLimit;
+            appColumns=nextColumns;
             layout.setSpanCount(appColumns);
             if(row==0)activePackage="";
             else if(row>0){
@@ -513,11 +515,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 }
             }
         }
-        String nextAppearance=desktopSettings.iconSize()+desktopSettings.iconShape()+":"+desktopSettings.appearance("dock-scale")+":"+desktopSettings.dockMagnify()+desktopSettings.appearance("dock-magnification")+desktopSettings.appTitlePosition()+":"+focusOutline;
+        String nextAppearance=desktopSettings.iconSize()+desktopSettings.iconShape()+":"+desktopSettings.secondFollowHome()+":"+desktopSettings.secondIconShape()+":"+desktopSettings.appearance("dock-scale")+":"+desktopSettings.dockMagnify()+desktopSettings.appearance("dock-magnification")+desktopSettings.appTitlePosition()+":"+focusOutline;
         if(columnsChanged||!appearanceKey.equals(nextAppearance)){
             appearanceKey=nextAppearance;
             if(appAdapter!=null)appAdapter.notifyDataSetChanged();
         }
+        applyGridHorizontalPadding(currentGridMetrics());
         for(Tile tile:visibleTiles.values())if(tile.showLabel)tile.invalidate();
         if((restoreFocus||columnsChanged)&&ready&&resumed)focusCurrent(false);else updateTopShelf();
     }
@@ -1045,7 +1048,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private int folderListAccessibility;
 
     static class App {
-        String pkg,label,artworkKey,coverKey; List<App> members; AppFolderArtwork.Shape folderShape; Bitmap compactBanner; ComponentName component; Bitmap banner; int color; boolean libraryCover,trialArtwork,trialReported;
+        String pkg,label,artworkKey,coverKey; List<App> members; AppFolderArtwork.Shape folderShape,gridFolderShape; Bitmap compactBanner,gridBanner,gridCompactBanner; ComponentName component; Bitmap banner; int color; boolean libraryCover,trialArtwork,trialReported;
     }
 
     private HomeCatalogRefresh.Input catalogInput(){
@@ -1106,6 +1109,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         final boolean previewFirstDock=!ready&&homeAppsVisible&&dock.isEmpty();
         final int dockLimitSnapshot=desktopSettings.appearance("dock-limit");
         final AppFolderArtwork.Shape folderShape=AppFolderArtwork.Shape.from(desktopSettings.iconShape());
+        final AppFolderArtwork.Shape gridFolderShape=AppFolderArtwork.Shape.from(desktopSettings.secondIconShape());
         DiagnosticLog.info("home.catalog.begin","request="+sequence+" reason="+reason);
         final List<String> savedPinned=requested.pinned;
         loader.execute(()->{
@@ -1185,10 +1189,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 for(App app:found)if(folders.member(app.pkg)!=null)members.put(app.pkg,app);
                 found.removeAll(members.values());
                 for(AppFolderStore.Folder folder:folders.folders.values()){
-                    App app=new App();app.pkg=folder.id;app.label=folder.name;app.color=0xffaab9c4;app.folderShape=folderShape;
+                    App app=new App();app.pkg=folder.id;app.label=folder.name;app.color=0xffaab9c4;app.folderShape=folderShape;app.gridFolderShape=gridFolderShape;
                     ArrayList<App> contents=new ArrayList<>();
                     ArrayList<Bitmap> thumbs=new ArrayList<>();
-                    StringBuilder key=new StringBuilder(folder.id).append(':').append(folderShape);
+                    StringBuilder key=new StringBuilder(folder.id).append(':').append(folderShape).append(':').append(gridFolderShape);
                     for(String pkg:folder.apps){
                         App member=members.get(pkg);
                         if(member==null)continue;
@@ -1197,10 +1201,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     }
                     app.members=Collections.unmodifiableList(contents);app.artworkKey=key.toString();
                     App cached=artworkCache.get(app.artworkKey);
-                    if(cached!=null){app.banner=cached.banner;app.compactBanner=cached.compactBanner;}
+                    if(cached!=null){app.banner=cached.banner;app.compactBanner=cached.compactBanner;app.gridBanner=cached.gridBanner;app.gridCompactBanner=cached.gridCompactBanner;}
                     else{
                         app.banner=AppFolderArtwork.render(thumbs,false,folderShape);
                         app.compactBanner=thumbs.size()>2?AppFolderArtwork.render(thumbs,true,folderShape):app.banner;
+                        app.gridBanner=folderShape==gridFolderShape?app.banner:AppFolderArtwork.render(thumbs,false,gridFolderShape);
+                        app.gridCompactBanner=folderShape==gridFolderShape?app.compactBanner:thumbs.size()>2?AppFolderArtwork.render(thumbs,true,gridFolderShape):app.gridBanner;
                     }
                     freshCache.put(app.artworkKey,app);found.add(app);
                 }
@@ -1426,15 +1432,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     static void coverToolHeader(boolean covered){HomeActivity home=liveHome.get();if(home!=null&&home.homeHeader!=null)home.homeHeader.buttons.setAlpha(covered?0:1);}
     private Intent settingsIntent(Class<?> page){return addSettingsBackdrop(new Intent(this,page).putExtra("home-network-icon",networkIcon));}
     /** Reuse the rendered catalog only while it still describes the current desktop. */
-    static HomePreviewCache.Scene previewScene(HomePreviewCache.Key key,int columns,String shape){
+    static HomePreviewCache.Scene previewScene(HomePreviewCache.Key key,int columns,String shape,String secondShape,GridMetrics metrics){
         HomeActivity home=liveHome.get();
         if(home==null||home.waitingForUnlock||!home.ready||UiCompat.destroyed(home)||!home.catalogRefresh.current(home.catalogInput()))return null;
         HomePreviewCache.Key current=HomePreviewCache.Key.read(home,home.chinese,HomePreviewCache.get(home).packages());
-        if(!key.apps.equals(current.apps)||!key.configuration.equals(current.configuration)||!shape.equals(home.desktopSettings.iconShape()))return null;
+        if(!key.apps.equals(current.apps)||!key.configuration.equals(current.configuration)||!shape.equals(home.desktopSettings.iconShape())||!secondShape.equals(home.desktopSettings.secondIconShape()))return null;
         Map<String,App> available=home.previewCatalog;
         List<Bitmap> art=new ArrayList<>(),gridArt=new ArrayList<>();List<String> names=new ArrayList<>(),gridNames=new ArrayList<>(),ids=new ArrayList<>(),gridIds=new ArrayList<>();
         for(String id:key.apps.pinned){App app=available.get(id);if(app!=null){if(app.trialArtwork)return null;art.add(app.banner);names.add(app.label);ids.add(id);}}
-        for(String id:HomePreviewView.previewGridIds(home.appIds(home.apps),columns,shape)){App app=available.get(id);if(app.trialArtwork)return null;gridArt.add(app.banner);gridNames.add(app.label);gridIds.add(id);}
+        for(String id:HomePreviewView.previewGridIds(home.appIds(home.apps),columns,metrics)){App app=available.get(id);if(app.trialArtwork)return null;gridArt.add(app.members!=null&&app.gridBanner!=null?app.gridBanner:app.banner);gridNames.add(app.label);gridIds.add(id);}
         return new HomePreviewCache.Scene(key,art,names,gridArt,gridNames,ids,gridIds);
     }
     static void drawDesktopWallpaper(Canvas canvas,Paint paint){
@@ -1741,9 +1747,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         // HOME arrives between pause and resume; wait to start the existing page motion.
         if(animateHomeReturn){if(!resumed)return;animate=true;animateHomeReturn=false;}
         AppAdapter adapter=(AppAdapter)list.getAdapter();
-        int gridStride=px(adapter.gridHeight())+px(gridBottomMargin());
+        GridMetrics metrics=currentGridMetrics();
+        int gridStride=px(metrics.cardHeight+metrics.rowGap+APP_LABEL_GAP+metrics.labelHeight);
         int bottom=Math.max(px(20),list.getHeight()-px(APP_TITLE_HEIGHT)-gridRows()*gridStride);
-        if(list.getPaddingBottom()!=bottom)list.setPadding(px(CONTENT_MARGIN),0,px(CONTENT_MARGIN),bottom);
+        applyGridHorizontalPadding(metrics);
+        if(list.getPaddingBottom()!=bottom)list.setPadding(list.getPaddingLeft(),0,list.getPaddingRight(),bottom);
         if(row<0||row==0&&!homeAppsVisible){
             if(scrollAnimation!=null)scrollAnimation.cancel();
             list.stopScroll();scrollTarget=0;layout.scrollToPositionWithOffset(0,0);
@@ -1842,7 +1850,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(previous!=tile)tile.invalidate();
         if(row>0){
             tile.setPivotX(tile.getWidth()/2f);tile.setPivotY(tile.getHeight()/2f);
-            transformTile(tile,FOCUS_SCALE,0,-px(2),animate,320);
+            float focusScale=desktopSettings.secondFollowHome()?(desktopSettings.dockMagnify()?desktopSettings.appearance("dock-magnification")/100f:1f):FOCUS_SCALE;
+            transformTile(tile,focusScale,0,-px(2),animate,320);
             if(appColumns==DockStore.CAPACITY)list.invalidate();
         }
         if(pendingAppFocus.isEmpty())activePackage=app.pkg;
@@ -1996,14 +2005,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void leaveHome(Runnable launch){cancelInputWork();leaveHomePrepared(launch);}
     private void leaveHomePrepared(Runnable launch){topShelf.show(null);prepareWallpaperForLeave(launch);}
     private void prepareWallpaperForLeave(Runnable launch){cancelConfirm();screensaver.pause();HomeGuardService.bootSourceUserAction(this);wallpapers.beforeLeave(()->{if(resumed&&!isFinishing()&&!UiCompat.destroyed(this))launch.run();});}
-    private void openFolder(App app){
+    private void openFolder(App app,boolean gridSource){
         if(folderOverlay!=null||root.getWidth()==0||root.getHeight()==0)return;
         cancelConfirm();cancelFocusRestore("folder");screensaver.pause();
         if(scrollAnimation!=null)scrollAnimation.cancel();
         list.stopScroll();
         Tile tile=currentAppTile();
         if(tile!=null&&(tile.app!=app||tile.getWidth()==0))tile=null;
-        RectF origin=new RectF(px(420),px(app.folderShape==AppFolderArtwork.Shape.RECTANGLE?444:392),px(540),px(512));
+        AppFolderArtwork.Shape folderShape=gridSource?app.gridFolderShape:app.folderShape;
+        RectF origin=new RectF(px(420),px(folderShape==AppFolderArtwork.Shape.RECTANGLE?444:392),px(540),px(512));
         if(tile!=null){
             // Resolve the focused dock geometry and finish the key-release scale before measuring.
             applyAppFocus(app,tile,false);
@@ -2016,7 +2026,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             list.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         folderSourceTile=tile;
-        folderOverlay=new AppFolderOverlay(this,unit,chinese,origin,tile!=null,tile!=null&&tile.compactFolder(),
+        folderOverlay=new AppFolderOverlay(this,unit,chinese,origin,tile!=null,tile!=null&&tile.compactFolder(),gridSource,
             wallpapers::drawGlassBackground,loader,app,new AppFolderOverlay.Actions(){
             @Override public void launch(App member){launchApp(member);}
             @Override public void menu(App member){openFolderMemberActions(app.pkg,member);}
@@ -2065,7 +2075,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             return;
         }
         folderShortcutReturn=fromQuick?id:"";
-        openFolder(folder);
+        openFolder(folder,false);
     }
 
     private void openFolderMemberActions(String id,App member){
@@ -2081,7 +2091,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         App app=currentApp();if(app==null)return;saveFocus();
         if(!movingPackage.isEmpty()){saveMove();KeyFeedback.confirm(this);return;}
         if(ADD_DOCK_ENTRY.equals(app.pkg)){openAppActions(app);return;}
-        if(app.members!=null){openFolder(app);return;}
+        if(app.members!=null){openFolder(app,row>0);return;}
         launchApp(app);
     }
     private void launchApp(App app){
@@ -2240,22 +2250,55 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     static float gridCellWidth(int columns){return (960-2*CONTENT_MARGIN)/columns;}
-    static float gridArtworkHeight(int columns,String shape){
-        return (gridCellWidth(columns)-APP_GAP)/("rectangle".equals(shape)?16/9f:1);
+    static float gridGap(int columns){return columns>=12?10:columns>=10?12:APP_GAP;}
+    static float gridLabelSize(int columns){return columns>=12?12:columns>=10?13:14;}
+    static float gridLabelHeight(int columns){return columns>=12?16:columns>=10?18:APP_LABEL_HEIGHT;}
+    static final class GridMetrics {
+        final int columns;
+        final float cellWidth,cardWidth,cardHeight,rowGap,labelSize,labelHeight;
+        GridMetrics(int columns,float cellWidth,float cardWidth,float cardHeight,float rowGap,float labelSize,float labelHeight){
+            this.columns=columns;this.cellWidth=cellWidth;this.cardWidth=cardWidth;this.cardHeight=cardHeight;this.rowGap=rowGap;this.labelSize=labelSize;this.labelHeight=labelHeight;
+        }
+        float horizontalInset(){return Math.max(0,(cellWidth-cardWidth)/2);}
+        float horizontalPadding(){return Math.max(0,(960-columns*cellWidth)/2);}
+        float rowStride(){return cardHeight+rowGap+APP_LABEL_GAP+labelHeight;}
     }
-    static float gridRowStride(float artHeight){return artHeight+APP_GAP+APP_LABEL_GAP+APP_LABEL_HEIGHT;}
+    static GridMetrics gridMetrics(int columns,boolean follow,String size,String shape,int scale,boolean magnify,int magnification,String titlePosition){
+        float cell=gridCellWidth(columns);
+        if(follow){
+            DockLayout dock=DockLayout.create(columns,-1,size,shape,scale,magnify,magnification,titlePosition);
+            float width=dock.cardWidth[0],gap=dock.gap,column=width+gap;
+            return new GridMetrics(columns,column,width,width/("rectangle".equals(shape)?16/9f:1),APP_GAP,14,APP_LABEL_HEIGHT);
+        }
+        float gap=gridGap(columns),width=cell-gap;
+        return new GridMetrics(columns,cell,width,width/("rectangle".equals(shape)?16/9f:1),gap,gridLabelSize(columns),gridLabelHeight(columns));
+    }
+    private void applyGridHorizontalPadding(GridMetrics metrics){
+        int padding=px(metrics.horizontalPadding());
+        if(list.getPaddingLeft()!=padding||list.getPaddingRight()!=padding)list.setPadding(padding,0,padding,list.getPaddingBottom());
+    }
+    private GridMetrics currentGridMetrics(){
+        DesktopSettingsStore settings=desktopSettings;
+        String key=appColumns+":"+settings.secondFollowHome()+":"+settings.iconSize()+":"+settings.secondIconShape()+":"+settings.appearance("dock-scale")+":"+settings.dockMagnify()+":"+settings.appearance("dock-magnification")+":"+settings.appTitlePosition();
+        if(!key.equals(gridMetricsKey)){
+            gridMetricsKey=key;
+            gridMetrics=gridMetrics(appColumns,settings.secondFollowHome(),settings.iconSize(),settings.secondIconShape(),settings.appearance("dock-scale"),settings.dockMagnify(),settings.appearance("dock-magnification"),settings.appTitlePosition());
+        }
+        return gridMetrics;
+    }
     private float gridLabelGap(){return AppFocusOutline.labelGap(APP_LABEL_GAP,focusOutline);}
     // Use part of the existing row gap to keep titles clear of the ring at the same row positions.
-    private float gridBottomMargin(){return APP_GAP+APP_LABEL_GAP-gridLabelGap();}
+    private float gridBottomMargin(GridMetrics metrics){return metrics.rowGap+APP_LABEL_GAP-gridLabelGap();}
 
     private final class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>{
-        private float gridHeight(){return gridArtworkHeight(appColumns,desktopSettings.iconShape())+gridLabelGap()+APP_LABEL_HEIGHT;}
+        private float gridHeight(){GridMetrics metrics=currentGridMetrics();return metrics.cardHeight+gridLabelGap()+metrics.labelHeight;}
         @Override public int getItemViewType(int position){return position==0?0:position==1?1:2;}
         @Override public int getItemCount(){return 2+apps.size();}
         @Override public RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent,int type){
             View view;
             if(type==0){
-                FrameLayout header=new FrameLayout(HomeActivity.this);header.setClipChildren(false);RecyclerView.LayoutParams hp=new RecyclerView.LayoutParams(-1,homePageHeight);hp.leftMargin=hp.rightMargin=-px(CONTENT_MARGIN);header.setLayoutParams(hp);
+                GridMetrics metrics=currentGridMetrics();
+                FrameLayout header=new FrameLayout(HomeActivity.this);header.setClipChildren(false);RecyclerView.LayoutParams hp=new RecyclerView.LayoutParams(-1,homePageHeight);hp.leftMargin=hp.rightMargin=-px(metrics.horizontalPadding());header.setLayoutParams(hp);
                 heroTitle=text("",40,400,UiPalette.TEXT);heroTitle.setGravity(Gravity.BOTTOM|Gravity.START);heroTitle.setSingleLine(true);heroTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);heroTitle.setVisibility(View.GONE);place(header,heroTitle,820,DockLayout.FEATURED_TITLE_HEIGHT,CONTENT_MARGIN+2,0);
                 heroTitle.setShadowLayer(3*unit,0,unit,UiPalette.INK);
                 DockBand band=new DockBand();dockBand=band;
@@ -2265,7 +2308,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 place(header,homeHint,960-2*CONTENT_MARGIN,18,CONTENT_MARGIN,HOME_HEADER_HEIGHT-24);
                 header.setTag(band);view=header;
             }else if(type==1){view=new View(HomeActivity.this);view.setLayoutParams(new RecyclerView.LayoutParams(-1,px(APP_TITLE_HEIGHT)));}
-            else{Tile tile=new Tile(true);RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,px(gridHeight()));p.leftMargin=px(APP_GAP/2);p.rightMargin=px(APP_GAP/2);p.bottomMargin=px(gridBottomMargin());tile.setLayoutParams(p);view=tile;}
+            else{Tile tile=new Tile(true);GridMetrics metrics=currentGridMetrics();RecyclerView.LayoutParams p=new RecyclerView.LayoutParams(-1,px(gridHeight()));p.leftMargin=px(metrics.horizontalInset());p.rightMargin=px(metrics.horizontalInset());p.bottomMargin=px(gridBottomMargin(metrics));tile.setLayoutParams(p);view=tile;}
             return new RecyclerView.ViewHolder(view){};
         }
         @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int position){
@@ -2273,7 +2316,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 FrameLayout header=(FrameLayout)holder.itemView;
                 int extra=homePageHeight-px(HOME_HEADER_HEIGHT);
                 ViewGroup.LayoutParams page=header.getLayoutParams();
-                if(page.height!=homePageHeight){page.height=homePageHeight;header.setLayoutParams(page);}
+                boolean relayout=page.height!=homePageHeight;
+                if(page instanceof RecyclerView.LayoutParams){
+                    int horizontal=px(currentGridMetrics().horizontalPadding());
+                    relayout|=((RecyclerView.LayoutParams)page).leftMargin!=-horizontal||((RecyclerView.LayoutParams)page).rightMargin!=-horizontal;
+                    ((RecyclerView.LayoutParams)page).leftMargin=-horizontal;
+                    ((RecyclerView.LayoutParams)page).rightMargin=-horizontal;
+                }
+                if(relayout){page.height=homePageHeight;header.setLayoutParams(page);}
                 DockBand band=(DockBand)header.getTag();
                 band.animate().cancel();
                 band.setTranslationX(0);
@@ -2297,7 +2347,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }else if(position>=2){
                 RecyclerView.LayoutParams p=(RecyclerView.LayoutParams)holder.itemView.getLayoutParams();
                 p.height=px(gridHeight());
-                p.bottomMargin=px(gridBottomMargin());
+                GridMetrics metrics=currentGridMetrics();
+                p.leftMargin=px(metrics.horizontalInset());
+                p.rightMargin=px(metrics.horizontalInset());
+                p.bottomMargin=px(gridBottomMargin(metrics));
                 ((Tile)holder.itemView).bind(apps.get(position-2));
             }
         }
@@ -2341,18 +2394,23 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }
             return super.dispatchTouchEvent(event);
         }
-        void bind(App value){if(app!=null && visibleTiles.get(app.pkg)==this)visibleTiles.remove(app.pkg);transformTile(this,1,0,0,false,0);app=value;setBackgroundDrawable(ADD_DOCK_ENTRY.equals(app.pkg)?DockBackdropDrawable.emptyCard(wallpapers,this,root,unit):null);artwork=app.libraryCover&&app.banner.hasAlpha()?null:new BitmapShader(app.banner,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);updateArtwork();visibleTiles.put(app.pkg,this);setContentDescription(app.label);invalidate();}
-        float imageHeight(){return app!=null&&ADD_DOCK_ENTRY.equals(app.pkg)?getHeight():getWidth()/("rectangle".equals(desktopSettings.iconShape())?16/9f:1);}
+        String iconShape(){return showLabel?desktopSettings.secondIconShape():desktopSettings.iconShape();}
+        AppFolderArtwork.Shape folderShape(){return showLabel?app.gridFolderShape:app.folderShape;}
+        Bitmap folderArtwork(){return showLabel&&app.gridBanner!=null?app.gridBanner:app.banner;}
+        Bitmap compactFolderArtwork(){return showLabel&&app.gridCompactBanner!=null?app.gridCompactBanner:app.compactBanner;}
+        void bind(App value){if(app!=null && visibleTiles.get(app.pkg)==this)visibleTiles.remove(app.pkg);transformTile(this,1,0,0,false,0);app=value;setBackgroundDrawable(ADD_DOCK_ENTRY.equals(app.pkg)?DockBackdropDrawable.emptyCard(wallpapers,this,root,unit):null);Bitmap image=app.members!=null?folderArtwork():app.banner;artwork=app.libraryCover&&image.hasAlpha()?null:new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);updateArtwork();visibleTiles.put(app.pkg,this);setContentDescription(app.label);invalidate();}
+        float imageHeight(){return app!=null&&ADD_DOCK_ENTRY.equals(app.pkg)?getHeight():getWidth()/("rectangle".equals(iconShape())?16/9f:1);}
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);updateArtwork();}
         private void updateArtwork(){
             if(app==null)return;
-            if(artwork==null){float[] fit=LibraryCover.fit(app.banner.getWidth(),app.banner.getHeight(),getWidth(),imageHeight());containedArtwork.set(fit[0],fit[1],fit[2],fit[3]);return;}
-            float scaleX=getWidth()/(float)app.banner.getWidth(),scaleY=imageHeight()/app.banner.getHeight();
+            Bitmap image=app.members!=null?folderArtwork():app.banner;
+            if(artwork==null){float[] fit=LibraryCover.fit(image.getWidth(),image.getHeight(),getWidth(),imageHeight());containedArtwork.set(fit[0],fit[1],fit[2],fit[3]);return;}
+            float scaleX=getWidth()/(float)image.getWidth(),scaleY=imageHeight()/image.getHeight();
             float scale=app.libraryCover?Math.min(scaleX,scaleY):Math.max(scaleX,scaleY);
-            artworkMatrix.setScale(scale,scale);artworkMatrix.postTranslate((getWidth()-app.banner.getWidth()*scale)/2,(imageHeight()-app.banner.getHeight()*scale)/2);artwork.setLocalMatrix(artworkMatrix);
+            artworkMatrix.setScale(scale,scale);artworkMatrix.postTranslate((getWidth()-image.getWidth()*scale)/2,(imageHeight()-image.getHeight()*scale)/2);artwork.setLocalMatrix(artworkMatrix);
         }
         private float cardRadius(float height){
-            return !ADD_DOCK_ENTRY.equals(app.pkg)&&"circle".equals(desktopSettings.iconShape())
+            return !ADD_DOCK_ENTRY.equals(app.pkg)&&"circle".equals(iconShape())
                     ? Math.min(getWidth(),height)/2 : SurfaceCorners.artworkRadius(getWidth(),height);
         }
         boolean compactFolder(){return getWidth()<px(105);}
@@ -2361,7 +2419,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 float height=imageHeight();
                 imageRect.set(0,0,getWidth(),height);
                 if(app.members!=null)AppFolderArtwork.drawContactShadow(canvas,imageRect,unit,paint);
-                else appCardShadow.draw(canvas,imageRect,cardRadius(height),artwork==null&&!app.trialArtwork?app.banner:null,
+                else appCardShadow.draw(canvas,imageRect,cardRadius(height),artwork==null&&!app.trialArtwork?(showLabel&&app.gridBanner!=null?app.gridBanner:app.banner):null,
                     containedArtwork,unit);
             }
             super.draw(canvas);
@@ -2382,7 +2440,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }
             if(showsFocusOutline()&&!folderArtworkReplaced()){
                 float outlineUnit=unit/getScaleX();
-                if(app.members!=null)appFocusOutline.drawFolder(c,rect,app.folderShape,outlineUnit);
+                if(app.members!=null)appFocusOutline.drawFolder(c,rect,folderShape(),outlineUnit);
                 else appFocusOutline.draw(c,rect,radius,outlineUnit);
             }
             if(!add&&!usesGridFocusLabel()&&(showLabel&&desktopSettings.showAllAppsNames()||!showLabel&&"below".equals(desktopSettings.appTitlePosition()))){
@@ -2401,7 +2459,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             DockLayout geometry=renderedDockGeometry;
             if(!showLabel&&geometry==null)return;
             boolean focused=selected==this&&row>=0;
-            float textSize=showLabel?px(14):geometry.labelSize*unit/scale;
+            float textSize=showLabel?px(currentGridMetrics().labelSize):geometry.labelSize*unit/scale;
             boolean glass=wallpapers.liquidDesktop();
             float padding=focused?px(8)/scale:0;
             float textWidth=Math.max(0,right-left-px(4)/scale-2*padding);
@@ -2423,7 +2481,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(labelText.isEmpty())return;
 
             float center=getWidth()/2f;
-            float lineHeight=showLabel?px(APP_LABEL_HEIGHT):geometry.labelSize*1.4f*unit/scale;
+            float lineHeight=showLabel?px(currentGridMetrics().labelHeight):geometry.labelSize*1.4f*unit/scale;
             float top=artworkHeight+(showLabel?px(gridLabelGap()):AppFocusOutline.labelGap(geometry.labelGap,focusOutline)*unit/scale);
             if(focused){
                 float halfWidth=labelTextWidth/2+padding;
@@ -2449,8 +2507,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(app.members!=null){
                 if(folderArtworkReplaced())return;
                 paint.setShader(null);
-                c.drawBitmap(compactFolder()?app.compactBanner:app.banner,null,rect,paint);
-                if(selected==this&&row>=0&&!showsFocusOutline())AppFolderArtwork.drawFocusRim(c,rect,app.folderShape,paint);
+                c.drawBitmap(compactFolder()?compactFolderArtwork():folderArtwork(),null,rect,paint);
+                if(selected==this&&row>=0&&!showsFocusOutline())AppFolderArtwork.drawFocusRim(c,rect,folderShape(),paint);
             }else if(artwork==null){paint.setShader(null);c.drawBitmap(app.banner,null,containedArtwork,paint);}
             else{paint.setShader(artwork);try{SurfaceCorners.draw(c,rect,radius,ry,paint);}finally{paint.setShader(null);}}
         }

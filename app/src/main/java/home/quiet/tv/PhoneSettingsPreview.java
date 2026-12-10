@@ -28,18 +28,21 @@ final class PhoneSettingsPreview {
             ChildModeStore child=new ChildModeStore(context);JSONObject rules=new JSONObject(child.preferences.getString("rules","{}")),hidden=new JSONObject();
             for(Iterator<String> keys=rules.keys();keys.hasNext();){String key=keys.next();JSONObject rule=rules.optJSONObject(key);if(rule!=null&&rule.optBoolean("hidden"))hidden.put(key,true);}
             return new JSONObject().put("packages",packageEpoch).put("hidden",new HomeVisibilityStore(context).signature()).put("order",new HomeOrderStore(context).displaySignature())
-                .put("folders",new AppFolderStore(context).signature()).put("folderShape",new DesktopSettingsStore(context).iconShape()).put("showWatchTv",new DesktopSettingsStore(context).showWatchTv()).put("covers",AppCoverStore.get(context).revision()).put("iconSafety",AppArtwork.previewRevision(context)).put("childEnabled",child.enabled()).put("childHidden",hidden);
+                .put("folders",new AppFolderStore(context).signature()).put("folderShape",new DesktopSettingsStore(context).iconShape()).put("secondFollowHome",new DesktopSettingsStore(context).secondFollowHome()).put("secondFolderShape",new DesktopSettingsStore(context).secondIconShape()).put("showWatchTv",new DesktopSettingsStore(context).showWatchTv()).put("covers",AppCoverStore.get(context).revision()).put("iconSafety",AppArtwork.previewRevision(context)).put("childEnabled",child.enabled()).put("childHidden",hidden);
         }catch(JSONException e){throw new IOException("应用预览状态无法读取",e);}
     }
     JSONArray entries()throws IOException {
         try{
             ArrayList<String> pinned=new DockStore(context).load();List<HomeAppCatalog.Entry> entries=new HomeAppCatalog(context).desktop(pinned);JSONArray out=new JSONArray();
             String version;synchronized(this){version=packageEpoch+"-"+AppCoverStore.get(context).revision()+"-"+AppArtwork.previewRevision(context)+"-"+new AppFolderStore(context).signature().hashCode();}
-            String folderShape=new DesktopSettingsStore(context).iconShape();
+            DesktopSettingsStore settings=new DesktopSettingsStore(context);
+            String folderShape=settings.iconShape(),secondFolderShape=settings.secondIconShape();
             for(HomeAppCatalog.Entry entry:entries){
                 String artworkVersion=AppFolderStore.isFolder(entry.id)?version+"-"+folderShape:version;
+                String secondArtworkVersion=AppFolderStore.isFolder(entry.id)?version+"-"+secondFolderShape:version;
                 String encoded=java.net.URLEncoder.encode(entry.id,"UTF-8");JSONObject app=new JSONObject().put("id",entry.id).put("name",entry.label)
                     .put("cover","api/resources/cover/"+encoded+"?v="+artworkVersion).put("icon","api/resources/icon/"+encoded+"?v="+artworkVersion).put("coverFit",AppFolderStore.isFolder(entry.id)||AppArtwork.displayedAsContain(context,entry.id)?"contain":"cover");
+                if(AppFolderStore.isFolder(entry.id)&&!secondFolderShape.equals(folderShape))app.put("cover2","api/resources/cover2/"+encoded+"?v="+secondArtworkVersion);
                 if(entry.info!=null){PackageInfo info=context.getPackageManager().getPackageInfo(entry.id,0);app.put("version",info.versionName==null?String.valueOf(info.versionCode):info.versionName);long size=apkSize(info.applicationInfo);if(size>=0)app.put("apkBytes",size);app.put("system",(info.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0);}
                 out.put(app);
             }
@@ -67,14 +70,15 @@ final class PhoneSettingsPreview {
                 if(!Arrays.asList("cloud","forest","space").contains(id))throw new PhoneSettingsServer.BadInput();try(InputStream input=context.getAssets().open("child-rest/"+id+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image=BitmapFactory.decodeStream(input,null,sample);}
             }else if("avatar".equals(kind)){
                 String current=new DesktopSettingsStore(context).avatarFile();if(!id.equals(current))throw new PhoneSettingsServer.BadInput();File file=new GreetingAvatarStore(context).existing(current);if(file==null)throw new IOException("头像不可用");image=BitmapFactory.decodeFile(file.getPath());
-            }else if("cover".equals(kind)||"icon".equals(kind)){
+            }else if("cover".equals(kind)||"cover2".equals(kind)||"icon".equals(kind)){
                 if(AppFolderStore.isFolder(id)){
-                    image=AppFolderArtwork.forId(context,id,AppFolderArtwork.currentShape(context));if(image==null)throw new PhoneSettingsServer.BadInput();
+                    DesktopSettingsStore settings=new DesktopSettingsStore(context);
+                    image=AppFolderArtwork.forId(context,id,AppFolderArtwork.Shape.from("cover2".equals(kind)?settings.secondIconShape():settings.iconShape()));if(image==null)throw new PhoneSettingsServer.BadInput();
                 }else if(id.startsWith("quiet:")){if(!Arrays.asList(HomeAppCatalog.WATCH_TV,HomeAppCatalog.DESKTOP_SETTINGS).contains(id))throw new PhoneSettingsServer.BadInput();image=HomeEntryArtwork.render(context,id.equals(HomeAppCatalog.WATCH_TV)?"看电视":"桌面设置",id);}
                 else{
                     if(!AppCoverStore.packageName(id))throw new PhoneSettingsServer.BadInput();
                     ApplicationInfo info=context.getPackageManager().getApplicationInfo(id,"icon".equals(kind)?HomeController.METADATA:0);
-                    if("cover".equals(kind)){android.content.pm.ResolveInfo launch=new HomeAppCatalog(context).find(id);image=launch==null?AppArtwork.load(context,id,info):AppArtwork.load(context,launch);}
+                    if("cover".equals(kind)||"cover2".equals(kind)){android.content.pm.ResolveInfo launch=new HomeAppCatalog(context).find(id);image=launch==null?AppArtwork.load(context,id,info):AppArtwork.load(context,launch);}
                     else return iconBytes(id);
                 }
             }else throw new PhoneSettingsServer.BadInput();

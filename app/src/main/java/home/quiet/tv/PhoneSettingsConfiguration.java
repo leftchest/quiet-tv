@@ -26,7 +26,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             switch(domain){
                 case "appearance":boolean movieWallpaper=WallpaperStore.get(context).dailyMovieSelected();Calendar clockDay=Calendar.getInstance();return new JSONObject().put("homeBrightness",desktop.homeWallpaperBrightness()).put("homeBlur",desktop.homeWallpaperBlur()).put("homeBlurMode",WallpaperGpuSupport.available(context)?desktop.homeBlurMode():"uniform").put("homeFade",desktop.homeWallpaperFade())
                     .put("secondBlur",desktop.secondWallpaperBlur()).put("secondBrightness",desktop.secondWallpaperBrightness()).put("secondFade",desktop.secondWallpaperFade()).put("secondNames",desktop.showAllAppsNames()).put("secondHideHomeApps",desktop.hideHomeAppsOnSecondScreen()).put("recentApps",desktop.recentApps()).put("autoOpenUsb",desktop.autoOpenUsb()).put("showWatchTv",desktop.showWatchTv())
-                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("showTime",desktop.showTime()).put("clockStyle",desktop.clockStyle()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.format(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition()).put("appFocusStyle",desktop.appFocusStyle());
+                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("secondFollowHome",desktop.secondFollowHome()).put("secondGridLimit",desktop.secondGridLimit()).put("secondShape",desktop.secondIconShape()).put("showTime",desktop.showTime()).put("clockStyle",desktop.clockStyle()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.format(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition()).put("appFocusStyle",desktop.appFocusStyle());
                 case "child":return children.configuration();case "childUsage":return children.usage();case "quiz":return children.quiz();case "parent":return children.parent.state();
                 case "apps":return applications.state();case "icons":return icons.state();
                 case "audio":return actions.audio();
@@ -138,11 +138,13 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         if(!WallpaperGpuSupport.available(context))fields.getJSONObject("homeBlurMode").put("disabledReason","此设备不支持渐进模糊，保留均匀模糊");
         choice(fields,"clockStyle","appearance","时钟样式",DesktopSettingsStore.CLOCK_STYLES,new String[]{"数字","白色表盘","深色表盘"});
         choice(fields,"layout","appearance","桌面布局",new Object[]{"classic","gallery"},new String[]{"经典布局","艺术画廊"});
-        choice(fields,"iconSize","appearance","图标大小",new Object[]{"small","medium","large"},new String[]{"小","中","大"});
-        choice(fields,"iconShape","appearance","图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
+        choice(fields,"iconSize","appearance","Dock 图标大小",new Object[]{"small","medium","large"},new String[]{"小","中","大"});
+        choice(fields,"iconShape","appearance","Dock 图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
+        choice(fields,"secondGridLimit","appearance","第二屏列数",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
+        choice(fields,"secondShape","appearance","第二屏图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         choice(fields,"appNames","appearance","首页应用名称",new Object[]{"hidden","below","top-left"},new String[]{"不显示","下方","左上角"});
         choice(fields,"appFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
-        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondNames","第二屏应用名称"},{"secondHideHomeApps","第二屏隐藏首屏应用"},{"recentApps","第二屏按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
+        String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","跟随主屏"},{"secondNames","第二屏应用名称"},{"secondHideHomeApps","第二屏隐藏首屏应用"},{"recentApps","第二屏按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         fields.getJSONObject("topShelf").put("supportedApps",new JSONArray(TopShelfContent.supportedApps(true)));
         fields.put("showGreeting",field("greeting","显示问候语","toggle")).put("showAvatar",field("greeting","显示头像","toggle"));
@@ -150,7 +152,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         if(!desktop.avatarEnabled()&&new GreetingAvatarStore(context).existing(desktop.avatarFile())==null)fields.getJSONObject("showAvatar").put("disabledReason","请先上传头像");
         range(fields,"dockScale","dock","Dock 栏大小",70,130,5,"%",1);range(fields,"dockMagnification","dock","放大幅度",100,160,5,"%",1);
-        choice(fields,"dockLimit","dock","显示应用上限",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
+        choice(fields,"dockLimit","dock","Dock 应用数量",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
         for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
         choice(fields,"glassStyle","dock","全局玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
         fields.put("dockGlass",field("dock","全局玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
@@ -342,6 +344,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "topShelf":desktop.savePhoneValue(DesktopSettingsStore.TOP_SHELF,value);break;
                 case "layout":desktop.savePhoneValue("home-layout",value);break;
                 case "iconSize":desktop.saveAppearance("icon-size",value);break;case "iconShape":desktop.saveAppearance("icon-shape",value);break;
+                case "secondFollowHome":desktop.secondFollowHome((Boolean)value);break;
+                case "secondGridLimit":desktop.saveAppearance("second-grid-limit",integer(value,5,12));break;case "secondShape":desktop.saveAppearance("second-icon-shape",value);break;
                 case "appFocusStyle":desktop.saveAppearance(DesktopSettingsStore.APP_FOCUS_STYLE,value);break;
                 case "showWatchTv":desktop.showWatchTv((Boolean)value);break;
                 case "recentApps":desktop.savePhoneValue("recent-apps",value);break;

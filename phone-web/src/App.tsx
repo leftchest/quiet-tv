@@ -568,7 +568,8 @@ export function App(){
         {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
       </Group>;
     case 'second':return <Group>
-        {controls(['secondNames'])}
+        {controls(['secondFollowHome','secondNames'])}
+        {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
         {controls(['secondHideHomeApps','recentApps'])}
         <Row title="第二屏背景" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
           navigate onClick={()=>fields('第二屏背景',second)}/>

@@ -37,6 +37,7 @@ final class AppFolderOverlay extends FrameLayout {
     private final SettingsSheetBackdrop backdrop;
     private final boolean hasSource,compact;
     private final AppFolderArtwork.Shape shape;
+    private final boolean grid;
     private final Actions actions;
     private final float unit;
     private final boolean chinese;
@@ -59,11 +60,12 @@ final class AppFolderOverlay extends FrameLayout {
         }
     };
 
-    AppFolderOverlay(Context context,float unit,boolean chinese,RectF origin,boolean hasSource,boolean compact,
+    AppFolderOverlay(Context context,float unit,boolean chinese,RectF origin,boolean hasSource,boolean compact,boolean grid,
                     DockBackdropDrawable.Background background,java.util.concurrent.Executor filter,HomeActivity.App folder,Actions actions){
         super(context);
         this.unit=unit;this.chinese=chinese;this.origin.set(origin);this.hasSource=hasSource;this.compact=compact;
-        shape=folder.folderShape;
+        this.grid=grid;
+        shape=grid?folder.gridFolderShape:folder.folderShape;
         this.folder=folder;this.actions=actions;
         sourcePosition.setRectToRect(shape.frame,this.origin,Matrix.ScaleToFit.FILL);
         prepareSourceArtwork();
@@ -140,7 +142,7 @@ final class AppFolderOverlay extends FrameLayout {
     void refresh(HomeActivity.App updated){
         if(closing)return;
         if(updated==null){close(null);return;}
-        if(updated.folderShape!=shape){dispose();actions.closed(true);return;}
+        if((grid?updated.gridFolderShape:updated.folderShape)!=shape){dispose();actions.closed(true);return;}
         if(Objects.equals(updated.artworkKey,folder.artworkKey)&&updated.label.equals(folder.label))return;
         View focus=findFocus();
         String focused=focus instanceof FolderTile?((FolderTile)focus).app.pkg:"";
