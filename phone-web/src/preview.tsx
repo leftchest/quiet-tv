@@ -99,7 +99,7 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   const gridCardPercent=followHome?gridCardWidth/gridCellWidth*100:100;
   const gridSidePadding=followDock?followDock.left+followDock.padding-followDock.gap/2-48:0;
   const gridRows=Math.ceil((540-24)/(gridCardHeight+gridRowGap));
-  const outline=v.appFocusStyle==='outline';
+  const outline=v.appFocusStyle==='outline',secondOutline=v.secondAppFocusStyle==='outline',activeOutline=second?secondOutline:outline;
   const progressive=!second&&v.homeBlurMode==='progressive';
   const movie=second?undefined:previewMovie(v);
   // Match DockLayout.featuredTitleTop; the browser preview draws the unfocused row.
@@ -132,7 +132,7 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   const shortcutFolders=folderState(client).folders;
   const buttonIds=v.quickControlVisibility==='focus'?[]:[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),'control'];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
-  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>
+  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={activeOutline?"outline":undefined}>
     <DynamicBackground client={client} v={v} suspended={suspended} onProblem={setProblem} retry={retry} filter={`brightness(${brightness}) blur(${unit(progressive?0:blur*.48)})`}/>
     {progressive&&blur>0&&<div className="tv-progressive-blur" style={{backdropFilter:`blur(${unit(blur*.54)})`}}/>}
     {movie&&<div className="tv-movie-info" role="group" aria-label="影片信息"><strong className="tv-movie-title">{movie.title}</strong><p className="tv-movie-summary">{movie.summary}</p></div>}
@@ -156,7 +156,7 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
     {!second&&v.homeApps&&v.appNames==='top-left'&&selected.length>0&&<div className="tv-app-title" style={{top:y(titleTop(geometry.top))}}>{selected[0].name}</div>}
     {second?<div className="tv-app-grid" style={{gridTemplateColumns:followHome?`repeat(${columns},${unit(gridCellWidth)})`:`repeat(${columns},minmax(0,1fr))`,columnGap:unit(followHome?0:gridGap),rowGap:unit(gridRowGap),justifyContent:'center',padding:`0 ${unit(gridSidePadding)}`}}>
       {selected.slice(0,columns*gridRows).map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:gridAspect,width:`${gridCardPercent}%`,justifySelf:followHome?'center':undefined}}>
-        {art(app,gridCardHeight,outline&&i===0)}
+        {art(app,gridCardHeight,secondOutline&&i===0)}
       </div>)}
     </div>:v.homeApps&&selected.length>0&&<div className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height)}}>{v.dockBackground&&glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive ? .54 : .48)} suspended={suspended}/>}{selected.map((app,i)=><div className="tv-dock-cell" key={app.id} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(app,geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!selected.length&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}>{glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive?.54:.48)} suspended={suspended} surface="empty"/>}<span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}
   </div>{problem&&<p className="preview-status" role="status">{problem}<button className="text-action" onClick={()=>setRetry(value=>value+1)}>重试预览</button></p>}</>;

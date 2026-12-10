@@ -212,6 +212,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         choice(secondBackground,DesktopSettingsStore.SECOND_FOLLOW_HOME,tr("图标布局静态跟随主屏","Follow Home icon layout"));
         secondGridLimitChoice=appearanceChoice(secondBackground,"second-grid-limit",tr("图标显示列数","Icon columns"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});
         secondIconShapeChoice=appearanceChoice(secondBackground,"second-icon-shape",tr("图标外形","Icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
+        appearanceChoice(secondBackground,DesktopSettingsStore.SECOND_APP_FOCUS_STYLE,tr("应用焦点样式","App focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
+            chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
         secondBlur=wallpaperControl(secondBackground,true,"blur");
         secondBrightness=wallpaperControl(secondBackground,true,"brightness");
         secondFade=wallpaperControl(secondBackground,true,"fade");
@@ -584,7 +586,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         weatherEditor.wallpaperPreview(WallpaperStore.get(activity).snapshot().weather);saverScene=false;releaseSaverPreview();saverError.setVisibility(View.GONE);resumeMediaPreview();
         String tag=control!=null&&control.getTag() instanceof String?(String)control.getTag():"";
         boolean second=control==choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME)||control==choices.get("all-apps-names")||control==choices.get("hide-home-apps-on-second-screen")||control==choices.get("recent-apps")||control==secondBlur||control==secondBrightness||control==secondFade
-                ||tag.startsWith("appearance-second-grid-limit")||tag.startsWith("appearance-second-icon-shape");
+                ||tag.startsWith("appearance-second-grid-limit")||tag.startsWith("appearance-second-icon-shape")||tag.startsWith("appearance-second-app-focus-style");
         if(preview==null)return;preview.topShelfDemo(control==choices.get(DesktopSettingsStore.TOP_SHELF));if(previewSecond==second){previewTitle.setText(second?tr("第二屏预览","Second-screen preview"):tr("桌面预览","Desktop preview"));renderPreviewFeedback();return;}
         previewSecond=second;
         previewTitle.setText(second?tr("第二屏预览","Second-screen preview"):tr("桌面预览","Desktop preview"));
@@ -642,6 +644,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.equals("display-hide-home-apps-on-second-screen")||tag.equals("display-recent-apps"))return tr("调整第二屏的应用显示与排序。","Adjust apps and sorting on the second screen.");
         if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭图标布局静态跟随主屏后，单独设置图标显示列数。","Set the icon column count when Follow Home icon layout is off.");
         if(tag.startsWith("appearance-second-icon-shape"))return tr("关闭图标布局静态跟随主屏后，单独设置图标外形。","Set the icon shape when Follow Home icon layout is off.");
+        if(tag.startsWith("appearance-second-app-focus-style"))return tr("单独设置第二屏聚焦应用的样式。","Set the focus style for apps on the second screen.");
         if(tag.startsWith("appearance-"+GlassStyle.KEY))return tr("应用于菜单栏、顶部按钮和弹窗。","Applies to the Dock, top buttons, and dialogs.");
         if(tag.startsWith("appearance-wall-")||tag.startsWith("wall-"))return tr("选择桌面背景的来源与更新方式。","Choose the desktop background and update mode.");
         if(tag.startsWith("appearance-dock")||tag.startsWith("display-dock")||tag.startsWith("dock-"))return tr("调整 Dock 的大小、外观与应用显示。","Adjust Dock size, appearance and displayed apps.");

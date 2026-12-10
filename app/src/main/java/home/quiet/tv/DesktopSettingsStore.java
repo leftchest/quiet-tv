@@ -19,6 +19,8 @@ final class DesktopSettingsStore {
         dock=context.getSharedPreferences("dock",0);
         // Capture the old combined setting once, before either independent switch changes.
         if(!preferences.contains("show-date"))preferences.edit().putBoolean("show-date",preferences.getBoolean("show-time",true)).apply();
+        // Older builds shared one focus style; freeze the previous second-screen choice once.
+        if(!preferences.contains(SECOND_APP_FOCUS_STYLE))preferences.edit().putString(SECOND_APP_FOCUS_STYLE,appFocusStyle()).apply();
         initializeKeySoundsDefault();
     }
     private void initializeKeySoundsDefault(){
@@ -86,9 +88,12 @@ final class DesktopSettingsStore {
     // Older configurations and backups have only the visibility switch.
     String appTitlePosition(){return preferences.getString("app-title-position",preferences.getBoolean("show-app-title",true)?"below":"hidden");}
     static final String APP_FOCUS_STYLE="app-focus-style";
+    static final String SECOND_APP_FOCUS_STYLE="second-app-focus-style";
     static final String FOCUS_OUTLINE="outline";
     static final String[] APP_FOCUS_STYLES={"default",FOCUS_OUTLINE};
-    String appFocusStyle(){return FOCUS_OUTLINE.equals(preferences.getString(APP_FOCUS_STYLE,"default"))?FOCUS_OUTLINE:"default";}
+    String appFocusStyle(){return focusStyle(APP_FOCUS_STYLE);}
+    String secondAppFocusStyle(){return focusStyle(SECOND_APP_FOCUS_STYLE);}
+    private String focusStyle(String key){return FOCUS_OUTLINE.equals(preferences.getString(key,"default"))?FOCUS_OUTLINE:"default";}
     static final String TOP_SHELF = "top-shelf";
     boolean topShelf(){return preferences.getBoolean(TOP_SHELF,false);}
     boolean showHomeApps(){return preferences.getBoolean("show-home-apps",true);}
@@ -136,7 +141,7 @@ final class DesktopSettingsStore {
         else if("icon-size".equals(key))valid=java.util.Arrays.asList("small","medium","large").contains(value);
         else if("clock-style".equals(key)){if(!galleryLayout())throw new IOException("时钟样式仅在艺术画廊布局中可设置");valid=validClockStyle(value);}
         else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
-        else if(APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
+        else if(APP_FOCUS_STYLE.equals(key)||SECOND_APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
         else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
         else if("second-icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
         else if(SECOND_FOLLOW_HOME.equals(key))valid=value instanceof Boolean;

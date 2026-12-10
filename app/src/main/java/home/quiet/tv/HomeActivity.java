@@ -73,6 +73,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private final AppCardShadow appCardShadow = new AppCardShadow();
     private final AppFocusOutline appFocusOutline = new AppFocusOutline();
     private boolean focusOutline;
+    private boolean secondFocusOutline;
     private final HashMap<String,Tile> visibleTiles = new HashMap<>();
     private final ArrayList<TextView> pills = new ArrayList<>();
     private final ArrayList<TextView> visiblePills = new ArrayList<>();
@@ -486,8 +487,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         boolean showApps=desktopSettings.showHomeApps();
         if(homeAppsVisible!=showApps){homeAppsVisible=showApps;row=0;column=0;activePackage="";}
         boolean outline=DesktopSettingsStore.FOCUS_OUTLINE.equals(desktopSettings.appFocusStyle());
-        if(focusOutline!=outline){
+        boolean secondOutline=DesktopSettingsStore.FOCUS_OUTLINE.equals(desktopSettings.secondAppFocusStyle());
+        if(focusOutline!=outline||secondFocusOutline!=secondOutline){
             focusOutline=outline;
+            secondFocusOutline=secondOutline;
             if(selected!=null)selected.invalidate();
         }
         updateHeroTitle();
@@ -515,7 +518,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 }
             }
         }
-        String nextAppearance=desktopSettings.iconSize()+desktopSettings.iconShape()+":"+desktopSettings.secondFollowHome()+":"+desktopSettings.secondIconShape()+":"+desktopSettings.appearance("dock-scale")+":"+desktopSettings.dockMagnify()+desktopSettings.appearance("dock-magnification")+desktopSettings.appTitlePosition()+":"+focusOutline;
+        String nextAppearance=desktopSettings.iconSize()+desktopSettings.iconShape()+":"+desktopSettings.secondFollowHome()+":"+desktopSettings.secondIconShape()+":"+desktopSettings.appearance("dock-scale")+":"+desktopSettings.dockMagnify()+desktopSettings.appearance("dock-magnification")+desktopSettings.appTitlePosition()+":"+focusOutline+":"+secondFocusOutline;
         if(columnsChanged||!appearanceKey.equals(nextAppearance)){
             appearanceKey=nextAppearance;
             if(appAdapter!=null)appAdapter.notifyDataSetChanged();
@@ -2286,7 +2289,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         return gridMetrics;
     }
-    private float gridLabelGap(){return AppFocusOutline.labelGap(APP_LABEL_GAP,focusOutline);}
+    private float gridLabelGap(){return AppFocusOutline.labelGap(APP_LABEL_GAP,secondFocusOutline);}
     // Use part of the existing row gap to keep titles clear of the ring at the same row positions.
     private float gridBottomMargin(GridMetrics metrics){return metrics.rowGap+APP_LABEL_GAP-gridLabelGap();}
 
@@ -2497,7 +2500,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         private boolean showsFocusOutline(){
             return (tileDrag!=null&&tileDrag.target==this)
-                ||focusOutline&&selected==this&&row>=0&&(row>0)==showLabel&&!ADD_DOCK_ENTRY.equals(app.pkg);
+                ||(showLabel?secondFocusOutline:focusOutline)&&selected==this&&row>=0&&(row>0)==showLabel&&!ADD_DOCK_ENTRY.equals(app.pkg);
         }
         private boolean folderArtworkReplaced(){
             return folderOverlay!=null&&folderOverlay.replacesSourceArtwork()&&folderSourceTile!=null

@@ -571,6 +571,7 @@ export function App(){
         {controls(['secondHideHomeApps','secondNames'])}
         {controls(['recentApps','secondFollowHome'])}
         {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
+        {metadata?.fields.secondAppFocusStyle&&controls(['secondAppFocusStyle'])}
         <Row title="第二屏背景" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
           navigate onClick={()=>fields('第二屏背景',second)}/>
       </Group>;
