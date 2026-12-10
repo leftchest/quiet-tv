@@ -174,15 +174,15 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         first.addView(layout);
         greeting=setting(tr("问候语与头像","Greeting and avatar"),"desktop","greeting");greeting.displayStyle();greeting.tail("arrow");
         greetingEditor=new GreetingEditorPanel(activity,desktopStore,fixedGreeting?tr("欢迎回家","Welcome home"):"",this::refreshControls);greeting.setOnClickListener(v->greetingEditor.show());activity.addSetting(first,greeting);
+        choice(first,"weather",tr("天气","Weather"));
+        weatherRow=setting(tr("天气详情","Weather details"),"weather","weather-details");
+        weatherRow.displayStyle();weatherRow.tail("arrow");weatherRow.setOnClickListener(v->weatherEditor.showDetails());
+        activity.addSetting(first,weatherRow);
         choice(first,"time",tr("时间","Time"));
         clockStyle=appearanceChoice(first,"clock-style",tr("时钟样式","Clock style"),DesktopSettingsStore.CLOCK_STYLES,chinese?new String[]{"数字","白色表盘","深色表盘"}:new String[]{"Digital","Light dial","Dark dial"});clockStyle.setVisibility(desktopStore.galleryLayout()?View.VISIBLE:View.GONE);
         choice(first,"seconds",tr("显示秒数","Show seconds"));
         choice(first,"date",tr("日期","Date"));
         choice(first,"lunar-date",tr("显示农历","Show lunar date"));
-        weatherRow=setting(tr("天气","Weather"),"weather","weather-details");
-        weatherRow.displayStyle();weatherRow.tail("arrow");weatherRow.setOnClickListener(v->weatherEditor.showDetails());
-        activity.addSetting(first,weatherRow);
-        choice(first,"weather",tr("显示天气","Show weather"));
         homeButtonRow=setting(tr("首页按钮","Home buttons"),"","home-button-config");homeButtonRow.displayStyle();homeButtonRow.tail("arrow");activity.addSetting(first,homeButtonRow);
         homeButtons=new HomeButtonEditor(activity,this::refreshControls,()->homeButtonRow.requestFocusFromTouch());
         homeButtonRow.setOnClickListener(v->homeButtons.show(null));appearanceChoice(first,"quick-control-visibility",tr("快捷控制按钮","Quick control button"),DesktopSettingsStore.CONTROL_VISIBILITY,chinese?new String[]{"始终显示","聚焦时显示"}:new String[]{"Always visible","On focus"});
@@ -648,9 +648,15 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         keySounds.checked(desktopStore.keySounds());
         for(Map.Entry<String,DesktopSettingsRow> entry:choices.entrySet())entry.getValue().checked(checked(entry.getKey()));
         refreshWeatherRow();
-        choices.get("seconds").available(desktopStore.showTime());choices.get("lunar-date").available(desktopStore.showDate());
+        boolean weatherVisible=weatherStore.enabled(),timeVisible=desktopStore.showTime(),dateVisible=desktopStore.showDate();
+        weatherRow.setVisibility(weatherVisible?View.VISIBLE:View.GONE);
+        choices.get("seconds").setVisibility(timeVisible?View.VISIBLE:View.GONE);
+        choices.get("lunar-date").setVisibility(dateVisible?View.VISIBLE:View.GONE);
+        if(!weatherVisible&&weatherRow.hasFocus())choices.get("weather").requestFocusFromTouch();
+        if(!timeVisible&&choices.get("seconds").hasFocus())choices.get("time").requestFocusFromTouch();
+        if(!dateVisible&&choices.get("lunar-date").hasFocus())choices.get("date").requestFocusFromTouch();
         for(DisplayAppearanceChoice choice:appearanceChoices)choice.refresh();
-        boolean clockStyleVisible=desktopStore.galleryLayout();
+        boolean clockStyleVisible=desktopStore.galleryLayout()&&timeVisible;
         boolean moveClockFocus=!clockStyleVisible&&clockStyle.hasFocus();
         if(!clockStyleVisible&&clockStyle.getVisibility()==View.VISIBLE)clockStyle.cancel(false);
         clockStyle.setVisibility(clockStyleVisible?View.VISIBLE:View.GONE);
@@ -668,8 +674,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(weatherRow==null)return;
         WeatherData data=weatherStore.cached(chinese);
         String place=weatherStore.automatic()?data==null?tr("自动定位","Automatic"):data.city:weatherStore.city();
-        String state=weatherStore.enabled()?tr("显示","Shown"):tr("已关闭","Off");
-        weatherRow.value(place.isEmpty()?state:state+"  "+place);
+        weatherRow.value(place);
     }
     private void refreshPinnedCount(){
         int pinned=preview==null?-1:preview.availablePinnedCount();

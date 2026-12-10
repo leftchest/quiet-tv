@@ -535,19 +535,24 @@ export function App(){
         {metadata?.fields.showTime?<>
           <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
-          {controls(['showTime',...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key]),
-            'showDate',...['showLunarDate'].filter(key=>!!metadata.fields[key])])}
-          <Row title="首页按钮" icon="SquareMousePointerIcon" value={homeButtons.length?`${homeButtons.length} 个按钮`:'未添加'}
-            navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
-          {metadata.fields.quickControlVisibility&&controls(['quickControlVisibility'])}
         </>:<>
           {metadata?.fields.showGreeting&&controls(['showGreeting'])}
           <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
             navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
         </>}
-        <Row title="天气" icon="SunIcon" value={v.weatherEnabled?`已显示  ${String(v.autoLocation?v.locatedCity||'未定位':v.city||'尚未选择')}`:'已关闭'}
-          navigate onClick={()=>open({kind:'weather',title:'天气'})}/>
         {controls(['weatherEnabled'])}
+        {v.weatherEnabled&&<Row title="天气详情" icon="SunIcon"
+          value={String(v.autoLocation?v.locatedCity||'自动定位':v.city||'尚未选择')}
+          navigate onClick={()=>open({kind:'weather',title:'天气详情'})}/>}
+        {metadata?.fields.showTime&&<>
+          {controls(['showTime'])}
+          {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
+          {controls(['showDate'])}
+          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
+          <Row title="首页按钮" icon="SquareMousePointerIcon" value={homeButtons.length?`${homeButtons.length} 个按钮`:'未添加'}
+            navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
+          {metadata.fields.quickControlVisibility&&controls(['quickControlVisibility'])}
+        </>}
       </Group>;
     }
     case 'apps':return <Group>
