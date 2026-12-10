@@ -44,10 +44,10 @@ function FolderFocusOutline({geometry}:{geometry:FolderOutlineGeometry}){
 }
 
 export function dockGeometry(count:number,v:Record<string,Value>){
-  const square=v.iconShape!=='rectangle',aspect=square?1:16/9,size=String(v.iconSize),scale=Number(v.dockScale)/100;
-  if(!count){const width=151.2*(size==='small'?5.6/8.2:size==='large'?10.4/8.2:1)*scale,height=width*203/360;const top=404+151.2*203/360-height;return{left:(960-width)/2,top,focusedTop:top,width,height,cardWidth:width,cardHeight:height,gap:0,padding:0,maximum:130};}
+  const square=v.iconShape!=='rectangle',aspect=square?1:16/9,size=String(v.iconSize),scale=Number(v.dockScale)/100,scaleBase=1.05;
+  if(!count){const width=151.2*(size==='small'?5.6/8.2:size==='large'?10.4/8.2:1)*scaleBase*scale,height=width*203/360;const top=404+151.2*203/360-height;return{left:(960-width)/2,top,focusedTop:top,width,height,cardWidth:width,cardHeight:height,gap:0,padding:0,maximum:130};}
   const capacity=(864-2*16.75-8*Math.max(0,count-1))/count;
-  const base=(size==='small'?112:size==='large'?168:144)*Math.min(1,capacity/144);
+  const base=(size==='small'?112:size==='large'?168:144)*Math.min(1,capacity/144)*scaleBase;
   const heightLimit=(540-32.4-(v.appNames==='top-left'?344:280)-2*16.75-(v.appNames==='below'?25.6:0))*aspect;
   const maximum=Math.max(70,Math.min(130,5*Math.floor((Math.min(capacity,heightLimit)/base*100+.001)/5)));
   const cardWidth=base*Math.min(Number(v.dockScale),maximum)/100,cardHeight=cardWidth/aspect,gap=count<2?0:Math.max(8,Math.min(14,(864-2*16.75-cardWidth*count)/(count-1)));

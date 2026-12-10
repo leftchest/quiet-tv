@@ -5,6 +5,7 @@ final class DockLayout {
     static final int FEATURED_TITLE_HEIGHT=56;
     private static final float ART_TITLE_GAP=14, PANEL_TITLE_GAP=5;
     private static final float MAX_WIDTH=864, PADDING=16, BORDER=.75f, GAP=14, MIN_GAP=8, BOTTOM=32.4f, TOP=280;
+    private static final float SCALE_BASE=1.05f;
     final float left,top,width,height,padding,gap,labelSize,labelGap,radius;
     final float[] x,y,cardWidth,cardHeight;
     private DockLayout(int count,float left,float top,float width,float height,float padding,float gap,float labelSize,float labelGap,float radius){
@@ -20,7 +21,7 @@ final class DockLayout {
     /** The add action already contains its label; its default image matches the 1.3.6 card. */
     static DockLayout empty(int focus,String size,int scalePercent,boolean magnify,int magnification){
         float sizeScale="small".equals(size)?5.6f/8.2f:"large".equals(size)?10.4f/8.2f:1;
-        float width=151.2f*sizeScale*scalePercent/100f*(focus>=0&&magnify?magnification/100f:1);
+        float width=151.2f*sizeScale*SCALE_BASE*scalePercent/100f*(focus>=0&&magnify?magnification/100f:1);
         float height=width*203f/360f,left=(960-width)/2,top=404+151.2f*203f/360f-height;
         DockLayout layout=new DockLayout(1,left,top,width,height,0,0,0,0,height*.22f);
         layout.x[0]=left;layout.y[0]=top;layout.cardWidth[0]=width;layout.cardHeight[0]=height;return layout;
@@ -30,7 +31,7 @@ final class DockLayout {
         float medium=144;
         float width="small".equals(size)?112:"large".equals(size)?168:144;
         // More apps lower the common baseline once, independently of focus and size choice.
-        return width*Math.min(1,capacityWidth(count)/medium);
+        return width*Math.min(1,capacityWidth(count)/medium)*SCALE_BASE;
     }
     private static float capacityHeight(String titlePosition){return 540-BOTTOM-("top-left".equals(titlePosition)?344:TOP)-2*(PADDING+BORDER)-("below".equals(titlePosition)?25.6f:0);}
     static int maximumScale(int count,String size,String shape,boolean magnify,int magnification,String titlePosition){
