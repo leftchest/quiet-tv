@@ -146,7 +146,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         fields.getJSONObject("topShelf").put("supportedApps",new JSONArray(TopShelfContent.supportedApps(true)));
         fields.put("showGreeting",field("greeting","显示问候语","toggle")).put("showAvatar",field("greeting","显示头像","toggle"));
-        fields.put("weatherEnabled",field("weather","天气","toggle"));
+        fields.put("weatherEnabled",field("weather","首屏显示天气","toggle"));
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         if(!desktop.avatarEnabled()&&new GreetingAvatarStore(context).existing(desktop.avatarFile())==null)fields.getJSONObject("showAvatar").put("disabledReason","请先上传头像");
         range(fields,"dockScale","dock","Dock 栏大小",70,130,5,"%",1);range(fields,"dockMagnification","dock","放大幅度",100,160,5,"%",1);

@@ -279,7 +279,6 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
 }
 
 function weatherRefreshState(client:PhoneClient,values:ReturnType<PhoneClient['values']>){
-  if(!values.weatherEnabled)return {label:'天气已关闭',available:false};
   if(client.tasks().some(task=>task.domain==='weather'&&['queued','running','ready'].includes(task.state))){
     return {label:'正在更新…',available:false};
   }

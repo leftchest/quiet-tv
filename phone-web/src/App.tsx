@@ -536,7 +536,7 @@ export function App(){
           <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
           {controls(['showTime',...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key]),
-            'showDate',...['showLunarDate'].filter(key=>!!metadata.fields[key]),'weatherEnabled'])}
+            'showDate',...['showLunarDate'].filter(key=>!!metadata.fields[key])])}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={homeButtons.length?`${homeButtons.length} 个按钮`:'未添加'}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
           {metadata.fields.quickControlVisibility&&controls(['quickControlVisibility'])}
@@ -545,6 +545,8 @@ export function App(){
           <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
             navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
         </>}
+        <Row title="天气" icon="SunIcon" value={v.weatherEnabled?`已显示  ${String(v.autoLocation?v.locatedCity||'未定位':v.city||'尚未选择')}`:'已关闭'}
+          navigate onClick={()=>open({kind:'weather',title:'天气'})}/>
       </Group>;
     }
     case 'apps':return <Group>
@@ -844,7 +846,7 @@ export function App(){
     void client.pair(code).catch(error=>{setPairingError(error instanceof Error?error.message:'配对未完成，请重试');}).finally(()=>setPairingBusy(false));
   },[client,client.status]);
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
-  function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps','recentApps','autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
+  function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps','recentApps','autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<>
         <Row title="网络设置" icon="WifiIcon" navigate onClick={()=>open({kind:'tool',title:'网络设置',id:'network-settings'})}/>
         <Row title="电视系统设置" icon="GearIcon" navigate onClick={()=>open({kind:'tool',title:'电视系统设置',id:'system-settings'})}/>
@@ -962,6 +964,10 @@ export function App(){
         disabled={busy||!!field.disabledReason||view.id==='wallMode'&&!canWrite} hint={field.disabledReason}
         onChange={value=>void selectValue(view.id!,value,true)}/>;
     }
+    case 'weather':return <Group>
+      {controls(['weatherEnabled'])}
+      <WeatherSettings client={client} open={open}/>
+    </Group>;
     case 'weather-component':return <WeatherComponent client={client} disabled={busy||!canWrite}
       actionsHost={pageActionsHost} run={action=>perform('components',action,'weather')}/>;
     case 'remote-assistant':return <OpenAssistant/>;
@@ -991,9 +997,8 @@ export function App(){
         <WeatherSummary client={client}/>
         {inlineControls(['dayNight'])}
         {controls(['weatherQuality'])}
-        <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
-          navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},true)}/>
-        <Row title="来源与服务" icon="LayersIcon" navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},true)}/>
+        <Row title="天气设置" icon="SunIcon" value="与首屏共用"
+          navigate onClick={()=>open({kind:'weather',title:'天气'},true)}/>
       </Group>}
     </>;
     case 'media':{

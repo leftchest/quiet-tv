@@ -12,18 +12,28 @@ final class DesktopWeatherPanel {
     private final WeatherStore store;
     private final WeatherController controller;
     private final WeatherSettingsSheet editor;
-    private final DesktopSettingsRow city,service;
+    private final DesktopSettingsRow enabled,city,service;
     private boolean active;
     DesktopWeatherPanel(AppManagementActivity ui){
         this.ui=ui;store=new WeatherStore(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,loading)->render(data,loading));editor=new WeatherSettingsSheet(ui,controller::settingsChanged,()->{if(active)controller.resume();});view=ui.settingsScroll();view.setFocusable(false);view.setVerticalScrollBarEnabled(false);body=ui.column();view.addView(body);body.addView(ui.section(tr("天气","Weather")));
         LinearLayout group=ui.group();body.addView(group);
+        enabled=ui.setting(tr("首屏显示天气","Show weather on Home"),"desktop","weather-enabled");enabled.checked(store.enabled());
+        enabled.setOnClickListener(v->{
+            store.enabled(!store.enabled());
+            enabled.checked(store.enabled());
+            controller.settingsChanged();
+            ui.weatherSettingsChanged();
+            PhoneSettingsSession.get(ui).configurationChanged();
+            render(store.cached(ui.chinese()),false);
+        });
+        ui.addSetting(group,enabled);
         city=ui.setting(tr("天气位置","Weather location"),"pin","city");city.tail("arrow");city.setOnClickListener(v->{controller.pause();editor.showLocation();});ui.addSetting(group,city);
         service=ui.setting(tr("来源与服务","Sources and services"),"weather","provider");service.tail("arrow");service.setOnClickListener(v->{controller.pause();editor.showSources();});ui.addSetting(group,service);
         render(store.cached(ui.chinese()),false);
     }
     private String tr(String zh,String en){return ui.tr(zh,en);}
-    DesktopSettingsRow firstRow(){return city;}
-    DesktopSettingsRow[] rows(){return new DesktopSettingsRow[]{city,service};}
+    DesktopSettingsRow firstRow(){return enabled;}
+    DesktopSettingsRow[] rows(){return new DesktopSettingsRow[]{enabled,city,service};}
     void resume(){active=true;editor.resume();if(!editor.isOpen())controller.resume();}
     void pause(){active=false;editor.pause();controller.pause();}
     void destroy(){editor.destroy();controller.destroy();}
@@ -33,8 +43,9 @@ final class DesktopWeatherPanel {
     void restore(Bundle state){editor.restore(state);}
     private void render(WeatherData data,boolean loading){
         WeatherData cached=data!=null?data:store.cached(ui.chinese());String name=store.automatic()?(cached==null?"":cached.city):store.city();
+        enabled.checked(store.enabled());
         city.value((store.automatic()?tr("自动定位","Automatic"):tr("手动选择","Manual"))+(name.isEmpty()?"":"  "+name));
         String provider="auto".equals(store.provider())?tr("自动切换","Automatic fallback"):WeatherClient.providerName(store.provider());
-        service.value(provider+"  "+WeatherSettingsSheet.updateLabel(ui,store.enabled(),data,loading,controller.errorMessage()));
+        service.value(provider+"  "+WeatherSettingsSheet.updateLabel(ui,data,loading,controller.errorMessage()));
     }
 }

@@ -262,9 +262,9 @@ final class PhoneSettingsGeneral {
         });return tasks.receipt(job);
     }
     private JSONObject refreshWeather(PhoneSettingsServer.Active active)throws IOException{
-        if(!new WeatherStore(context).enabled())throw new PhoneSettingsServer.Rejected("请先开启天气");PhoneSettingsTasks.Job job=tasks.begin(scope+"/weather","更新电视天气","refresh",active);
+        PhoneSettingsTasks.Job job=tasks.begin(scope+"/weather","更新电视天气","refresh",active);
         tasks.start(job,work->{CountDownLatch done=new CountDownLatch(1);boolean[] armed={false},loading={false};String[] message={""};WeatherController[] controller={null};
-            main.post(()->{if(!work.active()){done.countDown();return;}controller[0]=new WeatherController(context,true,(data,error,busy)->{if(busy)loading[0]=true;if(armed[0]&&!busy&&(loading[0]||!error.isEmpty())){message[0]=error;done.countDown();}});controller[0].resume();armed[0]=true;controller[0].refresh(true);});
+            main.post(()->{if(!work.active()){done.countDown();return;}controller[0]=new WeatherController(context,true,(data,error,busy)->{if(busy)loading[0]=true;if(armed[0]&&!busy&&(loading[0]||!error.isEmpty())){message[0]=error;done.countDown();}});controller[0].wallpaperWeather(true);controller[0].resume();armed[0]=true;controller[0].refresh(true);});
             try{work.stage("正在按电视位置和来源更新天气",-1);long deadline=SystemClock.elapsedRealtime()+90_000;while(!done.await(200,TimeUnit.MILLISECONDS)){work.check();if(SystemClock.elapsedRealtime()>deadline)throw new PhoneSettingsTasks.Problem("天气刷新尚未确认，已保留可用缓存，请稍后核对",true);}work.check();if(!message[0].isEmpty())throw new PhoneSettingsTasks.Problem("天气未更新，已保留可用缓存："+message[0],false);changed.run();work.stage("电视天气已更新",100);return new JSONObject();}
             finally{main.post(()->{if(controller[0]!=null)controller[0].destroy();});}
         });return tasks.receipt(job);
