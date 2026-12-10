@@ -269,7 +269,6 @@ final class HomeHeaderView extends FrameLayout {
         boolean expanded=!(controlPreview==null?settings.controlFocusOnly():"focus".equals(controlPreview));
         for(TextView pill:pills)if(pill.getVisibility()==VISIBLE){
             expanded|=pill.isActivated()||pill.isFocused()||pill.isSelected()||pill.isHovered();
-            if("control".equals(pill.getTag()))expanded|=pill.isClickable()&&isInTouchMode();
         }
         boolean animate=UiMotion.enabled(this)&&hasWindowFocus()&&getWindowVisibility()==VISIBLE;
         float target=expanded?1f:0f;
@@ -291,7 +290,7 @@ final class HomeHeaderView extends FrameLayout {
     private void drawControl(float progress){
         controlProgress=progress;float offset=px(45.12f)*(1-progress);boolean moved=buttons.getTranslationX()!=offset;buttons.setTranslationX(offset);
         // Glass backgrounds sample screen coordinates and must follow the moving row.
-        for(TextView pill:pills){pill.setAlpha("control".equals(pill.getTag())?progress:1f);if(moved&&pill.getVisibility()==VISIBLE)pill.invalidate();}
+        for(TextView pill:pills){pill.setAlpha(progress);if(moved&&pill.getVisibility()==VISIBLE)pill.invalidate();}
     }
     private void cancelControlAnimation(){ValueAnimator previous=controlAnimation;controlAnimation=null;if(previous!=null)previous.cancel();}
     void updateClock(boolean fixedGreeting){

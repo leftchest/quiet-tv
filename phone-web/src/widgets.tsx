@@ -12,7 +12,7 @@ export function ParentPinInput({label,value,onChange,autoComplete='off'}:{label:
 export function Group({title,action,children}:{title?:string;action?:ReactNode;children:ReactNode}){return <section className="setting-section">{(title||action)&&<div className="section-heading"><h2>{title}</h2>{action}</div>}<div className="setting-group">{children}</div></section>;}
 export function Row({title,titleAccessory,value,icon,hint,onClick,children,danger,disabled,navigate=false}:{title:string;titleAccessory?:ReactNode;value?:ReactNode;icon?:ReactNode;hint?:string;onClick?:()=>void;children?:ReactNode;danger?:boolean;disabled?:boolean;navigate?:boolean}){
   const content=<>{icon&&(typeof icon==='string'?<Icon name={icon} className="row-icon"/>:icon)}<span className="row-title">{title}{titleAccessory}{hint&&<small className="row-note">{hint}</small>}</span>{value!==undefined&&<span className="row-value">{value}</span>}{children}{onClick&&navigate&&<Icon name="ChevronRightIcon" className="chevron"/>}</>;
-  return onClick?<button className={`setting-row ${danger?'danger':''}`} disabled={disabled} onClick={onClick}>{content}</button>:<div className="setting-row">{content}</div>;
+  return onClick?<button className={`setting-row ${danger?'danger':''}`} disabled={disabled} onClick={onClick}>{content}</button>:<div className="setting-row" aria-disabled={disabled||undefined}>{content}</div>;
 }
 export function EmptyState({icon,title,description,action,alert=false}:{
   icon:string;title:string;description?:string;action?:ReactNode;alert?:boolean;

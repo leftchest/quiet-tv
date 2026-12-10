@@ -154,7 +154,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
         choice(fields,"glassStyle","dock","全局玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
         fields.put("dockGlass",field("dock","全局玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
-        choice(fields,"quickControlVisibility","buttons","快捷控制按钮",DesktopSettingsStore.CONTROL_VISIBILITY,new String[]{"始终显示","聚焦时显示"});
+        choice(fields,"quickControlVisibility","buttons","显示方式",DesktopSettingsStore.CONTROL_VISIBILITY,new String[]{"始终显示","聚焦时显示"});
         fields.put("homeButtons",field("buttons","首页按钮","order")).put("quickControls",field("quick","快捷控制","order")).put("dockApps",field("dock","Dock 应用","order")).put("gridOrder",field("dock","第二屏应用顺序","order"));
     }
     private void childFields(JSONObject fields)throws JSONException,IOException{
@@ -357,7 +357,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         else if("weather".equals(domain)&&"weatherEnabled".equals(field))new WeatherStore(context).savePhoneEnabled((Boolean)value);
         else if("dock".equals(domain))writeDock(field,value,active);
         else if("buttons".equals(domain)&&"quickControlVisibility".equals(field))desktop.saveAppearance("quick-control-visibility",value);
-        else if("buttons".equals(domain)&&"homeButtons".equals(field)){HomeButtonStore store=new HomeButtonStore(context);store.save(store.read().revision,shortcutIds(value,HomeButtonStore.EDITABLE,3));}
+        else if("buttons".equals(domain)&&"homeButtons".equals(field)){HomeButtonStore store=new HomeButtonStore(context);store.save(store.read().revision,shortcutIds(value,HomeButtonStore.EDITABLE,HomeButtonStore.LIMIT));}
         else if("quick".equals(domain)){
             QuickControlStore store=quick();QuickControlStore.Snapshot before=store.read();List<String> next=new ArrayList<>(before.ids);
             if("quickControls".equals(field))next=shortcutIds(value,QuickControlStore.PANEL_ITEMS,QuickControlStore.PANEL_ITEMS.size());

@@ -185,7 +185,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         choice(first,"lunar-date",tr("显示农历","Show lunar date"));
         homeButtonRow=setting(tr("首页按钮","Home buttons"),"","home-button-config");homeButtonRow.displayStyle();homeButtonRow.tail("arrow");activity.addSetting(first,homeButtonRow);
         homeButtons=new HomeButtonEditor(activity,this::refreshControls,()->homeButtonRow.requestFocusFromTouch());
-        homeButtonRow.setOnClickListener(v->homeButtons.show(null));appearanceChoice(first,"quick-control-visibility",tr("快捷控制按钮","Quick control button"),DesktopSettingsStore.CONTROL_VISIBILITY,chinese?new String[]{"始终显示","聚焦时显示"}:new String[]{"Always visible","On focus"});
+        homeButtonRow.setOnClickListener(v->homeButtons.show(null));
 
         LinearLayout dock=group(controls,Section.APPS);
         choice(dock,"home-apps",tr("首页应用区域","Home app area"));
@@ -664,7 +664,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(!clockStyleVisible&&focusTag!=null&&focusTag.startsWith("appearance-clock-style"))focusTag="display-time";
         if(moveClockFocus)choices.get("time").requestFocusFromTouch();
         if(dockMagnification!=null)((View)dockMagnification.getParent()).setVisibility(desktopStore.dockMagnify()?View.VISIBLE:View.GONE);
-        try{homeButtonRow.value(new HomeButtonStore(this).read().ids.size()+" / 3");}catch(java.io.IOException error){homeButtonRow.value(tr("读取失败","Read failed"));}
+        try{homeButtonRow.value((new HomeButtonStore(this).read().ids.size()+1)+tr(" 个按钮"," buttons"));}catch(java.io.IOException error){homeButtonRow.value(tr("读取失败","Read failed"));}
         refreshPinnedCount();
         wallControls.refresh();wireDesktop();
         String text=desktopStore.greetingText(fixedGreeting?tr("欢迎回家","Welcome home"):"");greeting.value(!desktopStore.greetingEnabled()?(desktopStore.avatarEnabled()?tr("仅头像","Avatar only"):tr("已关闭","Off")):text.isEmpty()?tr("跟随时间","By time"):text);

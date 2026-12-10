@@ -1,5 +1,6 @@
 export const QUICK_BUTTON_LIMIT=8;
 export const QUICK_RANGE_LIMIT=2;
+export const HOME_BUTTON_LIMIT=3;
 export const QUICK_SETTINGS='desktopSettings';
 export const FOLDER_SHORTCUT='appFolder';
 export const isFolderShortcut=(id:string)=>/^quiet:folder:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);

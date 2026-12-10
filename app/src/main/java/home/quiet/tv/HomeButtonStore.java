@@ -8,6 +8,7 @@ import org.json.*;
 
 /** User shortcuts retain their order; quick controls are always rendered separately. */
 final class HomeButtonStore {
+    static final int LIMIT=3;
     static final List<String> DEFAULT=Collections.unmodifiableList(Collections.<String>emptyList());
     static final List<String> ALL;
     static {ArrayList<String> ids=new ArrayList<>(Arrays.asList("settings","control","systemSettings"));for(String id:QuickControlStore.ALL)if(!ids.contains(id))ids.add(id);ALL=Collections.unmodifiableList(ids);}
@@ -57,7 +58,7 @@ final class HomeButtonStore {
         }
         return new Snapshot(ids,revision);
     }}
-    static void validate(List<String> ids)throws IOException {if(!ShortcutFolder.validSelection(ids,ALL,3))throw new IOException("首页按钮最多三个且不能重复");}
+    static void validate(List<String> ids)throws IOException {if(!ShortcutFolder.validSelection(ids,ALL,LIMIT))throw new IOException("首页按钮最多三个自定义按钮且不能重复");}
     static String title(String id,boolean chinese){if("settings".equals(id))return chinese?"桌面设置":"Desktop settings";if("control".equals(id))return chinese?"快捷控制":"Quick controls";if("systemSettings".equals(id))return chinese?"系统设置":"System settings";return QuickControlStore.title(id,chinese);}
     static String title(Context context,String id,boolean chinese){return ShortcutFolder.bound(id)?ShortcutFolder.title(context,id,chinese):title(id,chinese);}
     static String glyph(String id){switch(id){case "settings":return "desktop-layout";case "control":return "header-control";default:return QuickControlPreviewView.glyph(id);}}

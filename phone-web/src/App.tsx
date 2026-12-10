@@ -33,7 +33,7 @@ import { QuickSort } from './QuickSort';
 import { ManagedAppList } from './ManagedAppList';
 import { ManagedAppDetail } from './ManagedAppDetail';
 import { AppFilterMenu } from './AppFilterMenu';
-import { canAddQuick, FOLDER_SHORTCUT, isFolderShortcut, shortcutAlreadyAdded, shortcutKind, QUICK_BUTTON_LIMIT, QUICK_RANGE_LIMIT, quickChangeAllowed, QUICK_SETTINGS, quickButtonCount, quickButtons, quickOverflow, quickRanges, quickOrder, isQuickRange, quickDraftConflict, type QuickDraft } from './quickRules';
+import { canAddQuick, FOLDER_SHORTCUT, HOME_BUTTON_LIMIT, isFolderShortcut, shortcutAlreadyAdded, shortcutKind, QUICK_BUTTON_LIMIT, QUICK_RANGE_LIMIT, quickChangeAllowed, QUICK_SETTINGS, quickButtonCount, quickButtons, quickOverflow, quickRanges, quickOrder, isQuickRange, quickDraftConflict, type QuickDraft } from './quickRules';
 import { QuickIcon, quickSoundOn, type QuickIcons, type QuickItem } from './QuickPreview';
 import { DailyWallpaperDetails } from './DailyWallpaperDetails';
 import { DailyWallpaperSource } from './DailyWallpaperSource';
@@ -549,9 +549,8 @@ export function App(){
           {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
           {controls(['showDate'])}
           {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
-          <Row title="首页按钮" icon="SquareMousePointerIcon" value={homeButtons.length?`${homeButtons.length} 个按钮`:'未添加'}
+          <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
-          {metadata.fields.quickControlVisibility&&controls(['quickControlVisibility'])}
         </>}
       </Group>;
     }
@@ -1058,7 +1057,7 @@ export function App(){
         onClick={()=>{client.update('dockApps',[...ids,app.id]);back();}}/>)}</Group>
         :<EmptyState icon="PanelBottomIcon" title="暂无可添加的 Dock 应用"/>;
     }
-    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={shortcutTitle(id,catalog)} icon={homeButtonIcon(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button>{isFolderShortcut(id)&&<button className="icon-button" aria-label="更换文件夹" onClick={()=>openHomeFolder(id)}><Icon name="FolderIcon"/></button>}<button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}{ids.length<3&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}</Group>;}
+    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={shortcutTitle(id,catalog)} icon={homeButtonIcon(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button>{isFolderShortcut(id)&&<button className="icon-button" aria-label="更换文件夹" onClick={()=>openHomeFolder(id)}><Icon name="FolderIcon"/></button>}<button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}<Row title="快捷控制" icon="MixerHorizontalIcon" value="固定在最右侧" disabled/>{ids.length<HOME_BUTTON_LIMIT&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}{metadata?.fields.quickControlVisibility&&controls(['quickControlVisibility'])}</Group>;}
     case 'button-picker':{
       const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];
       const available=catalog.filter(item=>!shortcutAlreadyAdded(ids,item.id,view.id));
@@ -1068,7 +1067,7 @@ export function App(){
     }
     case 'button-folder-picker':{
       const ids=(v.homeButtons||[]) as string[],revision=client.frame?.revisions.buttons||'',generation=client.frame?.generation||'';
-      if(view.keys?.[0]!==revision||view.keys?.[1]!==generation||(view.id?!ids.includes(view.id):ids.length>=3))
+      if(view.keys?.[0]!==revision||view.keys?.[1]!==generation||(view.id?!ids.includes(view.id):ids.length>=HOME_BUTTON_LIMIT))
         return <EmptyState icon="FolderIcon" title="首页按钮已变化" description="请返回后重新选择。"/>;
       return shortcutFolders(view.id,id=>{
         if(!canWrite||shortcutAlreadyAdded(ids,id,view.id))return;
