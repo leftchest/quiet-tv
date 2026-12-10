@@ -43,7 +43,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private enum Section {
         HOME(2,"首屏","Home"), WALLPAPER(1,"壁纸","Wallpaper"),
         APPS(3,"菜单栏","Menu bar"), SECOND(4,"第二屏","Second screen"),
-        SAVER(5,"屏保","Screensaver"), FEEDBACK(6,"操作反馈","Feedback");
+        SAVER(5,"屏保","Screensaver");
 
         // Saved IDs follow the original order, independently of the tab order.
         final int savedId;
@@ -66,7 +66,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private HorizontalScrollView tabScroll;
     private TextView moreLeft,moreRight;
     private ScrollView desktopScroll;
-    private DesktopSettingsRow greeting,keySounds,weatherRow;
+    private DesktopSettingsRow greeting,weatherRow;
     private SeekBar secondBlur,secondBrightness,secondFade,dockScale,dockMagnification;
     private DisplayAppearanceChoice secondGridLimitChoice,secondIconShapeChoice;
     private String focusTag;
@@ -219,11 +219,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         LinearLayout saver=group(controls,Section.SAVER);
         saverControls=new ScreensaverDisplayControls(activity,saver,mediaImport,this::showSaverPreview,this::wireDesktop);
 
-        LinearLayout feedback=group(controls,Section.FEEDBACK);
-        keySounds=setting(tr("按键音","Key sounds"),"sound","key-sounds");keySounds.displayStyle();
-        keySounds.setOnClickListener(v->{desktopStore.keySounds(!desktopStore.keySounds());refreshControls();});
-        keySounds.checked(desktopStore.keySounds());activity.addSetting(feedback,keySounds);
-        DisplayAppearanceChoice soundTheme=new DisplayAppearanceChoice(activity,"key-sound-theme",tr("按键音色","Key sound style"),KeySoundTheme.ids(),chinese?KeySoundTheme.titles(true):new String[]{"Wood","Digital","Keys"},new DisplayAppearanceChoice.Access(){public String read(){return desktopStore.keySoundTheme().id;}public void save(String value)throws java.io.IOException{desktopStore.keySoundTheme(value);KeySounds.play(activity,KeySoundPolicy.CONFIRM);}},true,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},this::wireDesktop).solidSelection();appearanceChoices.add(soundTheme);feedback.addView(soundTheme,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout right=new LinearLayout(activity){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 super.onMeasure(widthSpec,heightSpec);if(previewHost==null||previewFeedback==null)return;
@@ -279,6 +274,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         tabScroll.setFillViewport(true);
         bar.addView(tabScroll,new FrameLayout.LayoutParams(-1,-1));
         SettingsTabBar strip=activity.settingsTabs();
+        strip.setGravity(Gravity.CENTER_VERTICAL|Gravity.CENTER_HORIZONTAL);
         tabScroll.addView(strip,new FrameLayout.LayoutParams(-2,-1));
         Section[] sections=Section.values();
         for(Section category:sections){
@@ -366,7 +362,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
             case WALLPAPER: target=groups.get(section).getChildAt(0);break;
             case SECOND: target=choices.get("all-apps-names");break;
             case SAVER: target=groups.get(section);break;
-            case FEEDBACK: target=keySounds;break;
             default: target=null;
         }
         showPreview(target);
@@ -619,7 +614,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         boolean busy=wallScene&&wallControls!=null&&wallControls.busy();
         boolean draft=activeAdjustment!=null||wallScene&&wallControls.drafting()||saverScene&&saverControls.drafting();
         for(DisplayAppearanceChoice choice:appearanceChoices)draft|=choice.drafting();
-        boolean visual=!previewFocus.equals("key-sounds")&&!previewFocus.startsWith("appearance-key-sound-theme")&&!previewFocus.startsWith("appearance-saver-wait")&&!previewFocus.equals("saver-double-ok");
+        boolean visual=!previewFocus.startsWith("appearance-saver-wait")&&!previewFocus.equals("saver-double-ok");
         String hint=previewHint();
         if(draft&&!busy)hint=tr("未保存  确定保存  返回取消","Not saved  OK to save  Back to cancel");
         if(activeAdjustment!=null)hint=tr("未保存  左右调整  确定保存  上下保存并切换  返回取消","Not saved  Left/right to adjust  OK to save  Up/down to save and move  Back to cancel");
@@ -648,8 +643,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭图标布局静态跟随主屏后，单独设置图标显示列数。","Set the icon column count when Follow Home icon layout is off.");
         if(tag.startsWith("appearance-second-icon-shape"))return tr("关闭图标布局静态跟随主屏后，单独设置图标外形。","Set the icon shape when Follow Home icon layout is off.");
         if(tag.startsWith("appearance-"+GlassStyle.KEY))return tr("应用于菜单栏、顶部按钮和弹窗。","Applies to the Dock, top buttons, and dialogs.");
-        if(tag.equals("key-sounds"))return tr("控制遥控器操作时的按键音。","Play sounds for remote-control actions.");
-        if(tag.startsWith("appearance-key-sound-theme"))return tr("选择按键音色，开启按键音后可试听。","Choose a sound style. Enable key sounds to hear it.");
         if(tag.startsWith("appearance-wall-")||tag.startsWith("wall-"))return tr("选择桌面背景的来源与更新方式。","Choose the desktop background and update mode.");
         if(tag.startsWith("appearance-dock")||tag.startsWith("display-dock")||tag.startsWith("dock-"))return tr("调整 Dock 的大小、外观与应用显示。","Adjust Dock size, appearance and displayed apps.");
         if(tag.startsWith("appearance-icon"))return tr("调整应用图标的大小与外形。","Adjust app icon size and shape.");
@@ -659,7 +652,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private void refreshControls(){
         updatePreviewInsets();
         for(WallpaperAdjustment adjustment:adjustments.values())if(!adjustment.draft.editing())adjustment.render(adjustment.committed());
-        keySounds.checked(desktopStore.keySounds());
         for(Map.Entry<String,DesktopSettingsRow> entry:choices.entrySet())entry.getValue().checked(checked(entry.getKey()));
         refreshWeatherRow();
         boolean weatherVisible=weatherStore.enabled(),timeVisible=desktopStore.showTime(),dateVisible=desktopStore.showDate();
