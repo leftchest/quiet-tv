@@ -51,7 +51,8 @@ final class HomeAppCatalog {
         Set<String> childHidden=new ChildModeStore(context).hiddenPackages(choices.keySet()),ordinaryHidden=new HomeVisibilityStore(context).hiddenPackages();
         for(Iterator<String> ids=choices.keySet().iterator();ids.hasNext();){String id=ids.next();if(childHidden.contains(id) || ordinaryHidden.contains(id)!=hiddenApps || !hiddenApps&&hidden.contains(id)&&!pinned.contains(id))ids.remove();}
         ArrayList<Entry> result=new ArrayList<>();
-        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),new AppNameStore(context).display(choice.getKey(),choice.getValue().loadLabel(pm).toString()),choice.getValue()));
+        AppNameStore names=new AppNameStore(context);JSONObject aliases=names.aliases();
+        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),names.display(choice.getKey(),choice.getValue().loadLabel(pm).toString(),aliases),choice.getValue()));
         Collator collator=Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
         Collections.sort(result,(a,b)->{int compared=collator.compare(a.label,b.label);return compared!=0?compared:a.id.compareTo(b.id);});
         boolean chinese=!"en".equals(config.optString("language","zh"));

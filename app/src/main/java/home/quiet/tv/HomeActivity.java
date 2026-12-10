@@ -58,6 +58,13 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         thread.setDaemon(true);
         return thread;
     });
+    private final ExecutorService artworkLoader = Executors.newFixedThreadPool(2,r->{
+        Thread thread=new Thread(()->{
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            r.run();
+        },"quiet-artwork");
+        thread.setDaemon(true);return thread;
+    });
     private final ArrayList<App> dock = new ArrayList<>(), apps = new ArrayList<>();
     private final ArrayList<String> fullAppOrder=new ArrayList<>();
     private final ArrayList<Tile> dockTiles = new ArrayList<>();
@@ -955,13 +962,13 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         clearBootAppSchedule(false);
         OperationFeedback.clear(this);main.removeCallbacks(homeTransitionWatch);
         if(liveHome.get()==this)liveHome.clear();inputWork.close();
-        if(waitingForUnlock){unregisterReceiver(unlockReceiver);loader.shutdownNow();super.onDestroy();return;}
+        if(waitingForUnlock){unregisterReceiver(unlockReceiver);loader.shutdownNow();artworkLoader.shutdownNow();super.onDestroy();return;}
         if(folderOverlay!=null){folderOverlay.dispose();folderOverlay=null;}
         if(quickControls!=null){quickControls.destroy();quickControls=null;}
         PhoneSettingsSession.get(this).forgetConfiguration(phoneConfiguration);cancelFocusRestore("destroy");
         BootAppLifecycle.destroyed(this);unregisterReceiver(packageReceiver);
         if(legacyPendingResult!=null){main.removeCallbacks(legacyPendingResult);legacyPendingResult.run();}
-        cancelUnshownLegacyTrial();if(legacyIcons==null)loader.shutdownNow();else loader.shutdown();screensaver.destroy();topShelf.destroy();wallpapers.destroy();weather.destroy();super.onDestroy();
+        cancelUnshownLegacyTrial();if(legacyIcons==null)loader.shutdownNow();else loader.shutdown();artworkLoader.shutdown();screensaver.destroy();topShelf.destroy();wallpapers.destroy();weather.destroy();super.onDestroy();
     }
     @Override protected void onStop(){
         if(quickSettingsOpening){quickSettingsOpening=false;closeQuickControls(false);}
@@ -1047,10 +1054,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 +(legacyIcons==null?"":":legacy-art:"+(legacyArtworkStarted?legacyIcons.signature():"stock_start")));
     }
 
-    private App buildApp(HomeAppCatalog.Entry entry,PackageManager pm,LegacyIconRecovery recovery,boolean allowLegacyArtwork,boolean grouped,HashMap<String,App> freshCache){
+    private App buildApp(HomeAppCatalog.Entry entry,PackageManager pm,LegacyIconRecovery recovery,boolean allowLegacyArtwork,boolean grouped,Map<String,App> freshCache){
         ResolveInfo info=entry.info;if(info==null)return null;
         String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
-        try { key += ":" + pm.getPackageInfo(info.activityInfo.packageName,0).lastUpdateTime; }
+        String artworkSource;
+        try { long updatedAt=pm.getPackageInfo(info.activityInfo.packageName,0).lastUpdateTime;key+=":"+updatedAt;artworkSource=AppArtwork.artworkSource(info.activityInfo.packageName,updatedAt); }
         catch (PackageManager.NameNotFoundException e) { return null; }
         String pkg=info.activityInfo.packageName;
         AppCoverStore covers=AppCoverStore.get(this);
@@ -1063,12 +1071,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;
         app.component=new ComponentName(pkg,info.activityInfo.name);
         if(recovery==null){
-            app.libraryCover=covers.contain(pkg);app.banner=AppArtwork.load(this,info);
+            app.libraryCover=covers.contain(pkg);app.banner=AppArtwork.load(this,info,true,artworkSource);
         }else{
             app.banner=custom?AppArtwork.custom(this,pkg,coverKey):null;
             if(app.banner==null){
                 if(trial)recovery.completed(pkg,coverKey,false);
-                app.banner=AppArtwork.load(this,info,false);
+                app.banner=AppArtwork.load(this,info,false,artworkSource);
             }else{
                 app.libraryCover=covers.contain(pkg);app.trialArtwork=trial;
             }
@@ -1077,6 +1085,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(app.libraryCover)app.banner=AppArtwork.desktopCover(this,pkg,app.banner);
         freshCache.put(key,app);
         return app;
+    }
+
+    private boolean parallelArtwork(){
+        if(Build.VERSION.SDK_INT<23||Runtime.getRuntime().availableProcessors()<2)return false;
+        android.app.ActivityManager memory=(android.app.ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
+        return memory!=null&&!UiCompat.lowRam(memory)&&memory.getMemoryClass()>=256;
     }
 
     private void loadApps(String reason) {
@@ -1105,7 +1119,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             boolean includeWatchTv=desktopSettings.showWatchTv();
             App watchApp=null;
             ArrayList<App> found=new ArrayList<>();
-            HashMap<String,App> freshCache=new HashMap<>();
+            boolean parallel=!allowLegacyArtwork&&parallelArtwork();
+            Map<String,App> freshCache=parallel?Collections.synchronizedMap(new HashMap<>()):new HashMap<>();
             HashMap<String,App> prebuilt=new HashMap<>();
             if(previewFirstDock&&dockLimitSnapshot>0&&!pinned.isEmpty()&&!containsFolder(pinned)){
                 HashMap<String,HomeAppCatalog.Entry> entriesById=new HashMap<>(catalog.size());
@@ -1138,11 +1153,32 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     });
                 }
             }
-            for(HomeAppCatalog.Entry entry:catalog) {
-                if(entry.info==null)continue;
-                App app=prebuilt.get(entry.id);
-                if(app==null)app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache);
-                if(app!=null)found.add(app);
+            if(parallel&&catalog.size()>1){
+                App[] built=new App[catalog.size()];
+                ArrayList<java.util.concurrent.Future<?>> tasks=new ArrayList<>();
+                for(int position=0;position<catalog.size();position++){
+                    HomeAppCatalog.Entry entry=catalog.get(position);
+                    if(entry.info==null)continue;
+                    App preview=prebuilt.get(entry.id);
+                    if(preview!=null){built[position]=preview;continue;}
+                    int index=position,grouped=folders.enabled&&folders.member(entry.id)!=null?1:0;
+                    tasks.add(artworkLoader.submit(()->{built[index]=buildApp(entry,pm,recovery,false,grouped!=0,freshCache);}));
+                }
+                for(java.util.concurrent.Future<?> task:tasks)try{task.get();}
+                catch(java.util.concurrent.ExecutionException failed){
+                    Throwable cause=failed.getCause();
+                    if(cause instanceof RuntimeException)throw (RuntimeException)cause;
+                    throw new RuntimeException(cause);
+                }
+                catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new RuntimeException(interrupted);}
+                for(App app:built)if(app!=null)found.add(app);
+            }else{
+                for(HomeAppCatalog.Entry entry:catalog) {
+                    if(entry.info==null)continue;
+                    App app=prebuilt.get(entry.id);
+                    if(app==null)app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache);
+                    if(app!=null)found.add(app);
+                }
             }
             if(folders.enabled){
                 HashMap<String,App> members=new HashMap<>();

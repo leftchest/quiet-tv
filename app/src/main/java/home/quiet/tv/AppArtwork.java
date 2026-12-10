@@ -14,55 +14,100 @@ final class AppArtwork {
     static final int WIDTH=360,HEIGHT=203,NEUTRAL=0xff505966;
     private static final int ICON_SAMPLE=192;
     private static final float LOGO=.5f;
+    private static volatile int cachedDisplayWidth=-1,cachedOutputWidth=WIDTH;
 
     static Bitmap load(Context context,ResolveInfo info){
         Bitmap artwork=confirmedCustom(context,info.activityInfo.packageName);
-        return artwork!=null?artwork:load(context,info,false);
+        return artwork!=null?artwork:load(context,info,false,null);
     }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom){
-        if(allowCustom){Bitmap custom=custom(context,info.activityInfo.packageName);if(custom!=null)return custom;}
-        return original(context,info,width(context));
+        return load(context,info,allowCustom,null);
     }
-    private static Bitmap original(Context context,ResolveInfo info,int outputWidth){
+    static Bitmap load(Context context,ResolveInfo info,boolean allowCustom,String source){
+        if(allowCustom){Bitmap custom=custom(context,info.activityInfo.packageName);if(custom!=null)return custom;}
+        return original(context,info,width(context),source==null?sourceKey(context,info):source);
+    }
+    static String artworkSource(String pkg,long updatedAt){return pkg+":"+updatedAt;}
+    private static Bitmap original(Context context,ResolveInfo info,int outputWidth,String source){
+        int outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
+        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->renderOriginal(context,info,outputWidth));
+    }
+    private static Bitmap renderOriginal(Context context,ResolveInfo info,int outputWidth){
         PackageManager pm=context.getPackageManager();Drawable banner=null;
         ActivityInfo activity=info.activityInfo;
         Bitmap system=SystemArtwork.render(activity.packageName,outputWidth);
         if(system!=null)return system;
         if(Build.VERSION.SDK_INT>=21){banner=resource(pm,activity.applicationInfo,activity.getBannerResource());if(banner==null)banner=activity.loadBanner(pm);}
-        if(banner!=null&&(banner.getIntrinsicWidth()<=0||banner.getIntrinsicHeight()<=0
-            ||banner.getIntrinsicWidth()<banner.getIntrinsicHeight()*4/3f))banner=null;
-        Drawable art=banner!=null?banner:resource(pm,activity.applicationInfo,activity.getIconResource());
-        if(art==null)art=info.loadIcon(pm);
+        if(!bannerUsable(banner))banner=null;
+        Drawable art=banner;
+        if(art==null)art=declaredIcon(pm,activity.applicationInfo,activity.getIconResource());
         return render(art!=null?art:new QuickControlIcon("app-window"),banner!=null,outputWidth);
     }
 
-    static Bitmap thumbnail(Context context,String pkg,Drawable fallback,int outputWidth){
+    static Bitmap thumbnail(Context context,String pkg,long updatedAt,Drawable fallback,int outputWidth){
         java.io.File file=AppCoverStore.get(context).file(pkg);
         if(file!=null&&(!LegacyIconRecovery.supported()||LegacyIconRecovery.get(context).confirmed(pkg,file.getName()))){
             try{Bitmap image=AppCoverImages.load(file,outputWidth);if(image!=null)return image;}
             catch(RuntimeException|OutOfMemoryError unavailable){android.util.Log.w("QuietTV","Custom cover unavailable; using original artwork");}
         }
-        ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
-        if(entry!=null)return original(context,entry,outputWidth);
-        Bitmap system=SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
-        synchronized(fallback){return render(fallback,false,outputWidth);}
+        int outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
+        String source="thumbnail|"+pkg+"|"+updatedAt;
+        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->{
+            ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
+            if(entry==null)entry=launchEntry(context,pkg);
+            if(entry!=null)return renderOriginal(context,entry,outputWidth);
+            Bitmap system=SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
+            PackageManager pm=context.getPackageManager();
+            ApplicationInfo info=null;
+            try{info=pm.getApplicationInfo(pkg,0);}
+            catch(PackageManager.NameNotFoundException missing){}
+            Drawable art=declaredIcon(pm,info,0);
+            if(art==null)art=fallback==null?new QuickControlIcon("app-window"):fallback;
+            synchronized(art){return render(art,false,outputWidth);}
+        });
     }
 
     static Bitmap load(Context context,String pkg,ApplicationInfo info){
         Bitmap custom=confirmedCustom(context,pkg);if(custom!=null)return custom;
-        ResolveInfo entry=new HomeAppCatalog(context).launchable().get(pkg);
-        if(entry!=null)return load(context,entry,false);
-        Bitmap system=SystemArtwork.render(pkg,width(context));if(system!=null)return system;
-        Drawable icon=info==null?null:resource(context.getPackageManager(),info,info.icon);
-        if(icon==null && info!=null)icon=info.loadIcon(context.getPackageManager());
-        return render(icon==null?new QuickControlIcon("app-window"):icon,false,width(context));
+        int outputWidth=width(context),outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
+        long updatedAt=-1;
+        try{updatedAt=context.getPackageManager().getPackageInfo(pkg,0).lastUpdateTime;}catch(PackageManager.NameNotFoundException missing){}
+        String source="app|"+pkg+"|"+updatedAt;
+        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->{
+            ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
+            if(entry==null)entry=launchEntry(context,pkg);
+            if(entry!=null)return renderOriginal(context,entry,outputWidth);
+            Bitmap system=SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
+            PackageManager pm=context.getPackageManager();
+            Drawable icon=declaredIcon(pm,info,0);
+            return render(icon==null?new QuickControlIcon("app-window"):icon,false,outputWidth);
+        });
+    }
+
+    private static ResolveInfo launchEntry(Context context,String pkg){
+        PackageManager pm=context.getPackageManager();
+        for(String category:new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER,"android.intent.category.APPSTORE_LAUNCHER"}){
+            Intent query=new Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(pkg);
+            for(ResolveInfo info:pm.queryIntentActivities(query,PackageManager.MATCH_DISABLED_COMPONENTS))if(info.activityInfo!=null)return info;
+        }
+        return null;
+    }
+
+    private static String sourceKey(Context context,ResolveInfo info){
+        String pkg=info.activityInfo.packageName;
+        try{return artworkSource(pkg,context.getPackageManager().getPackageInfo(pkg,0).lastUpdateTime);}
+        catch(PackageManager.NameNotFoundException missing){return pkg+":missing";}
     }
 
     static Drawable originalIcon(Context context,String pkg)throws PackageManager.NameNotFoundException{
         PackageManager pm=context.getPackageManager();ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
         ApplicationInfo app=entry==null?pm.getApplicationInfo(pkg,0):entry.activityInfo.applicationInfo;
-        Drawable icon=resource(pm,app,entry==null?app.icon:entry.activityInfo.getIconResource());
-        if(icon==null)icon=entry==null?app.loadIcon(pm):entry.loadIcon(pm);
+        Drawable icon=declaredIcon(pm,app,entry==null?0:entry.activityInfo.getIconResource());
+        return icon==null?new QuickControlIcon("app-window"):icon;
+    }
+    static Drawable applicationIcon(Context context,String pkg)throws PackageManager.NameNotFoundException{
+        PackageManager pm=context.getPackageManager();
+        Drawable icon=declaredIcon(pm,pm.getApplicationInfo(pkg,0),0);
         return icon==null?new QuickControlIcon("app-window"):icon;
     }
 
@@ -102,10 +147,27 @@ final class AppArtwork {
         try{return Build.VERSION.SDK_INT>=15?pm.getResourcesForApplication(app).getDrawableForDensity(id,android.util.DisplayMetrics.DENSITY_XXXHIGH):pm.getResourcesForApplication(app).getDrawable(id);}
         catch(PackageManager.NameNotFoundException|android.content.res.Resources.NotFoundException|SecurityException e){return null;}
     }
+    private static Drawable declaredIcon(PackageManager pm,ApplicationInfo app,int activityIcon){
+        if(app==null)return null;
+        Drawable icon=resource(pm,app,activityIcon);
+        if(icon==null)icon=resource(pm,app,app.icon);
+        if(icon==null)icon=resource(pm,app,app.logo);
+        return icon;
+    }
+    private static boolean bannerUsable(Drawable banner){
+        return banner!=null&&banner.getIntrinsicWidth()>0&&banner.getIntrinsicHeight()>0
+            &&banner.getIntrinsicWidth()>=banner.getIntrinsicHeight()*4/3f;
+    }
     private static int width(Context context){
+        int displayWidth=context.getResources().getDisplayMetrics().widthPixels;
+        if(displayWidth==cachedDisplayWidth)return cachedOutputWidth;
         android.app.ActivityManager memory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
-        if(memory==null || UiCompat.lowRam(memory) || memory.getMemoryClass()<256)return WIDTH;
-        return Math.max(WIDTH,Math.min(720,Math.round(WIDTH*context.getResources().getDisplayMetrics().widthPixels/1920f)));
+        int output=memory==null || UiCompat.lowRam(memory) || memory.getMemoryClass()<256?WIDTH
+            :Math.max(WIDTH,Math.min(720,Math.round(WIDTH*displayWidth/1920f)));
+        synchronized(AppArtwork.class){
+            if(displayWidth==cachedDisplayWidth)return cachedOutputWidth;
+            cachedDisplayWidth=displayWidth;cachedOutputWidth=output;return output;
+        }
     }
 
     static Bitmap render(Drawable art,boolean banner){return render(art,banner,WIDTH);}
@@ -117,9 +179,10 @@ final class AppArtwork {
                 if(adaptive!=null)return adaptive;
             }
             int[] sample=raster(art,ICON_SAMPLE);
-            Bitmap plate=plate(art,sample,outputWidth,outputHeight);
+            SampleAnalysis analysis=analyze(sample);
+            Bitmap plate=plate(art,sample,analysis,outputWidth,outputHeight);
             if(plate!=null)return plate;
-            Bitmap legacy=legacy(art,sample,outputWidth,outputHeight);
+            Bitmap legacy=legacy(art,sample,analysis,outputWidth,outputHeight);
             if(legacy!=null)return legacy;
         }
         return plain(art,banner,outputWidth);
@@ -160,14 +223,12 @@ final class AppArtwork {
         source.recycle();return result;
     }
 
-    private static Bitmap plate(Drawable art,int[] sample,int outputWidth,int outputHeight){
-        Rect box=solidBox(sample,ICON_SAMPLE);
+    private static Bitmap plate(Drawable art,int[] sample,SampleAnalysis analysis,int outputWidth,int outputHeight){
+        Rect box=analysis.solid;
         if(box==null)return null;
         int width=box.width(),height=box.height();
         if(width<ICON_SAMPLE/2||Math.abs(width-height)>width*.06f)return null;
-        int filled=0;
-        for(int y=box.top;y<box.bottom;y++)for(int x=box.left;x<box.right;x++)if(solid(sample[y*ICON_SAMPLE+x]))filled++;
-        if(filled<width*height*.9f)return null;
+        if(analysis.filled<width*height*.9f)return null;
         int edge=Math.max(1,Math.round(height*.04f)),depth=Math.max(1,Math.round(height*.06f));
         Integer top=band(sample,ICON_SAMPLE,box,box.top+edge,box.top+edge+depth);
         Integer bottom=band(sample,ICON_SAMPLE,box,box.bottom-1-edge-depth,box.bottom-1-edge);
@@ -195,25 +256,24 @@ final class AppArtwork {
             int[] tones=tileFromPlate(top,bottom);
             tileTop=tones[0];tileBottom=tones[1];white=!multi;
         }
-        cutOut(placed.fore,placed.logoAt,top,bottom,white);
+        cutOut(placed.fore,placed.logoAt,placed.at,top,bottom,white);
         Bitmap result=colorTile(tileTop,tileBottom,outputWidth,outputHeight);
         new Canvas(result).drawBitmap(placed.fore,0,0,null);
         placed.fore.recycle();
         return result;
     }
 
-    private static Bitmap legacy(Drawable art,int[] sample,int outputWidth,int outputHeight){
-        Rect box=solidBox(sample,ICON_SAMPLE);RectF visible=visible(sample,ICON_SAMPLE);
+    private static Bitmap legacy(Drawable art,int[] sample,SampleAnalysis analysis,int outputWidth,int outputHeight){
+        Rect box=analysis.solid;RectF visible=analysis.visible();
         if(box==null||visible==null)return null;
-        int width=box.width(),height=box.height(),filled=0;
-        for(int y=box.top;y<box.bottom;y++)for(int x=box.left;x<box.right;x++)if(solid(sample[y*ICON_SAMPLE+x]))filled++;
+        int width=box.width(),height=box.height();
         boolean square=width>=ICON_SAMPLE*.88f&&height>=ICON_SAMPLE*.88f
-            &&Math.abs(width-height)<=width*.06f&&filled>=width*height*.88f;
+            &&Math.abs(width-height)<=width*.06f&&analysis.filled>=width*height*.88f;
         if(!square){
             Placed placed=placeLogo(art,visible,outputWidth,outputHeight);
             if(placed==null)return null;
             if(!multiColor(placed.fore,placed.logoAt,0))whiten(placed.fore);
-            return compose(tileFromTint(dominant(art)),placed.fore,outputWidth,outputHeight);
+            return compose(tileFromTint(dominant(analysis)),placed.fore,outputWidth,outputHeight);
         }
         Placed placed=placeLogo(art,visible,outputWidth,outputHeight,true,1.25f);
         if(placed==null)return null;
@@ -225,7 +285,7 @@ final class AppArtwork {
             feather(placed.fore,new RectF(placed.at.left+fade,placed.at.top+fade,placed.at.right-fade,placed.at.bottom-fade),0f,fade);
             return compose(new int[]{top,bottom},placed.fore,outputWidth,outputHeight);
         }
-        return compose(tileFromTint(dominant(art)),placed.fore,outputWidth,outputHeight);
+        return compose(tileFromTint(dominant(analysis)),placed.fore,outputWidth,outputHeight);
     }
 
     private static Bitmap compose(int[] tones,Bitmap fore,int outputWidth,int outputHeight){
@@ -235,11 +295,8 @@ final class AppArtwork {
         return result;
     }
 
-    private static int dominant(Drawable art){
-        Bitmap sample=rasterBitmap(art,24);
-        int color=background(sample,false);
-        sample.recycle();
-        return color;
+    private static int dominant(SampleAnalysis analysis){
+        return background(analysis.pixels,ICON_SAMPLE,ICON_SAMPLE,false);
     }
 
     private static void whiten(Bitmap layer){
@@ -328,31 +385,36 @@ final class AppArtwork {
         return right<0?null:new RectF(left/(float)n,topBound/(float)n,(right+1)/(float)n,(bottomBound+1)/(float)n);
     }
 
-    private static void cutOut(Bitmap layer,RectF logo,int top,int bottom,boolean white){
+    private static void cutOut(Bitmap layer,RectF logo,RectF icon,int top,int bottom,boolean white){
         int width=layer.getWidth(),height=layer.getHeight();
-        int[] px=new int[width*height];layer.getPixels(px,0,width,0,0,width,height);
-        int[] plates=new int[height];int[] distance=new int[px.length];
+        int fromX=Math.max(0,(int)Math.floor(icon.left)-2),toX=Math.min(width,(int)Math.ceil(icon.right)+2);
+        int fromY=Math.max(0,(int)Math.floor(icon.top)-2),toY=Math.min(height,(int)Math.ceil(icon.bottom)+2);
+        int regionWidth=toX-fromX,regionHeight=toY-fromY;
+        if(regionWidth<=0||regionHeight<=0)return;
+        int[] px=new int[regionWidth*regionHeight];layer.getPixels(px,0,regionWidth,fromX,fromY,regionWidth,regionHeight);
+        int[] plates=new int[regionHeight],distance=new int[regionWidth*regionHeight];
         float logoHeight=Math.max(1f,logo.height());
-        for(int y=0;y<height;y++)plates[y]=ColorUtils.blendARGB(top,bottom,Math.max(0f,Math.min(1f,(y-logo.top)/logoHeight)));
-        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
-            int index=y*width+x,color=px[index];
-            distance[index]=(color>>>24)==0?0:distance(color,plates[y]);
+        for(int y=fromY;y<toY;y++)plates[y-fromY]=ColorUtils.blendARGB(top,bottom,Math.max(0f,Math.min(1f,(y-logo.top)/logoHeight)));
+        for(int y=fromY;y<toY;y++)for(int x=fromX;x<toX;x++){
+            int color=px[(y-fromY)*regionWidth+x-fromX];
+            distance[(y-fromY)*regionWidth+x-fromX]=(color>>>24)==0?0:distance(color,plates[y-fromY]);
         }
-        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
-            int index=y*width+x,color=px[index];if((color>>>24)==0)continue;
+        for(int y=fromY;y<toY;y++)for(int x=fromX;x<toX;x++){
+            int localIndex=(y-fromY)*regionWidth+x-fromX;
+            int color=px[localIndex];if((color>>>24)==0)continue;
             boolean nearPlate=false;int local=0;
-            for(int yy=Math.max(0,y-2);yy<=Math.min(height-1,y+2);yy++)for(int xx=Math.max(0,x-2);xx<=Math.min(width-1,x+2);xx++){
-                int value=distance[yy*width+xx];if(value<=24)nearPlate=true;if(value>local)local=value;
+            for(int yy=Math.max(fromY,y-2);yy<=Math.min(toY-1,y+2);yy++)for(int xx=Math.max(fromX,x-2);xx<=Math.min(toX-1,x+2);xx++){
+                int value=distance[(yy-fromY)*regionWidth+xx-fromX];if(value<=24)nearPlate=true;if(value>local)local=value;
             }
-            float share=nearPlate&&local>24?Math.max(0f,Math.min(1f,(distance[index]-12f)/(local*.95f-12f))):1f;
-            float keep=(nearPlate?share*inside(local):inside(distance[index]));
+            float share=nearPlate&&local>24?Math.max(0f,Math.min(1f,(distance[localIndex]-12f)/(local*.95f-12f))):1f;
+            float keep=(nearPlate?share*inside(local):inside(distance[localIndex]));
             int alpha=Math.round(Color.alpha(color)*keep),rgb;
             if(white)rgb=0xffffff;
-            else if(share>0f&&share<1f)rgb=unmix(color,plates[y],share);
+            else if(share>0f&&share<1f)rgb=unmix(color,plates[y-fromY],share);
             else rgb=color&0xffffff;
-            px[index]=(alpha<<24)|rgb;
+            px[localIndex]=(alpha<<24)|rgb;
         }
-        layer.setPixels(px,0,width,0,0,width,height);
+        layer.setPixels(px,0,regionWidth,fromX,fromY,regionWidth,regionHeight);
     }
 
     private static float inside(int distance){return Math.max(0f,Math.min(1f,(distance-24)/72f));}
@@ -436,20 +498,27 @@ final class AppArtwork {
 
     private static boolean solid(int color){return (color>>>24)>200;}
 
-    private static Rect solidBox(int[] px,int n){
-        int left=n,top=n,right=-1,bottom=-1;
-        for(int y=0;y<n;y++)for(int x=0;x<n;x++)if(solid(px[y*n+x])){
-            left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
-        }
-        return right<0?null:new Rect(left,top,right+1,bottom+1);
-    }
-
     private static RectF visible(int[] px,int n){
         int left=n,top=n,right=-1,bottom=-1;
         for(int y=0;y<n;y++)for(int x=0;x<n;x++)if((px[y*n+x]>>>24)>24){
             left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
         }
         return right<0?null:new RectF(left/(float)n,top/(float)n,(right+1)/(float)n,(bottom+1)/(float)n);
+    }
+
+    private static SampleAnalysis analyze(int[] px){
+        int solidLeft=ICON_SAMPLE,solidTop=ICON_SAMPLE,solidRight=-1,solidBottom=-1;
+        for(int y=0;y<ICON_SAMPLE;y++)for(int x=0;x<ICON_SAMPLE;x++){
+            int alpha=px[y*ICON_SAMPLE+x]>>>24;
+            if(alpha>200){
+                solidLeft=Math.min(solidLeft,x);solidRight=Math.max(solidRight,x);
+                solidTop=Math.min(solidTop,y);solidBottom=Math.max(solidBottom,y);
+            }
+        }
+        Rect solid=solidRight<0?null:new Rect(solidLeft,solidTop,solidRight+1,solidBottom+1);
+        int filled=0;
+        if(solid!=null)for(int y=solid.top;y<solid.bottom;y++)for(int x=solid.left;x<solid.right;x++)if(solid(px[y*ICON_SAMPLE+x]))filled++;
+        return new SampleAnalysis(px,solid,filled);
     }
 
     private static Bitmap rasterBitmap(Drawable drawable,int size){
@@ -473,6 +542,12 @@ final class AppArtwork {
     private static final class Placed{
         final Bitmap fore;final RectF at,logoAt;
         Placed(Bitmap fore,RectF at,RectF logoAt){this.fore=fore;this.at=at;this.logoAt=logoAt;}
+    }
+
+    private static final class SampleAnalysis{
+        final Rect solid;final int filled;private final int[] pixels;private RectF visible;private boolean visibleLoaded;
+        SampleAnalysis(int[] pixels,Rect solid,int filled){this.pixels=pixels;this.solid=solid;this.filled=filled;}
+        RectF visible(){if(!visibleLoaded){visible=AppArtwork.visible(pixels,ICON_SAMPLE);visibleLoaded=true;}return visible;}
     }
 
     @android.annotation.TargetApi(26)
@@ -505,11 +580,17 @@ final class AppArtwork {
 
     static int background(Bitmap source,boolean banner){
         // Alpha-weighted bins ignore transparent padding and isolated accent pixels.
+        int width=source.getWidth(),height=source.getHeight();
+        int[] pixels=new int[width*height];source.getPixels(pixels,0,width,0,0,width,height);
+        return background(pixels,width,height,banner);
+    }
+
+    private static int background(int[] pixels,int width,int height,boolean banner){
         int[] weight=new int[4096];long[] red=new long[4096],green=new long[4096],blue=new long[4096];
         float[] hsv=new float[3];int total=0;
-        for(int y=0;y<source.getHeight();y++)for(int x=0;x<source.getWidth();x++){
-            if(banner && x>1 && y>1 && x<source.getWidth()-2 && y<source.getHeight()-2)continue;
-            int color=source.getPixel(x,y),alpha=Color.alpha(color);if(alpha<128)continue;total+=alpha;
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+            if(banner && x>1 && y>1 && x<width-2 && y<height-2)continue;
+            int color=pixels[y*width+x],alpha=Color.alpha(color);if(alpha<128)continue;total+=alpha;
             if(!banner){Color.colorToHSV(color,hsv);if(hsv[1]<.16f || hsv[2]<.15f)continue;}
             int r=Color.red(color),g=Color.green(color),b=Color.blue(color),bin=(r>>4<<8)|(g>>4<<4)|(b>>4);
             weight[bin]+=alpha;red[bin]+=(long)r*alpha;green[bin]+=(long)g*alpha;blue[bin]+=(long)b*alpha;

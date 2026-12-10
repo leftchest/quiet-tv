@@ -74,7 +74,12 @@ public final class SetupActivity extends ManagementUi implements SharedPreferenc
         if(offeringTakeover)return;
         SetupOperations.Ticket task=begin("正在检查设备能力与应用状态…");
         worker.execute(()->{try{
-            task.check();HomeController.State state=home.inspect(adb);List<AppRepository.App> loaded=repository.load(adb);boolean pending=new HomeTakeover(this).pending();task.check();
+            task.check();HomeController.State state=home.inspect(adb);List<AppRepository.App> loaded=repository.load(adb);
+            for(AppRepository.App app:loaded)if(home.presets.recommended(app.pkg)){
+                try{app.icon=AppArtwork.applicationIcon(this,app.pkg);}
+                catch(PackageManager.NameNotFoundException missing){}
+            }
+            boolean pending=new HomeTakeover(this).pending();task.check();
             ui(task,()->{homeState=state;apps.clear();apps.addAll(loaded);original=null;
                 takeoverPending=pending;
                 for(AppRepository.App app:apps)if(!state.original.isEmpty() && state.original.startsWith(app.pkg+"/"))original=app;

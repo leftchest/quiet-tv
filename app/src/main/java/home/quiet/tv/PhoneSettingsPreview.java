@@ -14,6 +14,9 @@ final class PhoneSettingsPreview {
     static synchronized PhoneSettingsPreview get(Context context){if(instance==null)instance=new PhoneSettingsPreview(context.getApplicationContext());return instance;}
     private final Context context;
     private long packageEpoch;
+    private final LinkedHashMap<String,byte[]> iconBytes=new LinkedHashMap<String,byte[]>(16,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,byte[]> eldest){return size()>24;}
+    };
     private final BroadcastReceiver packages=new BroadcastReceiver(){public void onReceive(Context ignored,Intent event){synchronized(PhoneSettingsPreview.this){packageEpoch++;}}};
     private PhoneSettingsPreview(Context context){
         this.context=context;
@@ -72,11 +75,27 @@ final class PhoneSettingsPreview {
                     if(!AppCoverStore.packageName(id))throw new PhoneSettingsServer.BadInput();
                     ApplicationInfo info=context.getPackageManager().getApplicationInfo(id,"icon".equals(kind)?HomeController.METADATA:0);
                     if("cover".equals(kind)){android.content.pm.ResolveInfo launch=new HomeAppCatalog(context).find(id);image=launch==null?AppArtwork.load(context,id,info):AppArtwork.load(context,launch);}
-                    else{Drawable icon=info.loadIcon(context.getPackageManager());image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);icon.setBounds(0,0,96,96);icon.draw(canvas);}
+                    else return iconBytes(id);
                 }
             }else throw new PhoneSettingsServer.BadInput();
             if(image==null)throw new IOException("图片不可用");ByteArrayOutputStream out=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("图片不可用");return out.toByteArray();
         }catch(PackageManager.NameNotFoundException|OutOfMemoryError e){throw new IOException("应用图片不可用",e);}finally{if(image!=null)image.recycle();}
+    }
+    private byte[] iconBytes(String pkg)throws IOException,PackageManager.NameNotFoundException {
+        PackageManager pm=context.getPackageManager();
+        PackageInfo info=pm.getPackageInfo(pkg,HomeController.METADATA);
+        String key=pkg+":"+info.lastUpdateTime;
+        synchronized(this){byte[] cached=iconBytes.get(key);if(cached!=null)return cached;}
+        Drawable icon=AppArtwork.applicationIcon(context,pkg);
+        Bitmap image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+        try{
+            icon.setBounds(0,0,96,96);icon.draw(new Canvas(image));
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            if(!image.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("图片不可用");
+            byte[] value=out.toByteArray();
+            synchronized(this){iconBytes.put(key,value);}
+            return value;
+        }finally{image.recycle();}
     }
     @android.annotation.TargetApi(33) private static final class Api33 {static void register(Context context,BroadcastReceiver receiver,IntentFilter filter){context.registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);}}
 }

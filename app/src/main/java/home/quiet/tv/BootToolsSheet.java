@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.*;
 import android.view.*;
@@ -80,7 +81,12 @@ final class BootToolsSheet {
         worker.execute(()->{
             List<Target> result=new ArrayList<>();String failure="";result.add(new Target("","Quiet TV 首页",false,true));
             try{
-                for(HomeAppCatalog.Entry entry:new HomeAppCatalog(ui).load(Collections.emptyList()))if(entry.info!=null&&(entry.info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0&&store.launchIntent(entry.id)!=null)result.add(new Target(entry.id,entry.label,false,true,entry.info.loadIcon(ui.getPackageManager())));
+                for(HomeAppCatalog.Entry entry:new HomeAppCatalog(ui).load(Collections.emptyList()))if(entry.info!=null&&(entry.info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0&&store.launchIntent(entry.id)!=null){
+                    Drawable icon;
+                    try{icon=AppArtwork.applicationIcon(ui,entry.id);}
+                    catch(PackageManager.NameNotFoundException unavailable){icon=new QuickControlIcon("app-window");}
+                    result.add(new Target(entry.id,entry.label,false,true,icon));
+                }
                 List<HdmiTarget> inputs=HdmiTarget.available(ui);HdmiTarget paired=HdmiTarget.decode(saved);boolean pairedFound=false;
                 for(HdmiTarget input:inputs){boolean matches=paired!=null&&paired.matches(input);pairedFound|=matches;result.add(new Target("hdmi:"+(matches?saved:input.encode()),matches?store.watchLabel():input.label,true,matches&&tested&&paired.prepare(ui)!=null));}
                 if(paired!=null&&!pairedFound)result.add(new Target("hdmi:"+saved,paired.label,true,tested&&paired.prepare(ui)!=null));

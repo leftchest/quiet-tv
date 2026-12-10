@@ -698,7 +698,7 @@ final class AppListPanel extends ManagementPanel {
         Artwork(){super(activity);setScaleType(ScaleType.FIT_CENTER);}
         void cancelDecode(){if(task!=null){artworkWorker.remove(task);task=null;}}
         private String artworkKey(AppRepository.App value){
-            return value.pkg+":"+value.updatedAt+":"+value.versionCode+":"+value.enabled+":"+shape+":"+AppCoverStore.get(activity).key(value.pkg)+":"+legacyArtworkRevision;
+            return value.pkg+":"+value.updatedAt+":"+value.versionCode+":"+value.enabled+":"+AppCoverStore.get(activity).key(value.pkg)+":"+legacyArtworkRevision;
         }
         void bind(AppRepository.App value){
             cancelDecode();
@@ -714,7 +714,7 @@ final class AppListPanel extends ManagementPanel {
             String pkg=value.pkg;
             Runnable decode=()->{
                 Bitmap ready=null;
-                try{ready=AppArtwork.thumbnail(activity,pkg,value.icon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
+                try{ready=AppArtwork.thumbnail(activity,pkg,value.updatedAt,value.icon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
                 catch(RuntimeException|OutOfMemoryError unavailable){}
                 Bitmap bitmap=ready;
                 activity.runOnUiThread(()->{

@@ -17,7 +17,7 @@ final class AppActionConfirmationUi {
         sheet.contentWidth(480,480);
         LinearLayout identity=ui.row();identity.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon=new SurfaceCorners.Image(ui);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        try{icon.setImageDrawable(ui.getPackageManager().getApplicationIcon(pkg));}catch(PackageManager.NameNotFoundException unavailable){icon.setVisibility(View.INVISIBLE);}
+        try{icon.setImageDrawable(AppArtwork.applicationIcon(ui,pkg));}catch(PackageManager.NameNotFoundException unavailable){icon.setVisibility(View.INVISIBLE);}
         identity.addView(icon,new LinearLayout.LayoutParams(ui.px(40),ui.px(40)));
         LinearLayout labels=ui.column();TextView title=ui.label(name,16);title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,16.8f*ui.unit);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));labels.addView(title,new LinearLayout.LayoutParams(-1,-2));
         TextView packageName=ui.muted(pkg,10);packageName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*ui.unit);LinearLayout.LayoutParams packageParams=new LinearLayout.LayoutParams(-1,-2);packageParams.topMargin=ui.px(2);labels.addView(packageName,packageParams);

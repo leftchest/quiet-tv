@@ -17,7 +17,9 @@ final class AppNameStore {
     AppNameStore(SharedPreferences preferences){this.preferences=preferences;}
     String signature(){return preferences.getString(KEY,"{}");}
     String alias(String pkg){try{return new JSONObject(signature()).optString(pkg,"");}catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}}
-    String display(String pkg,String original){String value=alias(pkg);return value.isEmpty()?original:value;}
+    JSONObject aliases(){try{return new JSONObject(signature());}catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}}
+    String display(String pkg,String original){return display(pkg,original,aliases());}
+    String display(String pkg,String original,JSONObject aliases){String value=aliases.optString(pkg,"");return value.isEmpty()?original:value;}
     static boolean allowed(Context context,AppRepository.App app){return AppCoverStore.packageName(app.pkg)&&app.installed&&app.metadataKnown&&!AppCoverPolicy.ownReadOnly(context,app.pkg);}
     static String original(Context context,String pkg)throws IOException{
         if(!AppCoverStore.packageName(pkg)||AppCoverPolicy.ownReadOnly(context,pkg))throw new PhoneSettingsServer.Rejected("此应用不支持重命名");
