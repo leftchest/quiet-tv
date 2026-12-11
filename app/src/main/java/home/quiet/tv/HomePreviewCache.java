@@ -14,12 +14,62 @@ final class HomePreviewCache implements ComponentCallbacks2 {
     private Bitmap settingsBackdrop;
     private boolean settingsBackdropPreblurred;
     private long settingsBackdropId;
+    private String menuIdentity;
+    private long menuId;
+    private Bitmap menuImage;
+    private boolean menuPreblurred;
+    private long menuGlassId=-1;
+    private QuickControlGlass.Prepared menuGlass;
+    private boolean menuGlassPending;
+    private long menuBlurId=-1;
+    private Bitmap menuBlur;
+    private boolean menuBlurPending;
+    private Bitmap sheetPageSource;
+    private int sheetPageGeneration=-1;
+    private QuickControlGlass.Prepared sheetPageGlass;
     private String settingsPageBackdropIdentity;
     private Bitmap settingsPageBackdrop;
     synchronized long keepSettingsBackdrop(Bitmap image){return keepSettingsBackdrop(image,false);}
     synchronized long keepSettingsBackdrop(Bitmap image,boolean preblurred){settingsBackdrop=image;settingsBackdropPreblurred=preblurred;return ++settingsBackdropId;}
     synchronized Bitmap settingsBackdrop(long id){return id==settingsBackdropId&&settingsBackdrop!=null&&!settingsBackdrop.isRecycled()?settingsBackdrop:null;}
     synchronized boolean settingsBackdropPreblurred(long id){return id==settingsBackdropId&&settingsBackdrop!=null&&!settingsBackdrop.isRecycled()&&settingsBackdropPreblurred;}
+    synchronized long keepMenuBackdrop(String identity,Bitmap image,boolean preblurred){
+        if(identity!=null&&identity.equals(menuIdentity)&&menuImage!=null&&!menuImage.isRecycled())return menuId;
+        menuIdentity=identity;menuImage=image;menuPreblurred=preblurred;
+        menuGlass=null;menuGlassId=-1;menuGlassPending=false;
+        menuBlur=null;menuBlurId=-1;
+        return menuId=++settingsBackdropId;
+    }
+    synchronized long menuBackdropId(String identity){return identity!=null&&identity.equals(menuIdentity)&&menuImage!=null&&!menuImage.isRecycled()?menuId:-1;}
+    synchronized Bitmap menuBackdrop(long id){return id>=0&&id==menuId&&menuImage!=null&&!menuImage.isRecycled()?menuImage:null;}
+    synchronized boolean menuBackdropPreblurred(long id){return id>=0&&id==menuId&&menuImage!=null&&!menuImage.isRecycled()&&menuPreblurred;}
+    synchronized boolean menuGlassScheduled(long id){
+        if(id<0||id!=menuId||menuGlassPending||menuGlassId==id)return false;
+        menuGlassPending=true;return true;
+    }
+    synchronized void keepMenuGlass(long id,QuickControlGlass.Prepared prepared){
+        if(id<0||id!=menuId||prepared==null)return;
+        menuGlassId=id;menuGlass=prepared;menuGlassPending=false;
+    }
+    synchronized void menuGlassUnavailable(long id){
+        if(id<0||id!=menuId)return;
+        menuGlassPending=false;
+    }
+    synchronized QuickControlGlass.Prepared menuGlass(long id){return id>=0&&id==menuId&&id==menuGlassId?menuGlass:null;}
+    synchronized boolean menuBlurScheduled(long id){
+        if(id<0||id!=menuId||menuBlurPending||menuBlurId==id)return false;
+        menuBlurPending=true;return true;
+    }
+    synchronized void menuBlurUnavailable(long id){if(id>=0&&id==menuId)menuBlurPending=false;}
+    synchronized void keepMenuBlur(long id,Bitmap image){if(id>=0&&id==menuId&&image!=null){menuBlurId=id;menuBlur=image;menuBlurPending=false;}}
+    synchronized Bitmap menuBlur(long id){return id>=0&&id==menuId&&id==menuBlurId&&menuBlur!=null&&!menuBlur.isRecycled()?menuBlur:null;}
+    synchronized void keepSheetPageGlass(Bitmap source,QuickControlGlass.Prepared prepared){
+        if(source==null||prepared==null)return;
+        sheetPageSource=source;sheetPageGeneration=source.getGenerationId();sheetPageGlass=prepared;
+    }
+    synchronized QuickControlGlass.Prepared sheetPageGlass(Bitmap source){
+        return source!=null&&!source.isRecycled()&&source==sheetPageSource&&source.getGenerationId()==sheetPageGeneration?sheetPageGlass:null;
+    }
     synchronized void keepSettingsPageBackdrop(String identity,Bitmap image){if(identity==null||image==null||image.isRecycled())return;settingsPageBackdropIdentity=identity;settingsPageBackdrop=image;}
     synchronized Bitmap settingsPageBackdrop(String identity){return identity!=null&&identity.equals(settingsPageBackdropIdentity)&&settingsPageBackdrop!=null&&!settingsPageBackdrop.isRecycled()?settingsPageBackdrop:null;}
     static synchronized HomePreviewCache get(Context context){
@@ -41,7 +91,12 @@ final class HomePreviewCache implements ComponentCallbacks2 {
     synchronized void listen(Runnable listener){listeners.add(listener);}
     synchronized void unlisten(Runnable listener){listeners.remove(listener);}
     private void clearScene(){scene=null;++generation;}
-    synchronized void clear(){clearScene();settingsBackdrop=null;settingsBackdropPreblurred=false;++settingsBackdropId;settingsPageBackdropIdentity=null;settingsPageBackdrop=null;}
+    synchronized void clear(){
+        clearScene();settingsBackdrop=null;settingsBackdropPreblurred=false;++settingsBackdropId;
+        menuIdentity=null;menuImage=null;menuPreblurred=false;menuGlass=null;menuGlassId=-1;menuGlassPending=false;menuBlur=null;menuBlurId=-1;menuBlurPending=false;
+        sheetPageSource=null;sheetPageGeneration=-1;sheetPageGlass=null;
+        settingsPageBackdropIdentity=null;settingsPageBackdrop=null;
+    }
     @Override public void onConfigurationChanged(Configuration configuration){clear();}
     @Override public void onLowMemory(){clear();}
     @Override public void onTrimMemory(int level){if(level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)clear();}

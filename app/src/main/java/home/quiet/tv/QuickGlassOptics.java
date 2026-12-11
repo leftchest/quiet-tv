@@ -39,13 +39,18 @@ final class QuickGlassOptics {
 
     void draw(Canvas canvas, RectF bounds, float radius, float unit, BitmapShader desktop,
               LiquidGlassLens.Surface surface) {
+        draw(canvas,bounds,radius,unit,desktop,surface,1f);
+    }
+
+    void draw(Canvas canvas, RectF bounds, float radius, float unit, BitmapShader desktop,
+              LiquidGlassLens.Surface surface, float bendScale) {
         float r = Math.min(radius, Math.min(bounds.width(), bounds.height()) / 2);
         lens.setInputShader("desktop", desktop);
         lens.setFloatUniform("box", bounds.centerX(), bounds.centerY(), bounds.width()/2, bounds.height()/2);
         lens.setFloatUniform("radius", r);
         float band = Math.min(12 * unit, Math.min(bounds.width(), bounds.height()) * .20f);
         lens.setFloatUniform("bevel", surface.transmissionWidth(band));
-        lens.setFloatUniform("bendDistance", band * 1.6f);
+        lens.setFloatUniform("bendDistance", band * 1.6f * bendScale);
         paint.setShader(lens);
         SurfaceCorners.draw(canvas, bounds, r, r, paint);
     }

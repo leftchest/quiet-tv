@@ -3,12 +3,14 @@ package home.quiet.tv;
 import android.graphics.*;
 import android.util.DisplayMetrics;
 import android.view.View;
+import java.util.concurrent.*;
 
 /** A single desktop sample supplies the panel and all the cards that scroll across it. */
 final class QuickControlGlass {
     private final QuickControlCards cards;
     private final View settingsStage;
     private final boolean page, header;
+    private final boolean skipBevel;
     private final int diffuseWidth;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Matrix matrix = new Matrix();
@@ -23,6 +25,11 @@ final class QuickControlGlass {
     // card shading so smooth wallpaper does not look embossed.
     private static final ColorMatrixColorFilter CARD_TONE = cardTone(1f);
     private static final ColorMatrixColorFilter QUICK_CARD_TONE = cardTone(.4f);
+    private static final ExecutorService PARALLEL=Executors.newFixedThreadPool(2,task->{
+        Thread thread=new Thread(task,"sheet-glass-pixels");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private static ColorMatrixColorFilter cardTone(float strength) {
         // Subtract the same luminance offset from all channels to preserve hue.
@@ -37,27 +44,29 @@ final class QuickControlGlass {
     private int width, height, left, top;
 
     QuickControlGlass(QuickControlCards cards, View settingsStage) {
-        this(cards, settingsStage, false, false, 320);
+        this(cards, settingsStage, false, false, 320, false);
     }
 
     static QuickControlGlass settings(View stage) {
-        return new QuickControlGlass(null, stage, true, false, 160);
+        return new QuickControlGlass(null, stage, true, false, 160, false);
     }
 
     static QuickControlGlass panel(View stage, int diffuseWidth) {
-        return new QuickControlGlass(null, stage, false, false, diffuseWidth);
+        return new QuickControlGlass(null, stage, false, false, diffuseWidth, true);
     }
 
     static QuickControlGlass header() {
-        return new QuickControlGlass(null, null, false, true, 320);
+        return new QuickControlGlass(null, null, false, true, 320, false);
     }
 
-    private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header, int diffuseWidth) {
+    private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header, int diffuseWidth,
+                              boolean skipBevel) {
         this.cards = cards;
         this.settingsStage = settingsStage;
         this.page = page;
         this.header = header;
         this.diffuseWidth = diffuseWidth;
+        this.skipBevel = skipBevel;
     }
 
     void source(Bitmap bitmap, boolean lens) {
@@ -89,12 +98,19 @@ final class QuickControlGlass {
     }
 
     static Prepared prepare(Bitmap source, boolean lens, int diffuseWidth, boolean page, boolean header) {
+        return prepare(source,lens,diffuseWidth,page,header,false);
+    }
+
+    static Prepared prepare(Bitmap source, boolean lens, int diffuseWidth, boolean page, boolean header,
+                            boolean skipBevel) {
         if (source == null || source.isRecycled()) return new Prepared(null, null, null, lens, false, 0);
         int gen = source.getGenerationId();
         try {
             Bitmap soft = diffuse(source, diffuseWidth);
+            FutureTask<Bitmap> bevelTask=lens&&!page&&!skipBevel?new FutureTask<>(()->QuickGlassContrast.bevel(source,null,header)):null;
+            if(bevelTask!=null)PARALLEL.execute(bevelTask);
             QuickGlassContrast.soften(soft, page, header);
-            Bitmap bevel = lens && !page ? QuickGlassContrast.bevel(source, null, header) : null;
+            Bitmap bevel = bevelTask==null?null:await(bevelTask);
             return new Prepared(source, soft, bevel, lens, false, gen);
         } catch (OutOfMemoryError error) {
             DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
@@ -104,6 +120,11 @@ final class QuickControlGlass {
 
     boolean hasSource() {
         return softShader != null && sharpShader != null && sharp != null && !sharp.isRecycled();
+    }
+
+    // Share one completed diffuse/bevel pass with the next sheet on the same page.
+    Prepared snapshotPrepared() {
+        return sharp == null || soft == null ? null : new Prepared(sharp, soft, bevel, refracting, prepared, generation);
     }
 
     void applyPrepared(Prepared next) {
@@ -149,8 +170,10 @@ final class QuickControlGlass {
             try {
                 soft = ready ? bitmap : diffuse(bitmap, diffuseWidth);
                 contrast = null;
+                FutureTask<Bitmap> bevelTask=!ready&&lens&&!page&&!skipBevel?new FutureTask<>(()->QuickGlassContrast.bevel(bitmap,bevel,header)):null;
+                if(bevelTask!=null)PARALLEL.execute(bevelTask);
                 if (!ready) QuickGlassContrast.soften(soft, page, header);
-                bevel = lens && !page && !ready ? QuickGlassContrast.bevel(bitmap,bevel,header) : null;
+                bevel = bevelTask!=null?await(bevelTask):null;
                 sharpShader = new BitmapShader(bevel!=null ? bevel : bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 if(android.os.Build.VERSION.SDK_INT>=33){
@@ -163,6 +186,18 @@ final class QuickControlGlass {
             }
         }else {contrast=null;bevel=null;}
         if (cards != null) cards.glassFrameChanged(bitmap == null);
+    }
+
+    private static Bitmap await(FutureTask<Bitmap> task) {
+        try {
+            return task.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof OutOfMemoryError) throw (OutOfMemoryError) failed.getCause();
+            DiagnosticLog.info("home.quick.glass_sample_unavailable", "bevel pass failed");
+        }
+        return null;
     }
 
     // Four bilinear samples form a small low-pass filter. Prepare it once per source frame.
@@ -199,9 +234,13 @@ final class QuickControlGlass {
         }
         if (width <= 0 || height <= 0) return false;
         view.getLocationOnScreen(position);
-        left = origin[0] - position[0];
-        top = origin[1] - position[1];
-        return alignRegion(left, top, width, height);
+        // The sheet scales while it opens. Divide the screen-space origin and region
+        // by the panel scale so the wallpaper texture stays fixed to the TV, not the panel.
+        float scaleX=view.getScaleX(),scaleY=view.getScaleY();
+        if(scaleX<=0||scaleY<=0)return false;
+        left = Math.round((origin[0] - position[0]) / scaleX);
+        top = Math.round((origin[1] - position[1]) / scaleY);
+        return alignRegion(left, top, Math.max(1,Math.round(width/scaleX)), Math.max(1,Math.round(height/scaleY)));
     }
 
     boolean alignCrop(View view, int xOffset, int yOffset, int regionWidth, int regionHeight) {
@@ -257,7 +296,28 @@ final class QuickControlGlass {
         paint.setShader(null);
         paint.setColorFilter(null);
         if (edge != null && refracting && canvas.isHardwareAccelerated()) {
-            if (prepared || page) {
+            // Dynamic menus keep a crisp rim but only a few pixels of bend, so a
+            // distant high-contrast ridge cannot be pulled into the panel.
+            if (cards == null && !header && !page && edge.surface == LiquidGlassLens.Surface.CLEAR_PANEL) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && !meshOnly) {
+                    try {
+                        if (optics == null) optics = new QuickGlassOptics();
+                        optics.draw(canvas,bounds,radius,unit,sharpShader,edge.surface,.08f);
+                        return;
+                    } catch (IllegalArgumentException | IllegalStateException unsupported) {
+                        meshOnly = true;
+                        DiagnosticLog.info("home.quick.glass_shader", "using mesh lens");
+                    }
+                }
+                Bitmap texture = bevel != null ? bevel : sharp;
+                if (texture != null) {
+                    edge.draw(canvas,texture,bounds,radius,unit,left,top,width,height,255);
+                    return;
+                }
+            }
+            // Panels share the page's diffused-edge mapping; only quick cards use the
+            // runtime lens, whose local shader coordinates start at the card origin.
+            if (prepared || page || cards == null && !header) {
                 drawDiffusedEdge(canvas,bounds,radius,unit,edge);
                 return;
             }

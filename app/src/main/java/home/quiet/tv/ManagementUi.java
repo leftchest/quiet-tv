@@ -77,6 +77,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     private Runnable afterContent;
     private String contentScope="";
     private boolean contentDrawn,contentReported;
+    private boolean sheetPrewarmRequested;
     private final java.util.ArrayList<SettingsSheetBackdrop> sheetBackdrops=new java.util.ArrayList<>();
     private final java.util.Set<SettingsGlassBackground> settingsSurfaces=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private final UpdateRepository.Listener updateListener=()->{if(updateBadge!=null)updateBadge.available(UpdateRepository.get(this).available!=null,tr("有新版本","Update available"));};
@@ -127,7 +128,13 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     private static String settingsBackdropIdentity(WallpaperStore store,WallpaperCatalog state,GlassStyle.Mode mode){
         return store.imageKey(state.current)+(WallpaperCatalog.DAILY.equals(state.current)?":"+state.lastLocal:"")+":"+mode.id;
     }
-    Bitmap entryBackdrop(){Bitmap image=HomePreviewCache.get(this).settingsBackdrop(getIntent().getLongExtra("backdrop-key",-1));return image!=null?image:getIntent().getParcelableExtra("backdrop");}
+    Bitmap entryBackdrop(){
+        long key=getIntent().getLongExtra("backdrop-key",-1);
+        HomePreviewCache cache=HomePreviewCache.get(this);
+        Bitmap image=cache.settingsBackdrop(key);
+        if(image==null)image=cache.menuBackdrop(key);
+        return image!=null?image:getIntent().getParcelableExtra("backdrop");
+    }
     private void clearBackdrop(){if(glassStyle!=null&&!glassStyle.rendering()){getIntent().removeExtra("backdrop");getIntent().removeExtra("backdrop-key");}if(backdropImage!=null){backdropImage.animate().cancel();backdropImage.setImageDrawable(null);backdropImage.setAlpha(1f);}if(ownedBackdrop!=null){ownedBackdrop.recycle();ownedBackdrop=null;}backdropIdentity=null;invalidateSettingsGlass(true);}
     @Override public void glassChanged(boolean samplingChanged){
         updateSettingsShade();
@@ -302,6 +309,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void scrollSettingsGlass(){if(glassStyle.mode()==GlassStyle.Mode.LIQUID)invalidateSettingsGlass(false);}
     private void invalidateSettingsGlass(boolean releaseSource){
+        if(releaseSource)sheetPrewarmRequested=false;
         if(releaseSource && pageGlass!=null)pageGlass.source(null,false);
         for(SettingsGlassBackground surface:settingsSurfaces){
             if(releaseSource){surface.lens=null;if(surface.quickGlass!=null)surface.quickGlass.source(null,false);}
@@ -341,6 +349,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                         ?((BitmapDrawable)wallpaper).getBitmap():null;
                 if(pageGlass==null)pageGlass=QuickControlGlass.settings(stage);
                 pageGlass.source(bitmap,glassStyle.refracting());
+                if(unifiedSettings()&&!sheetPrewarmRequested&&pageGlass.hasSource()){
+                    sheetPrewarmRequested=true;
+                    Bitmap sharp=pageGlass.sharpBackdrop();
+                    if(sharp!=null)GlassPrewarm.page(ManagementUi.this,sharp,960);
+                }
                 if(pageGlass.align(view))pageGlass.draw(canvas,area,corner,unit,null);
                 return;
             }

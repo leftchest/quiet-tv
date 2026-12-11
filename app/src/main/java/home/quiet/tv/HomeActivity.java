@@ -38,6 +38,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private PhoneSettingsServer.Active phoneActionAuthority;private String phoneWeatherKey="";
     private String appearanceKey="",pendingHomeAction="",quickReturn="",pendingButtonFocus="",pendingAppFocus="";
     private boolean pendingDockFocus;
+    private final Runnable warmMenuGlass=this::warmMenuBackdrop;
+    private int warmMenuAttempts;
+    private float warmMenuProgress=-1;
     private Integer brightnessDraft,blurDraft,dockScaleDraft,dockMagnificationDraft;
     private String phoneWallpaperKey="";
     private final Runnable phoneConfiguration=this::phoneConfigurationChanged;
@@ -557,6 +560,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void updateWallpaperBlur(){
         View header=layout.findViewByPosition(0);
         float progress=header==null?(layout.findFirstVisibleItemPosition()>0||row>0?1:0):Math.max(0,Math.min(1,-header.getTop()/(float)homePageHeight));
+        float settled=progress<=.001f?0f:progress>=.999f?1f:-1f;
+        if(settled>=0&&settled!=warmMenuProgress){warmMenuProgress=settled;main.removeCallbacks(warmMenuGlass);main.postDelayed(warmMenuGlass,350);}
+        else if(settled<0)warmMenuProgress=-1;
         int home=blurDraft==null?desktopSettings.homeWallpaperBlur():blurDraft,second=desktopSettings.secondWallpaperBlur();
         int homeBrightness=brightnessDraft==null?desktopSettings.homeWallpaperBrightness():brightnessDraft,secondBrightness=desktopSettings.secondWallpaperBrightness();
         int homeFade=desktopSettings.homeWallpaperFade(),secondFade=desktopSettings.secondWallpaperFade();
@@ -629,6 +635,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(externalLaunchDispatched){if(homeResumeOperation!=null)homeResumeOperation.stage("AFTER_APP_DISPATCH_UNVERIFIED");externalLaunchDispatched=false;}
         DiagnosticProbe.StallWatch watch=DiagnosticProbe.watchMain("home_resume",homeResumeOperation);
         try{resumeHome();}finally{if(watch!=null)watch.end();}
+        main.removeCallbacks(warmMenuGlass);
+        warmMenuAttempts=0;
+        main.postDelayed(warmMenuGlass,1500);
     }
 
     private void refreshRecentUsage(){
@@ -1180,6 +1189,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 }
                 pendingAppFocus="";keepAppActionPositionUntilRefresh=false;folderMoveFocus=false;
                 boolean first=!ready;dockPreviewReady=false;ready=true;
+                if(first){main.removeCallbacks(warmMenuGlass);warmMenuAttempts=0;main.postDelayed(warmMenuGlass,1200);}
                 appAdapter.notifyItemChanged(1);
                 updateHomeHint();
                 if(screensaver!=null)screensaver.availabilityChanged();
@@ -1405,18 +1415,46 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private Intent addSettingsBackdrop(Intent intent,boolean blurPreview){
         GlassStyle glass=GlassStyle.get(this);
         if(!glass.rendering()||root==null||root.getWidth()<1||root.getHeight()<1||wallpapers==null||!wallpapers.hasBackdropFrame())return intent;
+        boolean menuTarget=intent.getComponent()!=null&&HomeAppActionsActivity.class.getName().equals(intent.getComponent().getClassName());
+        long key=menuBackdropKey(glass,blurPreview,menuTarget);
+        intent.putExtra("backdrop-key",key);
+        intent.putExtra("backdrop-diffuse",glass.mode()==GlassStyle.Mode.LIQUID?wallpapers.liquidBackdropDiffusion():960);
+        return intent;
+    }
+    private long menuBackdropKey(GlassStyle glass,boolean blurPreview,boolean prewarm){
         // Liquid sheets refract the wallpaper, so keep a sharp sample; frosted sheets only need a small blurred one.
         boolean liquid=glass.mode()==GlassStyle.Mode.LIQUID;
         int width=liquid?960:320;
-        Bitmap backdrop=Bitmap.createBitmap(width,Math.max(1,Math.round(width*root.getHeight()/root.getWidth())),Bitmap.Config.ARGB_8888);
-        Canvas backdropCanvas=new Canvas(backdrop);backdropCanvas.scale(backdrop.getWidth()/(float)root.getWidth(),backdrop.getHeight()/(float)root.getHeight());
-        if(liquid)wallpapers.drawSharpGlassBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
-        else wallpapers.drawDockBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
-        boolean preblurred=liquid?false:wallpapers.backdropPreblurred();
-        if(blurPreview){SettingsSheetBackdrop.gaussian(backdrop,5f);preblurred=true;}
-        intent.putExtra("backdrop-key",HomePreviewCache.get(this).keepSettingsBackdrop(backdrop,preblurred));
-        intent.putExtra("backdrop-diffuse",liquid?wallpapers.liquidBackdropDiffusion():960);
-        return intent;
+        int diffusion=liquid?wallpapers.liquidBackdropDiffusion():960;
+        WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
+        boolean stable=!wallpapers.animatedBackdrop()&&!wallpaper.dynamic();
+        String identity=stable?wallpapers.displayedBackdropKey()+":"+glass.mode().id+":"+diffusion+(blurPreview?":preview":":menu"):null;
+        HomePreviewCache cache=HomePreviewCache.get(this);
+        long key=identity==null?-1:cache.menuBackdropId(identity);
+        if(key<0){
+            Bitmap backdrop=Bitmap.createBitmap(width,Math.max(1,Math.round(width*root.getHeight()/root.getWidth())),Bitmap.Config.ARGB_8888);
+            Canvas backdropCanvas=new Canvas(backdrop);backdropCanvas.scale(backdrop.getWidth()/(float)root.getWidth(),backdrop.getHeight()/(float)root.getHeight());
+            if(liquid)wallpapers.drawSharpGlassBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+            else wallpapers.drawDockBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+            boolean preblurred=liquid?false:wallpapers.backdropPreblurred();
+            if(blurPreview){SettingsSheetBackdrop.gaussian(backdrop,5f);preblurred=true;}
+            key=identity==null?cache.keepSettingsBackdrop(backdrop,preblurred):cache.keepMenuBackdrop(identity,backdrop,preblurred);
+        }
+        Bitmap source=cache.menuBackdrop(key);
+        if(stable&&prewarm&&source!=null){
+            if(liquid)GlassPrewarm.menu(this,key,source,diffusion);
+            else GlassPrewarm.blur(this,key,source,5f);
+        }
+        return key;
+    }
+    private void warmMenuBackdrop(){
+        if(!resumed||!ready||waitingForUnlock||isFinishing()||UiCompat.destroyed(this)||root==null||root.getWidth()<1||root.getHeight()<1
+                ||wallpapers==null||!wallpapers.hasBackdropFrame()||GlassStyle.get(this).mode()==GlassStyle.Mode.TRANSLUCENT){
+            if(resumed&&!ready&&warmMenuAttempts++<6)main.postDelayed(warmMenuGlass,1200);
+            return;
+        }
+        warmMenuAttempts=0;
+        menuBackdropKey(GlassStyle.get(this),false,true);
     }
     private ArrayList<String> appIds(List<App> values){ArrayList<String> ids=new ArrayList<>();for(App app:values)ids.add(app.pkg);return ids;}
     private void beginPendingMove(){

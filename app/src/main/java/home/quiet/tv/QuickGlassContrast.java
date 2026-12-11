@@ -1,9 +1,15 @@
 package home.quiet.tv;
 
 import android.graphics.*;
+import java.util.concurrent.*;
 
 /** Local diffusion and highlight compression, with a separate mask for dark ink. */
 final class QuickGlassContrast {
+    private static final ExecutorService PIXELS=Executors.newFixedThreadPool(4,task->{
+        Thread thread=new Thread(task,"sheet-glass-contrast");
+        thread.setDaemon(true);
+        return thread;
+    });
     // Only the few sheets with dark ink need the lightening table.
     private static final class DarkInk {
         private static final float[] LINEAR = new float[256];
@@ -44,17 +50,30 @@ final class QuickGlassContrast {
         if (page) DockBackdropDrawable.blurPixels(base,w,h,Math.max(1,Math.round(w*.025f)));
         int[] diffuse = base.clone();
         DockBackdropDrawable.blurPixels(diffuse,w,h,page ? Math.max(1,Math.round(w*.057f)) : header ? 2 : 4);
-        for (int i=0;i<base.length;i++) {
-            int a=base[i], b=diffuse[i];
-            float local=luma(Color.red(b),Color.green(b),Color.blue(b));
-            float t=Math.max(0,Math.min(1,(local-55f)/90f));
-            t=t*t*(3-2*t);
-            float r=Color.red(a)+(Color.red(b)-Color.red(a))*t;
-            float g=Color.green(a)+(Color.green(b)-Color.green(a))*t;
-            float blue=Color.blue(a)+(Color.blue(b)-Color.blue(a))*t;
-            base[i]=tone(Color.alpha(a),r,g,blue,header ? 81f : page ? 105f : 135f,t);
-        }
+        toneRows(base,diffuse,page,header);
         material.setPixels(base,0,w,0,0,w,h);
+    }
+
+    private static void toneRows(int[] base,int[] diffuse,boolean page,boolean header){
+        int parts=Math.min(4,Math.max(1,base.length/32768));
+        Runnable[] tasks=new Runnable[parts];
+        int chunk=(base.length+parts-1)/parts;
+        for(int part=0;part<parts;part++){
+            int start=part*chunk,end=Math.min(base.length,start+chunk);
+            tasks[part]=()->{
+                for(int i=start;i<end;i++){
+                    int a=base[i], b=diffuse[i];
+                    float local=luma(Color.red(b),Color.green(b),Color.blue(b));
+                    float t=Math.max(0,Math.min(1,(local-55f)/90f));
+                    t=t*t*(3-2*t);
+                    float r=Color.red(a)+(Color.red(b)-Color.red(a))*t;
+                    float g=Color.green(a)+(Color.green(b)-Color.green(a))*t;
+                    float blue=Color.blue(a)+(Color.blue(b)-Color.blue(a))*t;
+                    base[i]=tone(Color.alpha(a),r,g,blue,header ? 81f : page ? 105f : 135f,t);
+                }
+            };
+        }
+        run(tasks);
     }
 
     // Keep the full spatial detail for refraction, but don't let a white sky
@@ -63,17 +82,45 @@ final class QuickGlassContrast {
         int w=source.getWidth(), h=source.getHeight();
         if (reuse==null || reuse.getWidth()!=w || reuse.getHeight()!=h)
             reuse=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-        int[] row=new int[w*Math.min(32,h)];
-        for (int y=0;y<h;y+=32) {
-            int rows=Math.min(32,h-y);
-            source.getPixels(row,0,w,0,y,w,rows);
-            for (int x=0;x<w*rows;x++) {
-                int c=row[x];
-                row[x]=tone(Color.alpha(c),Color.red(c),Color.green(c),Color.blue(c),header ? 120f : 175f,0);
-            }
-            reuse.setPixels(row,0,w,0,y,w,rows);
+        Bitmap target=reuse;
+        int parts=Math.min(4,Math.max(1,h/64)),bands=(h+31)/32,batch=(bands+parts-1)/parts;
+        Runnable[] tasks=new Runnable[parts];
+        for(int part=0;part<parts;part++){
+            int first=part*batch,last=Math.min(bands,first+batch);
+            tasks[part]=()->{
+                int[] row=new int[w*Math.min(32,h)];
+                for(int band=first;band<last;band++){
+                    int y=band*32,rows=Math.min(32,h-y);
+                    source.getPixels(row,0,w,0,y,w,rows);
+                    for(int x=0;x<w*rows;x++){
+                        int c=row[x];
+                        row[x]=tone(Color.alpha(c),Color.red(c),Color.green(c),Color.blue(c),header ? 120f : 175f,0);
+                    }
+                    target.setPixels(row,0,w,0,y,w,rows);
+                }
+            };
         }
+        run(tasks);
         return reuse;
+    }
+
+    private static void run(Runnable[] tasks){
+        FutureTask<?>[] futures=new FutureTask<?>[tasks.length];
+        for(int i=0;i<tasks.length;i++){
+            futures[i]=new FutureTask<>(tasks[i],null);
+            PIXELS.execute(futures[i]);
+        }
+        for(FutureTask<?> future:futures){
+            try{
+                future.get();
+            }catch(InterruptedException interrupted){
+                Thread.currentThread().interrupt();
+                return;
+            }catch(ExecutionException failed){
+                if(failed.getCause() instanceof OutOfMemoryError)throw (OutOfMemoryError)failed.getCause();
+                return;
+            }
+        }
     }
 
     // Shift channels together to retain colour differences. Limit chroma only

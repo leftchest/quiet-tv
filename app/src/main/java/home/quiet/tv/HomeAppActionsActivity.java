@@ -8,7 +8,6 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
 import androidx.core.view.OneShotPreDrawListener;
@@ -27,7 +26,13 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private final String instance=Integer.toHexString(System.identityHashCode(this));
     private Dialog dialog;
     private ManagementUi.Sheet sheet;
-    private boolean closing;
+    private SettingsSheetBackdrop menuSurface;
+    private long backdropKey;
+    private boolean closing,exiting;
+    private boolean menuGlassReady,menuRevealed;
+    private View menuContent;
+    private FrameLayout menuHost;
+    private boolean inlineMenu;
     private String retainedFocus="";
     private float retainedScroll;
     private LinearLayout box;
@@ -49,6 +54,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);
         pkg=getIntent().getStringExtra("package");if(pkg==null)pkg="";fromDock=getIntent().getBooleanExtra("dock",false);backdrop=entryBackdrop();
+        backdropKey=getIntent().getLongExtra("backdrop-key",-1);
         if(state!=null){
             pkg=state.getString("app-menu-package",pkg);
             fromDock=state.getBoolean("app-menu-dock",fromDock);
@@ -71,6 +77,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
             }
         };
         sheet=new Sheet("");sheet.settingsLayout("关闭",this::handleBack,sheetContent);sheet.settingsActions(false);dialog=sheet.dialog;box=sheet.body;dialog.setCanceledOnTouchOutside(true);
+        dialog.getWindow().setWindowAnimations(0);
         // Keep one full-screen surface and dim layer while switching menu and sheet content.
         dialog.getWindow().setLayout(-1,-1);dialog.getWindow().getDecorView().setSystemUiVisibility(5894);
         dialog.setOnCancelListener(d->{endMenu("cancel");finish();});dialog.setOnKeyListener((d,key,event)->{if(key!=KeyEvent.KEYCODE_BACK&&key!=KeyEvent.KEYCODE_ESCAPE)return false;if(event.getAction()==KeyEvent.ACTION_UP)handleBack();return true;});
@@ -123,16 +130,21 @@ public final class HomeAppActionsActivity extends ManagementUi {
         endMenu("open_"+page);
         mode=page;++generation;
         if(page.equals("menu")){
-            if(menuBox!=null)sheetContent.removeView(menuBox);sheet.box.setVisibility(View.GONE);
+            if(menuBox!=null&&menuBox.getParent() instanceof ViewGroup)((ViewGroup)menuBox.getParent()).removeView(menuBox);
+            sheet.box.setVisibility(View.GONE);
             menuBox=new AppMenu();menuBox.setClickable(true);
             boolean folderMenu=AppFolderStore.isFolder(pkg);
             MenuBackdrop menuDecoration=new MenuBackdrop(folderMenu);
             DockBackdropDrawable.Background source=backdrop==null?null:(canvas,paint)->drawSheetBackdrop(canvas);
             SettingsSheetBackdrop surface=new SettingsSheetBackdrop(menuBox,unit,source,this::filterSheetBackdrop);
             surface.bodyDiffusion(getIntent().getIntExtra("backdrop-diffuse",960));
+            HomePreviewCache cache=HomePreviewCache.get(this);
+            QuickControlGlass.Prepared cached=cache.menuGlass(backdropKey);
+            surface.preparedGlass(cached).preparedBlur(cache.menuBlur(backdropKey)).preparedKey(backdropKey);
             if(folderMenu)surface.liquidOnly();
             menuBox.setBackgroundDrawable(new LayerDrawable(new Drawable[]{surface,menuDecoration}));
-            surface.followWindowFocus();
+            menuBox.setAlpha(0f);
+            menuSurface=surface;
             menuScroll=new ScrollView(this){
                 @Override protected void onScrollChanged(int l,int t,int oldl,int oldt){
                     super.onScrollChanged(l,t,oldl,oldt);
@@ -142,7 +154,16 @@ public final class HomeAppActionsActivity extends ManagementUi {
             menuScroll.setVerticalScrollBarEnabled(false);menuScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             box=column();menuScroll.addView(box);
             menuBox.addView(menuScroll,new LinearLayout.LayoutParams(-1,-1));
-            sheetContent.addView(menuBox,new FrameLayout.LayoutParams(px(MENU_WIDTH),-2,Gravity.TOP|Gravity.LEFT));return;
+            if(inlineMenu){
+                if(menuHost==null){
+                    menuHost=new FrameLayout(this);
+                    menuHost.setClickable(true);
+                    menuHost.setOnClickListener(v->{endMenu("outside");finish();});
+                    stage.addView(menuHost,new FrameLayout.LayoutParams(-1,-1));
+                }
+                menuHost.addView(menuBox,new FrameLayout.LayoutParams(px(MENU_WIDTH),-2,Gravity.TOP|Gravity.LEFT));
+            }else sheetContent.addView(menuBox,new FrameLayout.LayoutParams(px(MENU_WIDTH),-2,Gravity.TOP|Gravity.LEFT));
+            return;
         }
         if(menuBox!=null)menuBox.setVisibility(View.GONE);sheet.box.setVisibility(View.VISIBLE);
         TextView navigation=(TextView)sheet.box.findViewWithTag("sheet-close");
@@ -187,7 +208,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
         return image;
     }
     private void menu(){
-        content("menu",name(pkg));
+        inlineMenu=!dialog.isShowing()&&menuBox==null;
+        content("menu","");
         populateMenu();
     }
     private void switchDockMenu(boolean more){
@@ -200,7 +222,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void populateMenu(){
         if(moreActions){
-            appManagementOptions();
+            appManagementOptions(availableAppActions(metadata(pkg)));
             show(200,firstEnabledMenuOption(),true);
             return;
         }
@@ -225,6 +247,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
             option(ADD_APP,"plus",()->picker(true,false)).setEnabled(canAdd);
             option("移除首页位置","pin-off",this::unpin);
         }
+        AppRepository.App app=metadata(pkg);
+        List<AppActionCatalog.Action> actions=availableAppActions(app);
         AppFolderStore folders=new AppFolderStore(this);
         if(folders.canGroup(folders.read(),pkg)){
             Button folder=option("移到文件夹","folder",()->{
@@ -236,45 +260,70 @@ public final class HomeAppActionsActivity extends ManagementUi {
             });
             if(first==null)first=folder;
         }
-        if(hasAppActions()){
+        if(!actions.isEmpty()){
             if(first!=null)menuDivider();
             if(fromDock){
                 Button more=option(MORE_ACTIONS,"more",()->switchDockMenu(true));
                 more.setCompoundDrawables(more.getCompoundDrawables()[0],null,menuIcon(more,"chevron-right"),null);
-            }else appManagementOptions();
+            }else appManagementOptions(actions);
         }
         if(box.getChildCount()==0){finish();return;}
         show(200,first==null?firstEnabledMenuOption():first,true);
     }
-    private void appManagementOptions(){
-        AppRepository.App app=metadata(pkg);
-        if(app==null)return;
+    private List<AppActionCatalog.Action> availableAppActions(AppRepository.App app){
+        ArrayList<AppActionCatalog.Action> actions=new ArrayList<>();
+        if(app==null)return actions;
         for(AppActionCatalog.Action action:AppActionCatalog.ORDER){
+            boolean available;
             switch(action){
                 case BOOT:
-                    if(canBoot(app))option(AppActionCatalog.bootLabel(pkg.equals(new BootAppStore(this).target())),AppActionCatalog.glyph(action),this::toggleBoot);
+                    available=canBoot(app);
                     break;
                 case COVER:
-                    if(canCover(app))option("更换图标",AppActionCatalog.glyph(action),this::coverMenu);
+                    available=canCover(app);
                     break;
                 case RENAME:
-                    if(canRename(app))option("重命名",AppActionCatalog.glyph(action),this::renameApp);
+                    available=canRename(app);
                     break;
                 case VISIBILITY:
-                    if(canHide(app))option(AppActionCatalog.visibilityLabel(false),AppActionCatalog.glyph(action),this::hide);
+                    available=canHide(app);
                     break;
                 case ENABLED:
-                    if(canDisable(app))option(AppActionCatalog.enabledLabel(true),AppActionCatalog.glyph(action),this::confirmDisable);
+                    available=canDisable(app);
                     break;
                 case INSTALL:
-                    if(canUninstall(app))option(AppActionCatalog.installLabel(true),AppActionCatalog.glyph(action),this::authorizeUninstall);
+                    available=canUninstall(app);
+                    break;
+                default:
+                    available=false;
+            }
+            if(available)actions.add(action);
+        }
+        return actions;
+    }
+    private void appManagementOptions(List<AppActionCatalog.Action> actions){
+        for(AppActionCatalog.Action action:actions){
+            switch(action){
+                case BOOT:
+                    option(AppActionCatalog.bootLabel(pkg.equals(new BootAppStore(this).target())),AppActionCatalog.glyph(action),this::toggleBoot);
+                    break;
+                case COVER:
+                    option("更换图标",AppActionCatalog.glyph(action),this::coverMenu);
+                    break;
+                case RENAME:
+                    option("重命名",AppActionCatalog.glyph(action),this::renameApp);
+                    break;
+                case VISIBILITY:
+                    option(AppActionCatalog.visibilityLabel(false),AppActionCatalog.glyph(action),this::hide);
+                    break;
+                case ENABLED:
+                    option(AppActionCatalog.enabledLabel(true),AppActionCatalog.glyph(action),this::confirmDisable);
+                    break;
+                case INSTALL:
+                    option(AppActionCatalog.installLabel(true),AppActionCatalog.glyph(action),this::authorizeUninstall);
                     break;
             }
         }
-    }
-    private boolean hasAppActions(){
-        AppRepository.App app=metadata(pkg);
-        return app!=null&&(canBoot(app)||canCover(app)||canRename(app)||canHide(app)||canDisable(app)||canUninstall(app));
     }
     private boolean canBoot(AppRepository.App app){
         return app.installed&&app.enabled&&new BootAppStore(this).launchIntent(pkg)!=null;
@@ -368,15 +417,56 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void showMenu(View focus){
         if(fromDock)positionDockMenu();
+        else positionSecondScreenMenu(getResources().getDisplayMetrics().widthPixels,
+                getResources().getDisplayMetrics().heightPixels);
         View requested=retainedFocus.isEmpty()?null:menuBox.findViewWithTag(retainedFocus);
         if(requested==null||!requested.isEnabled())requested=focus;
         if(requested==null||!requested.isEnabled())requested=firstEnabledMenuOption();
         retainedFocus="";
+        beginMenuShow(requested);
+    }
+    private void beginMenuShow(View requested){
         AppMenu current=menuBox;
         View target=requested;
-        current.record("show","");
-        OneShotPreDrawListener.add(current,()->focusMenu(current,target));
-        dialog.show();
+        View content=current;
+        boolean firstShow=inlineMenu||!dialog.isShowing();
+        menuContent=content;menuGlassReady=!firstShow;menuRevealed=!firstShow;
+        if(firstShow)content.setAlpha(0f);else content.setAlpha(1f);
+        if(!inlineMenu)dialog.show();
+        SettingsSheetBackdrop surface=menuSurface;
+        OneShotPreDrawListener.add(current,()->{
+            if(closing||current!=menuBox)return;
+            if(retainedScroll>0){menuScroll.scrollTo(0,px(retainedScroll));retainedScroll=0;}
+            if(target!=null){
+                if(menuScroll.findFocus()!=target)target.requestFocusFromTouch();
+                if(!menuRowVisible(target)){
+                    Rect area=new Rect();
+                    target.getDrawingRect(area);
+                    target.requestRectangleOnScreen(area,true);
+                }
+            }
+            if(surface==null){menuGlassReady=true;revealMenuWhenFocused();}
+            else surface.prepareFirstFrame(()->{if(!closing&&current==menuBox){menuGlassReady=true;revealMenuWhenFocused();}});
+        });
+    }
+    private void revealMenuWhenFocused(){
+        if(menuRevealed||!menuGlassReady||menuBox==null||menuContent==null)return;
+        menuRevealed=true;
+        revealMenu(menuContent,menuBox);
+    }
+    private boolean menuRowVisible(View target){
+        Rect row=new Rect();
+        target.getDrawingRect(row);
+        menuBox.offsetDescendantRectToMyCoords(target,row);
+        return new Rect(0,menuScroll.getTop(),menuScroll.getWidth(),menuScroll.getBottom()).contains(row);
+    }
+    private void revealMenu(View content,AppMenu current){
+        UiMotion.settle(current);
+        content.animate().cancel();
+        content.setLayerType(View.LAYER_TYPE_NONE,null);
+        if(current.hasWindowFocus()){content.setAlpha(1f);return;}
+        content.setAlpha(.01f);
+        content.postDelayed(()->{if(!closing&&menuContent==content)content.setAlpha(1f);},32);
     }
     private View firstEnabledMenuOption(){
         for(int i=0;i<box.getChildCount();i++){
@@ -403,7 +493,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         Rect anchor=getIntent().getParcelableExtra("anchor-bounds");
         if(anchor!=null){
             int[] origin=new int[2];
-            sheetContent.getLocationOnScreen(origin);
+            menuHostView().getLocationOnScreen(origin);
             anchor=new Rect(anchor);
             anchor.offset(-origin[0],-origin[1]);
         }
@@ -417,6 +507,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         position.topMargin=bounds.top;
         // The parent is about to measure the menu with these parameters.
     }
+    private View menuHostView(){return inlineMenu&&menuHost!=null?menuHost:sheetContent;}
     static Rect secondScreenMenuBounds(Rect viewport,Rect anchor,int width,int height,int gap){
         width=Math.min(width,viewport.width());
         height=Math.min(height,viewport.height());
@@ -473,28 +564,13 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
         return height;
     }
-    private void focusMenu(LinearLayout current,View target){
-        current.post(()->{
-            if(closing||current!=menuBox||current.getVisibility()!=View.VISIBLE)return;
-            if(retainedScroll>0){menuScroll.scrollTo(0,px(retainedScroll));retainedScroll=0;}
-            if(target!=null){
-                target.requestFocusFromTouch();
-                Rect area=new Rect();
-                target.getDrawingRect(area);
-                target.requestRectangleOnScreen(area,true);
-            }
-        });
-    }
     private void endMenu(String reason){
         if(menuBox!=null&&!menuBox.ended){
-            menuBox.record("close"," reason="+reason);
             menuBox.ended=true;
         }
     }
     private final class AppMenu extends LinearLayout {
-        private final long openedAt=SystemClock.uptimeMillis();
-        private final int attempt=generation;
-        private boolean laidOut,drawn,ended;
+        private boolean ended;
 
         AppMenu(){
             super(HomeAppActionsActivity.this);
@@ -502,23 +578,9 @@ public final class HomeAppActionsActivity extends ManagementUi {
             setClipChildren(false);
         }
 
-        @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
-            super.onLayout(changed,left,top,right,bottom);
-            if(!laidOut&&!ended){laidOut=true;record("layout","");}
-        }
         @Override public void onWindowFocusChanged(boolean focused){
             super.onWindowFocusChanged(focused);
-            if(!ended)record("focus"," focused="+focused);
-        }
-        @Override protected void dispatchDraw(Canvas canvas){
-            super.dispatchDraw(canvas);
-            if(!drawn&&!ended){drawn=true;record("draw"," evidence=view_draw_callback");}
-        }
-        private void record(String stage,String detail){
-            DiagnosticLog.info("home.app_menu."+stage,"instance="+instance+" menu="+attempt+" dock="+fromDock
-                    +" elapsedMs="+(SystemClock.uptimeMillis()-openedAt)+" viewport="+sheetContent.getMeasuredWidth()+"x"+sheetContent.getMeasuredHeight()
-                    +" size="+getWidth()+"x"+getHeight()+" left="+getLeft()+" top="+getTop()+" shown="+isShown()
-                    +" windowFocus="+hasWindowFocus()+" itemFocus="+hasFocus()+" laidOut="+laidOut+" drawn="+drawn+detail);
+            if(focused)revealMenuWhenFocused();
         }
     }
     private final class MenuBackdrop extends Drawable {
@@ -566,6 +628,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
             save=canvas.save();
             canvas.clipPath(clip);
             menuBox.getLocationOnScreen(location);
+            float scaleX=Math.max(.001f,menuBox.getScaleX()),scaleY=Math.max(.001f,menuBox.getScaleY());
+            canvas.scale(1/scaleX,1/scaleY);
             canvas.translate(-location[0],-location[1]);
             paint.setAlpha(255);
             canvas.drawBitmap(backdrop,null,new RectF(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),paint);
@@ -730,7 +794,21 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
         else{endMenu("back");finish();}
     }
-    @Override public void finish(){endMenu("finish");super.finish();}
+    @Override public void finish(){
+        endMenu("finish");
+        View decor=dialog==null?null:dialog.getWindow().peekDecorView();
+        if(!exiting&&!SettingsFocusMotion.reduced()&&dialog!=null&&dialog.isShowing()&&decor!=null&&decor.getAlpha()>0f){
+            exiting=true;
+            decor.animate().cancel();
+            decor.animate().alpha(0f)
+                    .setDuration(getResources().getInteger(R.integer.quiet_motion_dialog_exit_ms))
+                    .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                    .withEndAction(this::finishNow).start();
+            return;
+        }
+        finishNow();
+    }
+    private void finishNow(){exiting=false;super.finish();}
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         state.putString("app-menu-package",pkg);
@@ -741,7 +819,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         state.putBoolean("app-menu-replace",replacing);
         state.putString("app-menu-candidate",candidate);
         state.putBoolean("app-menu-waiting-delete",waitingForDelete);
-        View focus=dialog.getCurrentFocus();
+        View focus=inlineMenu&&menuBox!=null?menuBox.findFocus():dialog.getCurrentFocus();
         state.putString("app-menu-focus",focus!=null&&focus.getTag() instanceof String?(String)focus.getTag():"");
         ScrollView scroll=mode.equals("menu")?menuScroll:sheet.scroll;
         if(scroll!=null)state.putFloat("app-menu-scroll",scroll.getScrollY()/unit);
