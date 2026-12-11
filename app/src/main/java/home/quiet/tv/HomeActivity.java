@@ -1432,6 +1432,27 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(preservePreview)topShelf.hold();
         });
     }
+    private boolean openSelectedAppActions(){
+        if(moveSaving)return false;
+        Tile tile=selected;
+        App app=null;
+        if(tile!=null&&tile.app!=null){
+            List<App> values=tile.showLabel?apps:dock;
+            int index=values.indexOf(tile.app);
+            if(index>=0){
+                row=tile.showLabel?1+index/appColumns:0;
+                column=tile.showLabel?index%appColumns:index;
+                activePackage=tile.app.pkg;
+                app=tile.app;
+            }
+        }
+        if(app==null)app=currentApp();
+        if(app==null||ADD_DOCK_ENTRY.equals(app.pkg))return false;
+        pendingAppFocus="";
+        cancelConfirm();
+        openAppActions(app);
+        return true;
+    }
     static void coverToolHeader(boolean covered){HomeActivity home=liveHome.get();if(home!=null&&home.homeHeader!=null)home.homeHeader.buttons.setAlpha(covered?0:1);}
     private Intent settingsIntent(Class<?> page){return addSettingsBackdrop(new Intent(this,page).putExtra("home-network-icon",networkIcon));}
     /** Reuse the rendered catalog only while it still describes the current desktop. */
@@ -1594,21 +1615,16 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(key>=KeyEvent.KEYCODE_DPAD_UP&&key<=KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getAction()==KeyEvent.ACTION_DOWN)moveSelected(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:key==KeyEvent.KEYCODE_DPAD_RIGHT?1:0,key==KeyEvent.KEYCODE_DPAD_UP?-1:key==KeyEvent.KEYCODE_DPAD_DOWN?1:0);return true;}
         }
         String remoteAction=new RemoteKeyMap(this).action(event);
-        if("system".equals(remoteAction))return super.dispatchKeyEvent(event);
-        if(remoteAction.isEmpty()&&key==KeyEvent.KEYCODE_MENU){
-            if(!ready)return true;
-            if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){
-                if(row<0){
+        if(remoteAction.isEmpty()&&RemoteKeyMap.contextMenuKey(key)){
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                if(!openSelectedAppActions()&&row<0){
                     String id=topEntry();
                     if(!"settings".equals(id))openRemoteHomeTools(true,id);
-                }else{
-                    App app=homeHeader.buttonIds.isEmpty()||!homeAppsVisible?null:currentApp();
-                    if(app!=null&&!ADD_DOCK_ENTRY.equals(app.pkg))openAppActions(app);
-                    else openRemoteHomeTools(false,"");
                 }
             }
             return true;
         }
+        if("system".equals(remoteAction))return super.dispatchKeyEvent(event);
         if(remoteAction.isEmpty())remoteAction=key==KeyEvent.KEYCODE_TV_INPUT?"inputs":"";
         if(!remoteAction.isEmpty()){
             if(event.getAction()==KeyEvent.ACTION_UP && !event.isCanceled()){

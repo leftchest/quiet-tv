@@ -40,6 +40,7 @@ final class RemoteKeyMap {
     }
     static boolean allowed(String step,String action){return "system".equals(action) || "home".equals(step) && "home".equals(action)
         || "inputs".equals(step) && "inputs".equals(action) || "menu".equals(step) && ("settings".equals(action) || "desktop_settings".equals(action));}
+    static boolean contextMenuKey(int key){return key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_TV_CONTENTS_MENU;}
     static boolean eligible(int code,int scan){
         return code>=0 && (code!=KeyEvent.KEYCODE_UNKNOWN || scan>0) && code!=KeyEvent.KEYCODE_BACK
             && !(code>=KeyEvent.KEYCODE_DPAD_UP && code<=KeyEvent.KEYCODE_DPAD_CENTER) && code!=KeyEvent.KEYCODE_ENTER && code!=KeyEvent.KEYCODE_NUMPAD_ENTER

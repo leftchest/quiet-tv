@@ -212,7 +212,7 @@ final class AppFolderOverlay extends FrameLayout {
             }
             return true;
         }
-        if(key==KeyEvent.KEYCODE_MENU&&focus instanceof FolderTile){if(event.getAction()==KeyEvent.ACTION_UP)focus.performLongClick();return true;}
+        if(RemoteKeyMap.contextMenuKey(key)&&focus instanceof FolderTile){if(event.getAction()==KeyEvent.ACTION_UP)focus.performLongClick();return true;}
         if(key<19||key>22)return false;
         if(event.getAction()!=KeyEvent.ACTION_DOWN)return true;
         clearPress();

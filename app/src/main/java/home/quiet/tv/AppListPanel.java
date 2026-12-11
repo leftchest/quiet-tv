@@ -176,6 +176,23 @@ final class AppListPanel extends ManagementPanel {
         if(cache.available()){readCache();namesChanged();applyFilter();}
         IntentFilter packages=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);packages.addAction(Intent.ACTION_PACKAGE_REMOVED);packages.addAction(Intent.ACTION_PACKAGE_CHANGED);packages.addDataScheme("package");registerReceiver(packagesChanged,packages);
     }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(RemoteKeyMap.contextMenuKey(event.getKeyCode())&&active&&appSheet==null&&picker==null&&batch==null){
+            View focus=activity.getCurrentFocus();
+            if(focus instanceof IconGridTile&&list!=null){
+                int position=list.getChildAdapterPosition(focus);
+                if(position>=0&&position<filtered.size()){
+                    if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                        focus.requestFocusFromTouch();
+                        activate(filtered.get(position),true);
+                        KeyFeedback.confirm(activity);
+                    }
+                    return true;
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
     private Button toolbarButton(LinearLayout toolbar,String title,String tag,Runnable action){
         Button button=button(title,action);
         button.setTag(tag);
@@ -198,7 +215,6 @@ final class AppListPanel extends ManagementPanel {
     }
     private void ui(Runnable action){runOnUiThread(()->{if(!isDestroyed() && !isFinishing())action.run();});}
     @Override void managementConnected(){managementConnectionChanged();}
-    @Override void managementMoreOptions(LinearLayout menu){managementMoreOption(menu,"应用自启",this::startupSettings);super.managementMoreOptions(menu);}
     @Override protected void onResume(){
         super.onResume();active=true;cache.addListener(cacheChanged);getSharedPreferences("dock",0).registerOnSharedPreferenceChangeListener(namesListener);
         if(cache.available()&&cacheVersion!=cache.version()){readCache();namesSignature="";namesChanged(true);}
@@ -345,7 +361,7 @@ final class AppListPanel extends ManagementPanel {
         return app.installed&&app.enabled&&AppCoverPolicy.allowed(this,app.pkg);
     }
     private void openPicker(AppRepository.App app){
-        if(busy||!active||picker!=null||appSheet!=null)return;
+        if(busy||!active||picker!=null)return;
         picker=new IconLibraryPanel(activity,app.pkg,app.label,()->refreshArtwork(app.pkg,false),()->{
             picker=null;
             focusList(true);
@@ -549,14 +565,34 @@ final class AppListPanel extends ManagementPanel {
 
         String protectedReason=operations.protection(app);
         List<AppOperations.Action> available=adb.connected()?operations.actions(app):Collections.emptyList();
-        if(hidden&&!childHidden&&app.installed)addAction(actions,"恢复显示","eye",()->restoreHiddenApp(app));
-        if(available.contains(AppOperations.Action.ENABLE))addOperation(actions,app,AppOperations.Action.ENABLE);
-        if(AppNameStore.allowed(this,app))addAction(actions,"重命名","pencil-line",()->renameSheet.show(app,()->renamed(app.pkg)));
-        if(!hidden&&!childHidden&&canHide(app))addAction(actions,"隐藏应用","eye-off",()->confirmHideApp(app));
-        bootAppAction(app,actions);
-        for(AppOperations.Action action:available)if(action!=AppOperations.Action.ENABLE)addOperation(actions,app,action);
-        if(!adb.connected()&&!app.system&&app.installed&&protectedReason.isEmpty()){
-            addAction(actions,"卸载应用","trash",()->confirmSystemUninstall(app));
+        BootAppStore boot=new BootAppStore(this);
+        for(AppActionCatalog.Action action:AppActionCatalog.ORDER){
+            switch(action){
+                case BOOT:
+                    if(app.installed&&app.enabled&&boot.launchIntent(app.pkg)!=null){
+                        addAction(actions,AppActionCatalog.bootLabel(app.pkg.equals(boot.target())),AppActionCatalog.glyph(action),()->toggleBoot(app));
+                    }
+                    break;
+                case COVER:
+                    if(app.installed&&canChangeIcon(app))addAction(actions,"更换图标",AppActionCatalog.glyph(action),()->changeIconFromSheet(app));
+                    break;
+                case RENAME:
+                    if(app.installed&&AppNameStore.allowed(this,app))addAction(actions,"重命名",AppActionCatalog.glyph(action),()->renameSheet.show(app,()->renamed(app.pkg)));
+                    break;
+                case VISIBILITY:
+                    if(hidden&&!childHidden&&app.installed)addAction(actions,AppActionCatalog.visibilityLabel(true),"eye",()->restoreHiddenApp(app));
+                    else if(!hidden&&!childHidden&&canHide(app))addAction(actions,AppActionCatalog.visibilityLabel(false),AppActionCatalog.glyph(action),()->hideAppNow(app));
+                    break;
+                case ENABLED:
+                    if(available.contains(AppOperations.Action.ENABLE))addOperation(actions,app,AppOperations.Action.ENABLE);
+                    else if(available.contains(AppOperations.Action.DISABLE))addOperation(actions,app,AppOperations.Action.DISABLE);
+                    break;
+                case INSTALL:
+                    if(available.contains(AppOperations.Action.UNINSTALL))addOperation(actions,app,AppOperations.Action.UNINSTALL);
+                    else if(available.contains(AppOperations.Action.RESTORE))addAction(actions,AppActionCatalog.installLabel(false),"refresh-cw",()->restoreInstallation(app));
+                    else if(!adb.connected()&&!app.system&&app.installed&&protectedReason.isEmpty())addAction(actions,AppActionCatalog.installLabel(true),"trash",()->confirmSystemUninstall(app));
+                    break;
+            }
         }
         if(!protectedReason.isEmpty())return protectedReason;
         if(app.installed&&!app.enabled&&!available.contains(AppOperations.Action.ENABLE)){
@@ -575,22 +611,47 @@ final class AppListPanel extends ManagementPanel {
             case RESTORE:glyph="refresh-cw";break;
             default:throw new AssertionError(action);
         }
-        String title=action==AppOperations.Action.UNINSTALL?"卸载应用":action.label;
+        String title=action==AppOperations.Action.UNINSTALL||action==AppOperations.Action.RESTORE
+                ?AppActionCatalog.installLabel(action==AppOperations.Action.UNINSTALL)
+                :action==AppOperations.Action.ENABLE||action==AppOperations.Action.DISABLE
+                ?AppActionCatalog.enabledLabel(action==AppOperations.Action.DISABLE)
+                :action.label;
         addAction(actions,title,glyph,()->confirmOperation(app,action));
     }
-    private boolean canHide(AppRepository.App app){return operations.hidingProtection(app).isEmpty()&&new ChildModeStore(this).hideEligible(app.pkg)&&AppCoverPolicy.allowed(this,app.pkg);}
-    private void confirmHideApp(AppRepository.App app){
+    private void toggleBoot(AppRepository.App app){
+        BootAppStore store=new BootAppStore(this);
+        try{
+            boolean selected=app.pkg.equals(store.target());
+            if(selected)store.select("","");else store.select(app.pkg,app.label);
+            renderDetails();
+            success(selected?"已关闭开机自启":"开机自启设置已保存");
+        }catch(java.io.IOException failure){
+            error(failure.getMessage()==null?"保存失败，请重试":failure.getMessage());
+        }
+    }
+    private void changeIconFromSheet(AppRepository.App app){
+        if(busy||!active)return;
+        if(appSheet!=null)appSheet.dialog.dismiss();
+        openPicker(app);
+    }
+    private void hideAppNow(AppRepository.App app){
         if(busy)return;
         if(!canHide(app)||new ChildModeStore(this).hidden(app.pkg)){error("此应用必须保留或已不可用");return;}
-        Sheet sheet=settingsSheet("隐藏应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,AppActionConfirmationUi.HIDE,false);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
-        Button confirm=sheet.action("确认隐藏",()->{
-            if(!active||busy)return;busy=true;sheetBusy(sheet,true);
-            worker.execute(()->{
-                String failure=null;try{if(!active||!canHide(app)||new ChildModeStore(this).hidden(app.pkg))throw new java.io.IOException("应用状态已变化，请刷新后重试");if(!new HomeVisibilityStore(this).hide(app.pkg))throw new java.io.IOException("保存失败，请重试");}catch(Exception error){failure=error.getMessage()==null?"隐藏未完成，请重试":error.getMessage();}
-                String error=failure;ui(()->{busy=false;if(!active)return;sheetBusy(sheet,false);if(error==null){sheet.dialog.dismiss();applyFilter();focusList(true);success("已隐藏，可在隐藏应用中恢复");}else inlineFailure(sheet,new java.io.IOException(error));});
-            });
-        });AppActionConfirmationUi.actions(activity,sheet.delegate,cancel,confirm,false);sheet.show(cancel);
+        if(new HomeVisibilityStore(this).hide(app.pkg)){
+            applyFilter();focusList(true);success("已隐藏，可在隐藏应用中恢复");
+        }else error("保存失败，请重试");
     }
+    private void restoreInstallation(AppRepository.App app){
+        if(busy)return;busy=true;renderDetails();
+        worker.execute(()->{
+            String result;boolean restored=false;
+            try{result=new AppOperations(this).perform(adb,app,AppOperations.Action.RESTORE);restored=true;}
+            catch(Exception error){result=error.getMessage()==null?"恢复安装未完成，请重试":error.getMessage();}
+            String outcome=result;boolean success=restored;
+            ui(()->{busy=false;if(!active)return;cache.invalidate();dirty=true;renderDetails();refresh();if(success)success(outcome);else error(outcome);});
+        });
+    }
+    private boolean canHide(AppRepository.App app){return app.installed&&operations.hidingProtection(app).isEmpty()&&new ChildModeStore(this).hideEligible(app.pkg)&&AppCoverPolicy.allowed(this,app.pkg);}
     private void restoreHiddenApp(AppRepository.App app){
         if(busy)return;busy=true;renderDetails();
         worker.execute(()->{
@@ -616,7 +677,6 @@ final class AppListPanel extends ManagementPanel {
             if(target==null||!target.isEnabled())target=firstAction==null?appSheetClose:firstAction;
             if(target!=null)target.requestFocusFromTouch();});
     }
-    private Button primary(Sheet sheet,String text,Runnable action){Button b=sheet.action(text,action);b.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));return b;}
     private void sheetBusy(Sheet sheet,boolean value){sheet.dialog.setCancelable(!value);sheet.delegate.box.setEnabled(!value);View close=sheet.delegate.box.findViewWithTag("sheet-close");if(close!=null)close.setEnabled(!value);for(int i=0;i<sheet.delegate.actions.getChildCount();i++)sheet.delegate.actions.getChildAt(i).setEnabled(!value);}
     private void confirmOperation(AppRepository.App app,AppOperations.Action action){
         Sheet sheet=settingsSheet(action.label+"应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,operations.explanation(app,action),action==AppOperations.Action.UNINSTALL);
@@ -648,33 +708,7 @@ final class AppListPanel extends ManagementPanel {
         if(request!=UNINSTALL_RESULT||pendingUninstall.isEmpty())return;String pkg=pendingUninstall;pendingUninstall="";
         worker.execute(()->{Boolean removed=null;try{AppRepository.App current=repository.find(pkg);removed=current==null||!current.installed;}catch(Exception unavailable){}Boolean verified=removed;activity.runOnUiThread(()->{if(activity.isFinishing()||isDestroyed())return;if(Boolean.TRUE.equals(verified))activity.success("应用已卸载");else if(verified==null)activity.error("卸载结果暂无法核对，请刷新应用列表");else activity.feedback(result==android.app.Activity.RESULT_CANCELED?"已取消卸载":"卸载尚未完成，请核对应用状态");});});
     }
-    private void bootAppAction(AppRepository.App app,LinearLayout actions){
-        BootAppStore store=new BootAppStore(this);boolean chosen=app.pkg.equals(store.target());
-        if(!chosen && (!app.installed || !app.enabled || store.launchIntent(app.pkg)==null))return;
-        addAction(actions,chosen?"关闭开机自启":"设为开机自启","boot-direct",()->editStartupApp(app.pkg));
-    }
-    void editStartupApp(String pkg){
-        BootAppStore store=new BootAppStore(this);
-        if(pkg.equals(store.target())){startupSettings();return;}
-        if(store.launchIntent(pkg)==null){message("此应用暂不可用，请重新选择。");return;}
-        String label=pkg;
-        try{label=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)).toString();}
-        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-        final String name=label;Sheet sheet=settingsSheet("设为开机自启？",true);
-        sheet.text((store.wakeEnabled()?"完整开机或待机唤醒":"完整开机")+"进入 Quiet TV 后，将自动打开 "+name+"。"
-            +(store.hdmiBoot()?"将关闭开机自动看电视。":store.target().isEmpty()?"":"将替换当前自启应用："+store.label()+"。"));
-        sheet.body.addView(muted("按 HOME 返回不重复，儿童模式限制仍然有效。",11));
-        Button cancel=sheet.action("取消",sheet.dialog::dismiss);
-        primary(sheet,"开启",()->{try{store.select(pkg,name);renderDetails();sheet.dialog.dismiss();success("开机自启设置已保存");}catch(java.io.IOException failure){inlineFailure(sheet,failure);}});sheet.show(cancel);
-    }
     private void inlineFailure(Sheet sheet,Exception error){View old=sheet.body.findViewWithTag("app-sheet-error");if(old!=null)sheet.body.removeView(old);TextView text=label(error.getMessage()==null?"保存失败，请重试":error.getMessage(),11);text.setTag("app-sheet-error");text.setTextColor(UiPalette.SECONDARY);OperationFeedback.status(text,OperationFeedback.Kind.ERROR);sheet.body.addView(text);UiCompat.announce(text,text.getText().toString());}
-    private void startupSettings(){
-        BootAppStore store=new BootAppStore(this);Sheet sheet=settingsSheet("应用自启",false);
-        sheet.text(store.target().isEmpty()?"未设置自启应用。可在应用详情选择“设为开机自启”。":"当前自启应用："+store.label()+"  "+(store.wakeEnabled()?"开机或待机唤醒后打开":"仅在完整开机后打开")+"。可在通用设置的“开机直达”调整。");
-        Button close=(Button)sheet.delegate.box.findViewWithTag("sheet-close");
-        if(!store.target().isEmpty())primary(sheet,"关闭自启",()->{try{store.select("","");renderDetails();sheet.dialog.dismiss();success("开机自启设置已保存");}catch(java.io.IOException failure){inlineFailure(sheet,failure);}});
-        sheet.show(close);
-    }
     private void detailNote(LinearLayout parent,String text,boolean compact){
         TextView note=muted(text,13);
         note.setGravity(compact?Gravity.START:Gravity.CENTER);

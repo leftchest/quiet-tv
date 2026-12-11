@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
 import androidx.core.view.OneShotPreDrawListener;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -36,9 +37,10 @@ public final class HomeAppActionsActivity extends ManagementUi {
     // Retain the entry pixels while glass is off so the same menu can restore them.
     private Bitmap backdrop;
     private String pkg,mode="menu",candidate="";
-    private boolean fromDock,moreActions,pickerFromMenu,replacing,waitingForDelete;
+    private boolean fromDock,moreActions,pickerFromMenu,replacing,waitingForDelete,working;
     private int generation;
     private AppFolderSheets folderSheets;
+    private AppRenameSheet renameSheet;
     private final HashMap<String,Bitmap> pictures=new HashMap<>();
     @Override boolean unifiedSettings(){return true;}
     @Override boolean loadWallpaper(){return false;}
@@ -82,7 +84,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
         if(state!=null&&mode.equals("picker"))picker(pickerFromMenu,replacing);
         else if(state!=null&&mode.equals("cover"))coverMenu();
-        else if(state!=null&&mode.equals("unpin"))confirmUnpin();
+        else if(state!=null&&mode.equals("disable"))confirmDisable();
         else if(state!=null&&mode.equals("uninstall"))confirmUninstall();
         else if(state!=null&&mode.equals("auth"))authorizeUninstall();
         else if(getIntent().getBooleanExtra("add",false))picker(false,false);else menu();
@@ -103,13 +105,19 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private AppRepository.App metadata(String id){
         if(id.startsWith("quiet:"))return null;
         try{ApplicationInfo info=getPackageManager().getApplicationInfo(id,0);AppRepository.App app=new AppRepository.App();app.pkg=id;app.label=name(id);
-            app.system=(info.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;app.installed=AppAvailability.installed(getPackageManager(),info);return app;
+            app.originalName=info.loadLabel(getPackageManager()).toString();
+            app.system=(info.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+            app.installed=AppAvailability.installed(getPackageManager(),info);app.enabled=app.installed&&info.enabled;
+            app.metadataKnown=true;
+            return app;
         }catch(PackageManager.NameNotFoundException e){return null;}
     }
     private String protection(){AppRepository.App app=metadata(pkg);return app==null?"保留桌面管理入口":new AppOperations(this).protection(app);}
     private boolean canHide(){
-        AppRepository.App app=metadata(pkg);
-        return app!=null && new AppOperations(this).hidingProtection(app).isEmpty() && new ChildModeStore(this).hideEligible(pkg) && new HomeAppCatalog(this).launchable().containsKey(pkg);
+        return canHide(metadata(pkg));
+    }
+    private boolean canHide(AppRepository.App app){
+        return app!=null && app.installed && new AppOperations(this).hidingProtection(app).isEmpty() && new ChildModeStore(this).hideEligible(pkg) && new HomeAppCatalog(this).launchable().containsKey(pkg);
     }
     private void content(String page,String title){
         endMenu("open_"+page);
@@ -142,8 +150,11 @@ public final class HomeAppActionsActivity extends ManagementUi {
         box=sheet.body;box.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(false);sheet.heading.setText(title);sheet.heading.setSingleLine(true);sheet.heading.setEllipsize(android.text.TextUtils.TruncateAt.END);sheet.scroll.scrollTo(0,0);
     }
     private void show(float width,View focus,boolean anchored){
-        if(mode.equals("menu")){showMenu(focus);return;}
-        sheet.prompt(mode.equals("unpin")||mode.equals("uninstall"));
+        if(mode.equals("menu")){
+            if(box.getChildCount()==0){finish();return;}
+            showMenu(focus);return;
+        }
+        sheet.prompt(mode.equals("uninstall"));
         sheet.box.getLayoutParams().width=px(width);sheet.show(null);View requested=retainedFocus.isEmpty()?null:sheet.box.findViewWithTag(retainedFocus);if(requested==null||!requested.isEnabled())requested=focus;retainedFocus="";View target=requested;
         sheet.box.post(()->{if(closing)return;if(target!=null){target.requestFocusFromTouch();Rect area=new Rect();target.getDrawingRect(area);target.requestRectangleOnScreen(area,false);}if(retainedScroll>0){sheet.scroll.scrollTo(0,px(retainedScroll));retainedScroll=0;}});
     }
@@ -188,16 +199,18 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void populateMenu(){
         if(moreActions){
-            option("返回","arrow-left",()->switchDockMenu(false));
-            show(200,appManagementOptions(),true);
+            appManagementOptions();
+            show(200,firstEnabledMenuOption(),true);
             return;
         }
-        Button first=!fromDock&&new DesktopSettingsStore(this).recentApps()?null:option("移动","move",()->{setResult(RESULT_OK,new Intent().putExtra("action","move").putExtra("package",pkg).putExtra("dock",fromDock));finish();});
+        Button first=fromDock||!new DesktopSettingsStore(this).recentApps()
+            ?option("移动","move",()->{setResult(RESULT_OK,new Intent().putExtra("action","move").putExtra("package",pkg).putExtra("dock",fromDock));finish();})
+            :null;
         DockStore dock=new DockStore(this);
         boolean canAdd=dock.loadAvailable().size()<dock.capacity();
         if(AppFolderStore.isFolder(pkg)){
             Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{
-                if(fromDock)confirmUnpin();else pin(pkg);
+                if(fromDock)unpin();else pin(pkg);
             });
             home.setEnabled(fromDock||canAdd);
             option("管理文件夹","folder",()->{
@@ -209,33 +222,133 @@ public final class HomeAppActionsActivity extends ManagementUi {
         if(fromDock){
             option(REPLACE_APP,"replace",()->picker(true,true));
             option(ADD_APP,"plus",()->picker(true,false)).setEnabled(canAdd);
+            option("移除首页位置","pin-off",this::unpin);
         }
         AppFolderStore folders=new AppFolderStore(this);
-        if(folders.canGroup(folders.read(),pkg))option("移到文件夹","folder",()->{
-            openFolderSheet("移到文件夹");
-            folderSheets.destination(pkg,null,(id,notice)->{
-                closing=true;
-                folderSheets.dismiss();setResult(RESULT_OK,new Intent().putExtra("action","folder-moved").putExtra("package",id).putExtra("feedback",notice).putExtra("feedback-success",true));finish();
+        if(folders.canGroup(folders.read(),pkg)){
+            Button folder=option("移到文件夹","folder",()->{
+                openFolderSheet("移到文件夹");
+                folderSheets.destination(pkg,null,(id,notice)->{
+                    closing=true;
+                    folderSheets.dismiss();setResult(RESULT_OK,new Intent().putExtra("action","folder-moved").putExtra("package",id).putExtra("feedback",notice).putExtra("feedback-success",true));finish();
+                });
             });
-        });
-        Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{if(fromDock)confirmUnpin();else pin(pkg);});home.setEnabled(fromDock||canAdd);
-        if(fromDock){
-            Button more=option(MORE_ACTIONS,"more",()->switchDockMenu(true));
-            more.setCompoundDrawables(more.getCompoundDrawables()[0],null,menuIcon(more,"chevron-right"),null);
-        }else appManagementOptions();
-        show(200,first==null?box.getChildAt(0):first,true);
+            if(first==null)first=folder;
+        }
+        if(hasAppActions()){
+            if(first!=null)menuDivider();
+            if(fromDock){
+                Button more=option(MORE_ACTIONS,"more",()->switchDockMenu(true));
+                more.setCompoundDrawables(more.getCompoundDrawables()[0],null,menuIcon(more,"chevron-right"),null);
+            }else appManagementOptions();
+        }
+        if(box.getChildCount()==0){finish();return;}
+        show(200,first==null?firstEnabledMenuOption():first,true);
     }
-    private Button appManagementOptions(){
-        if(!moreActions)option("隐藏","eye-off",this::hide).setEnabled(canHide());
-        Button cover=option("更换图标","image",this::coverMenu);
-        cover.setEnabled(AppCoverPolicy.allowed(this,pkg));
-        Button manage=option("管理此应用","layout-grid",()->{
-            startActivity(new Intent(this,AppManagementActivity.class).putExtra("management-page",SettingsPages.APPS).putExtra("selected-package",pkg).putExtra("backdrop",backdrop));
-            finish();
+    private void appManagementOptions(){
+        AppRepository.App app=metadata(pkg);
+        if(app==null)return;
+        for(AppActionCatalog.Action action:AppActionCatalog.ORDER){
+            switch(action){
+                case BOOT:
+                    if(canBoot(app))option(AppActionCatalog.bootLabel(pkg.equals(new BootAppStore(this).target())),AppActionCatalog.glyph(action),this::toggleBoot);
+                    break;
+                case COVER:
+                    if(canCover(app))option("更换图标",AppActionCatalog.glyph(action),this::coverMenu);
+                    break;
+                case RENAME:
+                    if(canRename(app))option("重命名",AppActionCatalog.glyph(action),this::renameApp);
+                    break;
+                case VISIBILITY:
+                    if(canHide(app))option(AppActionCatalog.visibilityLabel(false),AppActionCatalog.glyph(action),this::hide);
+                    break;
+                case ENABLED:
+                    if(canDisable(app))option(AppActionCatalog.enabledLabel(true),AppActionCatalog.glyph(action),this::confirmDisable);
+                    break;
+                case INSTALL:
+                    if(canUninstall(app))option(AppActionCatalog.installLabel(true),AppActionCatalog.glyph(action),this::authorizeUninstall);
+                    break;
+            }
+        }
+    }
+    private boolean hasAppActions(){
+        AppRepository.App app=metadata(pkg);
+        return app!=null&&(canBoot(app)||canCover(app)||canRename(app)||canHide(app)||canDisable(app)||canUninstall(app));
+    }
+    private boolean canBoot(AppRepository.App app){
+        return app.installed&&app.enabled&&new BootAppStore(this).launchIntent(pkg)!=null;
+    }
+    private boolean canCover(AppRepository.App app){
+        return app.installed&&AppCoverPolicy.allowed(this,pkg);
+    }
+    private boolean canRename(AppRepository.App app){
+        return app.installed&&AppNameStore.allowed(this,app);
+    }
+    private boolean canDisable(AppRepository.App app){
+        if(!app.installed||!app.enabled||app.system||!new AppOperations(this).protection(app).isEmpty())return false;
+        ManagementAdb management=ManagementAdb.existing();
+        return management!=null&&management.adb.connected();
+    }
+    private boolean canUninstall(AppRepository.App app){
+        return app.installed&&!app.system&&!pkg.startsWith("quiet:")&&new AppOperations(this).protection(app).isEmpty();
+    }
+    private void menuDivider(){
+        View line=new View(this);
+        line.setBackgroundColor(0x33ffffff);
+        line.setFocusable(false);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,Math.max(1,px(.5f)));
+        size.leftMargin=px(10);size.rightMargin=px(10);size.topMargin=px(3);size.bottomMargin=px(3);
+        box.addView(line,size);
+    }
+    private void toggleBoot(){
+        BootAppStore store=new BootAppStore(this);
+        try{
+            boolean selected=pkg.equals(store.target());
+            if(selected)store.select("","");else store.select(pkg,name(pkg));
+            changed("",selected?"已关闭开机自启":"开机自启设置已保存",true);
+        }catch(IOException error){
+            failure(error.getMessage()==null?"保存失败，请重试":error.getMessage());
+        }
+    }
+    private void renameApp(){
+        AppRepository.App app=metadata(pkg);
+        if(app==null){failure("应用状态已变化，请重新选择");return;}
+        if(renameSheet==null)renameSheet=new AppRenameSheet(this);
+        renameSheet.show(app,()->changed("","名称已更新",true));
+    }
+    private void confirmDisable(){
+        AppRepository.App app=metadata(pkg);
+        if(app==null||!canDisable(app)){failure("当前连接或应用状态不支持禁用");return;}
+        content("disable","禁用应用？");
+        box.addView(muted("禁用后应用暂时无法使用，安装和数据保留。可在「应用与图标 → 已禁用」中重新启用。",12));
+        sheet.settingsActions(true);
+        Button cancel=sheet.action("取消",this::handleBack);
+        sheet.action("确认禁用",this::disable);
+        show(420,cancel,false);
+    }
+    private void disable(){
+        if(working)return;
+        AppRepository.App before=metadata(pkg);
+        if(before==null||!before.installed||!before.enabled||before.system){failure("应用状态已变化，请重新选择");return;}
+        working=true;
+        content("notice","正在禁用");
+        box.addView(muted("正在核对应用状态…",14));
+        Button close=option("关闭","arrow-left",this::finish);
+        show(400,close,false);
+        worker.execute(()->{
+            String result;
+            try{
+                ManagementAdb management=ManagementAdb.get(HomeAppActionsActivity.this);
+                AdbController adb=management.adb;
+                AppRepository.App current=new AppRepository(HomeAppActionsActivity.this).find(adb,pkg);
+                if(current==null||!current.installed||!current.enabled)throw new IOException("应用状态已变化，请重新选择");
+                result=new AppOperations(HomeAppActionsActivity.this).perform(adb,current,AppOperations.Action.DISABLE);
+            }catch(Exception error){
+                result=error.getMessage()==null?"禁用未完成，请重试":error.getMessage();
+            }
+            String outcome=result;
+            runOnUiThread(()->{if(isFinishing())return;working=false;changed("",outcome,outcome.contains("成功"));});
         });
-        if(moreActions)option("隐藏","eye-off",this::hide).setEnabled(canHide());
-        option("卸载应用","trash",this::authorizeUninstall).setEnabled(!pkg.startsWith("quiet:")&&!pkg.isEmpty()&&protection().isEmpty());
-        return cover.isEnabled()?cover:manage;
     }
     private void openFolderSheet(String action){
         View source=menuBox.findViewWithTag("app-menu-"+action);
@@ -267,7 +380,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private View firstEnabledMenuOption(){
         for(int i=0;i<box.getChildCount();i++){
             View child=box.getChildAt(i);
-            if(child.isEnabled()&&child.getVisibility()==View.VISIBLE)return child;
+            if(child instanceof Button&&child.isEnabled()&&child.getVisibility()==View.VISIBLE)return child;
         }
         return null;
     }
@@ -293,7 +406,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
             anchor=new Rect(anchor);
             anchor.offset(-origin[0],-origin[1]);
         }
-        int desiredHeight=box.getChildCount()*px(MENU_ROW_HEIGHT)+2*px(MENU_PADDING);
+        int desiredHeight=menuNaturalHeight(px(MENU_ROW_HEIGHT),px(MENU_PADDING));
         Rect bounds=secondScreenMenuBounds(viewport,anchor,px(MENU_WIDTH),desiredHeight,px(MENU_GAP));
         sizeMenu(bounds.height());
         FrameLayout.LayoutParams position=(FrameLayout.LayoutParams)menuBox.getLayoutParams();
@@ -334,14 +447,30 @@ public final class HomeAppActionsActivity extends ManagementUi {
         return new Rect(x,y,x+width,y+height);
     }
     private int sizeMenu(int available){
-        int count=box.getChildCount(),normalRow=px(MENU_ROW_HEIGHT);
+        int count=0;
+        for(int i=0;i<box.getChildCount();i++)if(box.getChildAt(i) instanceof Button)count++;
+        count=Math.max(1,count);
+        int normalRow=px(MENU_ROW_HEIGHT);
         // Tighten padding before shortening rows and scroll when the minimum row height will not fit.
         int padding=Math.max(Math.min(px(MENU_MIN_PADDING),available/4),
                 Math.min(px(MENU_PADDING),(available-count*normalRow)/2));
         int rowHeight=Math.max(px(MENU_MIN_ROW_HEIGHT),Math.min(normalRow,(available-2*padding)/count));
         menuBox.setPadding(px(MENU_PADDING),padding,px(MENU_PADDING),padding);
-        for(int i=0;i<count;i++)box.getChildAt(i).getLayoutParams().height=rowHeight;
-        return Math.min(available,count*rowHeight+2*padding);
+        for(int i=0;i<box.getChildCount();i++){
+            View child=box.getChildAt(i);
+            if(child instanceof Button)child.getLayoutParams().height=rowHeight;
+        }
+        return Math.min(available,menuNaturalHeight(rowHeight,padding));
+    }
+    private int menuNaturalHeight(int rowHeight,int padding){
+        int height=2*padding;
+        for(int i=0;i<box.getChildCount();i++){
+            View child=box.getChildAt(i);
+            ViewGroup.LayoutParams size=child.getLayoutParams();
+            if(child instanceof Button)height+=rowHeight;
+            else height+=size.height+Math.max(0,((ViewGroup.MarginLayoutParams)size).topMargin)+Math.max(0,((ViewGroup.MarginLayoutParams)size).bottomMargin);
+        }
+        return height;
     }
     private void focusMenu(LinearLayout current,View target){
         current.post(()->{
@@ -474,19 +603,6 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private void changed(String focus,String notice,boolean success){setResult(RESULT_OK,new Intent().putExtra("action","changed").putExtra("package",focus).putExtra("feedback",notice).putExtra("feedback-success",success));finish();}
     private void failure(String message){if(dialog!=null&&dialog.isShowing()){error(message);return;}content("notice","未完成");box.addView(muted(message,14));Button close=option("返回","arrow-left",this::handleBack);show(400,close,false);}
     private void hide(){if(!canHide()){failure("此应用必须保留或已不可用");return;}if(new HomeVisibilityStore(this).hide(pkg))changed("","已隐藏，可在隐藏应用中恢复",true);else failure("保存失败，请重试");}
-    private void confirmUnpin(){
-        if(!fromDock||!new DockStore(this).loadAvailable().contains(pkg)){failure("首页位置已变化，请重新选择");return;}
-        content("unpin","移除首页位置？");
-        LinearLayout identity=row();identity.setGravity(Gravity.CENTER_VERTICAL);
-        ResolveInfo entry=new HomeAppCatalog(this).find(pkg);Bitmap artwork=entry==null?HomeEntryArtwork.render(this,name(pkg),pkg):AppArtwork.load(this,entry);
-        DesktopSettingsStore appearance=new DesktopSettingsStore(this);boolean rectangle="rectangle".equals(appearance.iconShape());
-        ImageView image=new ImageView(this);image.setImageDrawable(new AppShapeDrawable(artwork,"circle".equals(appearance.iconShape()),AppArtwork.displayedAsContain(this,pkg)));image.setScaleType(ImageView.ScaleType.FIT_XY);image.setContentDescription(name(pkg));identity.addView(image,new LinearLayout.LayoutParams(px(78),px(rectangle?44:78)));
-        LinearLayout copy=column();TextView title=label(name(pkg),18);QuickControlPreviewView.type(title,24,33.6f,unit,UiPalette.TEXT);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);copy.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView description=muted("应用和数据保留，可在「全部应用」中找到。",12);QuickControlPreviewView.type(description,17.28f,27.2f,unit,UiPalette.SECONDARY);copy.addView(description,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.leftMargin=px(12.96f);identity.addView(copy,cp);
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.topMargin=px(12.96f);box.addView(identity,ip);
-        sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);cancel.setTag("app-unpin-cancel");
-        Button confirm=sheet.action("移除",this::unpin);confirm.setTag("app-unpin-confirm");confirm.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));show(560,cancel,false);
-    }
     private void unpin(){
         synchronized(DesktopSettingsStore.MUTATIONS){
             ArrayList<String> values=new DockStore(this).load();
@@ -607,8 +723,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
         else if(mode.equals("picker")&&pickerFromMenu){
             retainedFocus="app-menu-"+(replacing?REPLACE_APP:ADD_APP);
             menu();
-        }else if(mode.equals("unpin")||mode.equals("uninstall")){
-            if(moreActions)retainedFocus="app-menu-卸载应用";
+        }else if(mode.equals("disable")||mode.equals("uninstall")){
+            if(moreActions)retainedFocus=mode.equals("disable")?"app-menu-禁用":"app-menu-卸载应用";
             menu();
         }
         else{endMenu("back");finish();}
@@ -630,5 +746,5 @@ public final class HomeAppActionsActivity extends ManagementUi {
         if(scroll!=null)state.putFloat("app-menu-scroll",scroll.getScrollY()/unit);
     }
     @Override protected void onStop(){super.onStop();if(!waitingForDelete&&!isChangingConfigurations())finish();}
-    @Override protected void onDestroy(){endMenu("destroy");closing=true;if(folderSheets!=null)folderSheets.dismiss();++generation;ChildModeAuth.dismiss(this);if(dialog!=null)dialog.dismiss();worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){endMenu("destroy");closing=true;if(renameSheet!=null)renameSheet.close();if(folderSheets!=null)folderSheets.dismiss();++generation;ChildModeAuth.dismiss(this);if(dialog!=null)dialog.dismiss();worker.shutdown();super.onDestroy();}
 }
