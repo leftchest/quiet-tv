@@ -629,7 +629,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private boolean liquidDockEnabled() {
         return Build.VERSION.SDK_INT >= 29 && (glassPreview == null ? glassStyle.mode() : glassPreview) == GlassStyle.Mode.LIQUID;
     }
-    Bitmap liquidGlassSource() {
+    private Bitmap liquidGlassSource(boolean sharp) {
         if (pickerShade.getVisibility() == View.VISIBLE || topShelfBackdrop != null && topShelfBackdrop.getVisibility() == View.VISIBLE) return null;
         if (liveBackdropSource()) {
             if (liveBackdropVisible()) requestBackdrop();
@@ -641,7 +641,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if (weatherSelected() && weatherStill != null) return weatherStill;
         if (ambient.getVisibility() == View.VISIBLE || incoming.getAlpha() > 0 && hasBackdropBitmap(incoming)) return null;
         if (!hasBackdropBitmap(current)) return null;
-        return desktopBlur > 0 && currentBlur != null ? currentBlur : ((BitmapDrawable)current.getDrawable()).getBitmap();
+        return !sharp && desktopBlur > 0 && currentBlur != null ? currentBlur : ((BitmapDrawable)current.getDrawable()).getBitmap();
     }
     int liquidGlassBrightness() { return appearance.visibleBrightness(); }
 
@@ -650,8 +650,11 @@ final class WallpaperController implements GlassStyle.Listener {
         drawDockBackground(canvas,paint);
         if(content!=null)content.draw(canvas);
     }
-    void drawGlassBackground(Canvas canvas,Paint paint){
-        Bitmap source=glassStyle.refracting()?liquidGlassSource():null;
+    void drawGlassBackground(Canvas canvas,Paint paint){drawGlassBackground(canvas,paint,false);}
+    // Translucent menus need wallpaper detail for the lens; the visible page blur must not be sampled.
+    void drawSharpGlassBackground(Canvas canvas,Paint paint){drawGlassBackground(canvas,paint,true);}
+    private void drawGlassBackground(Canvas canvas,Paint paint,boolean sharp){
+        Bitmap source=glassStyle.refracting()?liquidGlassSource(sharp):null;
         if(source==null||source.isRecycled()){
             drawDockBackground(canvas,paint,glassStyle.refracting()&&desktopBlur==0&&rotatingTo!=null);
             return;

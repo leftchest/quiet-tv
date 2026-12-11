@@ -121,7 +121,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     }
     boolean ready(){return prepared||!sampling();}
     private Bitmap snapshot(){
-        int width=glassStyle.mode()==GlassStyle.Mode.LIQUID?480:320,height=Math.max(1,Math.round(width*screenHeight/screenWidth));
+        int width=glassStyle.mode()==GlassStyle.Mode.LIQUID?960:320,height=Math.max(1,Math.round(width*screenHeight/screenWidth));
         Bitmap snapshot=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         try{
             Canvas canvas=new Canvas(snapshot);
@@ -151,8 +151,12 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         }
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
-        Bitmap page=glassStyle.mode()==GlassStyle.Mode.LIQUID && settingsPage!=null && !light
-                ? settingsPage.visiblePageBackdrop() : null;
+        Bitmap page=null;
+        boolean preparedPage=false;
+        if(glassStyle.mode()==GlassStyle.Mode.LIQUID&&settingsPage!=null&&!light){
+            page=settingsPage.sharpPageBackdrop();
+            if(page==null){page=settingsPage.visiblePageBackdrop();preparedPage=page!=null;}
+        }
         Bitmap captured;
         // Sheets own and recycle their snapshots. Keep the page texture owned by the page.
         try{captured=page==null?snapshot():page.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
@@ -162,8 +166,8 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             ++generation;
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
             if(liquidPanel){
-                if(glass==null)glass=QuickControlGlass.settings(null);
-                if(page!=null)glass.preparedSource(captured,refractingSample);
+                if(glass==null)glass=QuickControlGlass.panel(null);
+                if(preparedPage)glass.preparedSource(captured,refractingSample);
                 else glass.source(captured,refractingSample);
             }
             if(previous!=null)previous.recycle();
@@ -283,7 +287,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             drawShape(canvas,outline,radius);
         }
         if(liquid==null)liquid=new LiquidGlassMaterial();
-        liquid.drawReflection(canvas,area,outline,radius,unit);
+        liquid.drawSpectrumReflection(canvas,area,outline,radius,unit);
     }
     private void drawEdge(Canvas canvas,Path outline,float radius){
         int color=light?0xe6ffffff:DARK_EDGE;

@@ -78,6 +78,10 @@ final class LiquidGlassMaterial {
         drawRim(canvas, area, outline, radius, unit, Color.TRANSPARENT, null);
     }
 
+    void drawSpectrumReflection(Canvas canvas, RectF area, Path outline, float radius, float unit) {
+        drawRim(canvas, area, outline, radius, unit, 0x4dffffff, spectrum);
+    }
+
     private void drawRim(Canvas canvas, RectF area, Path outline, float radius, float unit, int rimColor, Shader rimShader) {
         if (area.isEmpty()) return;
         float width = Math.max(.75f, .95f * unit);

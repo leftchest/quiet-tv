@@ -171,7 +171,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                 identity=settingsBackdropIdentity(store,state,mode);
                 if(identity.equals(backdropIdentity))return;empty=entry==null||WallpaperCatalog.DEFAULT.equals(entry.id);
                 if(entry!=null&&!WallpaperCatalog.DEFAULT.equals(entry.id)){
-                    Bitmap source=WallpaperImages.decode(this,store,entry,480,270);
+                    int decodeWidth=mode==GlassStyle.Mode.LIQUID?960:480;
+                    Bitmap source=WallpaperImages.decode(this,store,entry,decodeWidth,Math.max(1,Math.round(decodeWidth*270f/480f)));
                     try{decoded=unifiedSettings()?filterSettingsBackdrop(source,styleRevision,mode):source;}
                     finally{if(unifiedSettings())source.recycle();}
                 }
@@ -238,7 +239,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         if(mode==GlassStyle.Mode.LIQUID&&!BuildConfig.LEGACY_19&&!GlassStyle.refracting(mode)){
             return DockBackdropDrawable.prepare(source,screen.widthPixels,screen.heightPixels,glassStyle);
         }
-        return settingsBackdrop(source,480,Math.max(1,Math.round(480f*screen.heightPixels/screen.widthPixels)),BuildConfig.LEGACY_19||mode==GlassStyle.Mode.LIQUID,glassStyle,styleRevision);
+        int width=mode==GlassStyle.Mode.LIQUID?960:480;
+        return settingsBackdrop(source,width,Math.max(1,Math.round(width*screen.heightPixels/screen.widthPixels)),BuildConfig.LEGACY_19||mode==GlassStyle.Mode.LIQUID,glassStyle,styleRevision);
     }
     private void showBackdrop(Bitmap ready,String key){
         Bitmap previous=ownedBackdrop;ownedBackdrop=ready;backdropIdentity=key;
@@ -308,6 +310,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     private QuickControlGlass pageGlass;
     Bitmap visiblePageBackdrop(){return pageGlass==null?null:pageGlass.diffusedBackdrop();}
+    Bitmap sharpPageBackdrop(){return pageGlass==null?null:pageGlass.sharpBackdrop();}
     private final class SettingsGlassBackground extends Drawable {
         private final View view;
         private final Drawable fallback;

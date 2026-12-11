@@ -1498,12 +1498,16 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private Intent addSettingsBackdrop(Intent intent){return addSettingsBackdrop(intent,false);}
     private Intent addSettingsBackdrop(Intent intent,boolean blurPreview){
-        if(!GlassStyle.get(this).rendering()||root==null||root.getWidth()<1||root.getHeight()<1||wallpapers==null||!wallpapers.hasBackdropFrame())return intent;
-        // Reuse bounded prepared wallpaper pixels without copying the native 4K output.
-        Bitmap backdrop=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*root.getHeight()/root.getWidth())),Bitmap.Config.ARGB_8888);
+        GlassStyle glass=GlassStyle.get(this);
+        if(!glass.rendering()||root==null||root.getWidth()<1||root.getHeight()<1||wallpapers==null||!wallpapers.hasBackdropFrame())return intent;
+        // Liquid sheets refract the wallpaper, so keep a sharp sample; frosted sheets only need a small blurred one.
+        boolean liquid=glass.mode()==GlassStyle.Mode.LIQUID;
+        int width=liquid?960:320;
+        Bitmap backdrop=Bitmap.createBitmap(width,Math.max(1,Math.round(width*root.getHeight()/root.getWidth())),Bitmap.Config.ARGB_8888);
         Canvas backdropCanvas=new Canvas(backdrop);backdropCanvas.scale(backdrop.getWidth()/(float)root.getWidth(),backdrop.getHeight()/(float)root.getHeight());
-        wallpapers.drawDockBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
-        boolean preblurred=wallpapers.backdropPreblurred();
+        if(liquid)wallpapers.drawSharpGlassBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+        else wallpapers.drawDockBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+        boolean preblurred=liquid?false:wallpapers.backdropPreblurred();
         if(blurPreview){SettingsSheetBackdrop.gaussian(backdrop,5f);preblurred=true;}
         intent.putExtra("backdrop-key",HomePreviewCache.get(this).keepSettingsBackdrop(backdrop,preblurred));
         return intent;

@@ -9,6 +9,7 @@ final class QuickControlGlass {
     private final QuickControlCards cards;
     private final View settingsStage;
     private final boolean page, header;
+    private final int diffuseWidth;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Matrix matrix = new Matrix();
     private final int[] origin = new int[2], position = new int[2];
@@ -36,26 +37,31 @@ final class QuickControlGlass {
     private int width, height, left, top;
 
     QuickControlGlass(QuickControlCards cards, View settingsStage) {
-        this(cards, settingsStage, false, false);
+        this(cards, settingsStage, false, false, 320);
     }
 
     static QuickControlGlass settings(View stage) {
-        return new QuickControlGlass(null, stage, true, false);
+        return new QuickControlGlass(null, stage, true, false, 160);
+    }
+
+    static QuickControlGlass panel(View stage) {
+        return new QuickControlGlass(null, stage, false, false, 960);
     }
 
     static QuickControlGlass header() {
-        return new QuickControlGlass(null, null, false, true);
+        return new QuickControlGlass(null, null, false, true, 320);
     }
 
-    private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header) {
+    private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header, int diffuseWidth) {
         this.cards = cards;
         this.settingsStage = settingsStage;
         this.page = page;
         this.header = header;
+        this.diffuseWidth = diffuseWidth;
     }
 
     void source(Bitmap bitmap, boolean lens) {
-        source(bitmap, lens, page ? 160 : 320);
+        source(bitmap, lens, diffuseWidth);
     }
 
     void source(Bitmap bitmap, boolean lens, int diffuseWidth) {
@@ -222,6 +228,9 @@ final class QuickControlGlass {
 
     Bitmap diffusedBackdrop() {
         return soft;
+    }
+    Bitmap sharpBackdrop() {
+        return sharp == null || sharp.isRecycled() ? null : sharp;
     }
 
     // Settings bevels must sample the visible page, never the sharp wallpaper.
