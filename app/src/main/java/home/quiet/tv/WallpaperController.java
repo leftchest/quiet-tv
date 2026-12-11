@@ -294,7 +294,7 @@ final class WallpaperController implements GlassStyle.Listener {
 
     // True when the layer behind the glass is the page's blurred wallpaper, not a sharp frame.
     boolean liquidBackdropSoft(){
-        return desktopBlur>0&&currentBlur!=null&&!liveBackdropSource()&&!weatherSelected();
+        return desktopBlur>0&&!liveBackdropSource()&&(weatherSelected()?weatherStill!=null:currentBlur!=null);
     }
 
     int liquidBackdropDiffusion(){
@@ -788,6 +788,8 @@ final class WallpaperController implements GlassStyle.Listener {
         if(weatherSelected())return "weather:"+followWeatherDayNight()+":"+weatherPreviewKey();
         return shown+":"+shownKey;
     }
+    // A still weather cover can be sampled ahead of a sheet; video and GPU weather keep moving.
+    boolean animatedBackdrop(){return video.visible()||gpuShowing;}
     private boolean hasBackdropBitmap(ImageView view){
         if(view==null||!(view.getDrawable() instanceof BitmapDrawable))return false;
         Bitmap source=((BitmapDrawable)view.getDrawable()).getBitmap();
@@ -1366,7 +1368,7 @@ final class WallpaperController implements GlassStyle.Listener {
         }else if(active)display(selectedId(),true);
     }
     // HOME can pause a still-visible Activity; hidden() stops playback when it actually leaves.
-    void pause(){saveWeatherCover();if(glassSurface!=null)glassSurface.suspend();setScreensaverDrift(false);video.setSound(false);cancelPreview();recordVideoState("before_pause");active=false;pendingPreviewImage=null;main.removeCallbacks(captureBackdrop);backdropQueued=false;if(gpu!=null)gpu.active(false);main.removeCallbacks(weatherTick);fadePending=false;wallpaperBlur.active(false);appearance.finish();leaving=false;++request;cancelCover();pendingVideoStart=null;cancelVideoFade();daily.pause();cancelCardPress();main.removeCallbacks(rotate);uploads.close();if(confirmation!=null)confirmation.dismiss();if(picker!=null)picker.dismiss();if(transition!=null)transition.end();}
+    void pause(){if(store.weatherEnabled())saveWeatherCover();if(glassSurface!=null)glassSurface.suspend();setScreensaverDrift(false);video.setSound(false);cancelPreview();recordVideoState("before_pause");active=false;pendingPreviewImage=null;main.removeCallbacks(captureBackdrop);backdropQueued=false;if(gpu!=null)gpu.active(false);main.removeCallbacks(weatherTick);fadePending=false;wallpaperBlur.active(false);appearance.finish();leaving=false;++request;cancelCover();pendingVideoStart=null;cancelVideoFade();daily.pause();cancelCardPress();main.removeCallbacks(rotate);uploads.close();if(confirmation!=null)confirmation.dismiss();if(picker!=null)picker.dismiss();if(transition!=null)transition.end();}
     void hidden(){if(gpuShowing&&"weather".equals(gpuKind))showWeatherCover();hideGpu();stopVideo();}
     void destroy(){setScreensaverDrift(false);home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);glassStyle.forget(this);releaseDesktopGlass();cancelPreview();destroyed=true;pendingPreviewImage=null;if(gpu!=null)gpu.destroy();appearance.finish();wallpaperBlur.destroy();finishStartupCover();++request;pendingVideoStart=null;cancelCover();cancelVideoFade();video.destroy();restoredCover=null;daily.destroy();uploads.destroy();decoder.shutdownNow();glassWorker.shutdownNow();main.removeCallbacksAndMessages(null);if(transition!=null){transition.cancel();transition.removeAllUpdateListeners();}current.setImageDrawable(null);incoming.setImageDrawable(null);weatherCover.setImageDrawable(null);weatherStill=null;if(phoneWeatherStill!=null){phoneWeatherStill.recycle();phoneWeatherStill=null;}currentBlur=null;incomingBlur=null;dockInvalidation=null;backdropInvalidation=null;posterSaved=null;liveBackdrop=null;thumbnails.evictAll();}
 
