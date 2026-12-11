@@ -32,6 +32,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private float cornerRadius=SurfaceCorners.PANEL;
     private boolean prepared,light,capsule,translucentFallback;
     private QuickControlGlass glass;
+    private int bodyDiffusion=960;
     private boolean liquidOnly,alertDialog;
     private Runnable firstFrameReady,pendingReady;
     private volatile int generation;
@@ -95,6 +96,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         invalidateSelf();
     }
     SettingsSheetBackdrop liquidOnly(){liquidOnly=true;return this;}
+    SettingsSheetBackdrop bodyDiffusion(int width){bodyDiffusion=width;return this;}
     SettingsSheetBackdrop alertDialog(){
         alertDialog=true;
         ControlStyle.alertMessageColor(panel,glassStyle.mode()==GlassStyle.Mode.LIQUID);
@@ -166,7 +168,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             ++generation;
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
             if(liquidPanel){
-                if(glass==null)glass=QuickControlGlass.panel(null);
+                if(glass==null)glass=QuickControlGlass.panel(null,bodyDiffusion);
                 if(preparedPage)glass.preparedSource(captured,refractingSample);
                 else glass.source(captured,refractingSample);
             }

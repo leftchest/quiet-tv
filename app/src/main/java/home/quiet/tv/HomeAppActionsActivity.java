@@ -129,6 +129,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
             MenuBackdrop menuDecoration=new MenuBackdrop(folderMenu);
             DockBackdropDrawable.Background source=backdrop==null?null:(canvas,paint)->drawSheetBackdrop(canvas);
             SettingsSheetBackdrop surface=new SettingsSheetBackdrop(menuBox,unit,source,this::filterSheetBackdrop);
+            surface.bodyDiffusion(getIntent().getIntExtra("backdrop-diffuse",960));
             if(folderMenu)surface.liquidOnly();
             menuBox.setBackgroundDrawable(new LayerDrawable(new Drawable[]{surface,menuDecoration}));
             surface.followWindowFocus();

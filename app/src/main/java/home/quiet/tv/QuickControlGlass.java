@@ -44,8 +44,8 @@ final class QuickControlGlass {
         return new QuickControlGlass(null, stage, true, false, 160);
     }
 
-    static QuickControlGlass panel(View stage) {
-        return new QuickControlGlass(null, stage, false, false, 960);
+    static QuickControlGlass panel(View stage, int diffuseWidth) {
+        return new QuickControlGlass(null, stage, false, false, diffuseWidth);
     }
 
     static QuickControlGlass header() {

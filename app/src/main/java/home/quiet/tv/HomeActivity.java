@@ -1510,6 +1510,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         boolean preblurred=liquid?false:wallpapers.backdropPreblurred();
         if(blurPreview){SettingsSheetBackdrop.gaussian(backdrop,5f);preblurred=true;}
         intent.putExtra("backdrop-key",HomePreviewCache.get(this).keepSettingsBackdrop(backdrop,preblurred));
+        intent.putExtra("backdrop-diffuse",liquid?wallpapers.liquidBackdropDiffusion():960);
         return intent;
     }
     private ArrayList<String> appIds(List<App> values){ArrayList<String> ids=new ArrayList<>();for(App app:values)ids.add(app.pkg);return ids;}

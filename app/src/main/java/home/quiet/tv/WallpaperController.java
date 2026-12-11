@@ -275,6 +275,15 @@ final class WallpaperController implements GlassStyle.Listener {
 
     boolean liquidDesktop(){return (glassPreview==null?glassStyle.mode():glassPreview)==GlassStyle.Mode.LIQUID;}
 
+    // True when the layer behind the glass is the page's blurred wallpaper, not a sharp frame.
+    boolean liquidBackdropSoft(){
+        return desktopBlur>0&&currentBlur!=null&&!liveBackdropSource()&&!weatherSelected();
+    }
+
+    int liquidBackdropDiffusion(){
+        return liquidBackdropSoft()?Math.max(48,Math.round(640f/Math.max(1,desktopBlur))):960;
+    }
+
     // The Dock, empty card and visible labels share one screen-aligned wallpaper frame.
     boolean drawDesktopGlass(Canvas canvas,View host,RectF bounds,float radius,LiquidGlassLens edge,boolean whiteInk){
         if(!liquidDesktop() || !GlassStyle.rendering(GlassStyle.Mode.LIQUID))return false;
