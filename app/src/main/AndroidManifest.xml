@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.GET_ACCOUNTS" android:maxSdkVersion="22" />
@@ -55,7 +56,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <application android:name=".QuietApplication" android:label="${quietAppLabel}" android:theme="@style/AppTheme" android:icon="@drawable/launcher_icon" android:banner="@drawable/launcher_banner" android:allowBackup="false" android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
+    <application android:name=".QuietApplication" android:label="${quietAppLabel}" android:theme="@style/AppTheme" android:icon="@drawable/launcher_icon" android:banner="@drawable/launcher_banner" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="true" android:supportsRtl="true">
         <!-- Honor the desktop orientation on API 36 large screens. -->
         <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
         <service android:name=".TvRemoteService" android:exported="false" android:foregroundServiceType="connectedDevice" tools:targetApi="26" />
@@ -121,7 +122,7 @@
             android:enabled="${homeGuardAvailable}" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:label="@string/home_guard_revival_name">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
-        <service android:name=".HomeGuardSyncService" android:exported="true" android:enabled="${homeGuardAvailable}">
+        <service android:name=".HomeGuardSyncService" android:exported="false" android:enabled="${homeGuardAvailable}">
             <intent-filter><action android:name="android.content.SyncAdapter" /></intent-filter>
             <meta-data android:name="android.content.SyncAdapter" android:resource="@xml/home_guard_sync" />
         </service>

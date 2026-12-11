@@ -139,7 +139,7 @@ final class OperationFeedback {
         Rect visible=new Rect();
         owner.box.getWindowVisibleDisplayFrame(visible);
         Rect area=new Rect(layer);
-        area.intersect(visible);
+        if(!area.intersect(visible)||area.isEmpty())return;
         int width=capsule.getWidth(),height=capsule.getHeight();
         area.inset(Math.min(px(24),Math.max(0,(area.width()-width)/2)),
                 Math.min(px(20),Math.max(0,(area.height()-height)/2)));

@@ -46,10 +46,11 @@ final class FileTransferStore {
             StorageEvidence.record("internal_received_files","receive",expected,available,FileTransferPolicy.RESERVE,FileTransferPolicy.MAX_TOTAL,used,maximum);
             MediaFingerprint evidence=new MediaFingerprint(input);
             long bytes;try(FileOutputStream output=new FileOutputStream(incoming)){bytes=FileTransferPolicy.copy(evidence,output,expected,maximum,active,progress);output.getFD().sync();}
-            if(!incoming.renameTo(path(id,".data")))throw new IOException("文件保存失败");
+            File stored=path(id,".data");
+            if(!incoming.renameTo(stored))throw new IOException("文件保存失败");
             Entry entry=new Entry(id,name,bytes,System.currentTimeMillis(),evidence.anonymous());AtomicFile metadata=new AtomicFile(path(id,".json"));FileOutputStream output=null;
             try{output=metadata.startWrite();output.write(entry.json().toString().getBytes(Charsets.UTF_8));metadata.finishWrite(output);}
-            catch(IOException|JSONException failure){if(output!=null)metadata.failWrite(output);throw new IOException("文件记录保存失败",failure);}
+            catch(IOException|JSONException failure){if(output!=null)metadata.failWrite(output);if(stored.isFile()&&!stored.delete())System.err.println("QuietTV: failed transfer data retained");throw new IOException("文件记录保存失败",failure);}
             DiagnosticLog.info("file.evidence.saved","transfer="+id+" fingerprint="+entry.fingerprint+" bytes="+bytes+" stage=received_source_bytes");return entry;
         }finally{receiving.set(false);if(incoming.isFile()&&!incoming.delete())System.err.println("QuietTV: cancelled transfer temporary file retained");}
     }

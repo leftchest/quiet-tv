@@ -40,7 +40,6 @@ final class DiagnosticExportUi {
     private int p(float value){return ui.px(value*.75f);}
     private TextView text(String value,float size,float line,int color){TextView v=ui.label(value,12);QuickControlPreviewView.type(v,size,line,ui.unit,color);return v;}
     private void block(View view,float top,float bottom){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);int previous=sheet.body.getChildCount()==0?0:((LinearLayout.LayoutParams)sheet.body.getChildAt(sheet.body.getChildCount()-1).getLayoutParams()).bottomMargin;lp.topMargin=Math.max(0,p(top)-previous);lp.bottomMargin=p(bottom);sheet.body.addView(view,lp);}
-    private void copy(String value,boolean muted){block(text(value,muted?14.464f:17.28f,muted?23.8656f:29.376f,UiPalette.SECONDARY),muted?10.24f:17.28f,muted?19.2f:17.28f);}
     private Button button(String title,String tag,Runnable operation,boolean primary){Button v=ui.button(title,operation);v.setTag(tag);v.setId(androidx.core.view.ViewCompat.generateViewId());v.setFocusableInTouchMode(true);v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);v.setPadding(p(17.28f),p(9.6f),p(17.28f),p(9.6f));v.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?UiPalette.SELECTED:UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());return v;}
     void show(ManagementUi.Sheet value){show(value,Page.LOGS);}
     void show(ManagementUi.Sheet value,Page destination){

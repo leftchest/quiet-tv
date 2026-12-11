@@ -71,7 +71,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private boolean previewImageDecoding;
     private final ImageView current,incoming;
     private final View pickerShade;
-    private final Ambient ambient;
+    private final WallpaperAmbientView ambient;
     private final VideoWallpaperPlayer video;
     private final WallpaperBlur wallpaperBlur;
     private final GlassStyle glassStyle;
@@ -178,7 +178,7 @@ final class WallpaperController implements GlassStyle.Listener {
         weatherCover=image();weatherCover.setVisibility(View.GONE);background.addView(weatherCover,new FrameLayout.LayoutParams(-1,-1));
         if(WallpaperGpuSupport.available(activity))createGpu();
         pickerShade=new View(activity);pickerShade.setBackgroundDrawable(WallpaperUi.shade());pickerShade.setVisibility(View.INVISIBLE);background.addView(pickerShade,new FrameLayout.LayoutParams(-1,-1));
-        ambient=new Ambient(activity,homeUnit);ambient.colorChanged=()->{++ambientVersion;invalidateDock();};background.addView(ambient,new FrameLayout.LayoutParams(-1,-1));ambient.setColor(themeColor);ambient.setVisibility(View.VISIBLE);
+        ambient=new WallpaperAmbientView(activity,homeUnit);ambient.colorChanged=()->{++ambientVersion;invalidateDock();};background.addView(ambient,new FrameLayout.LayoutParams(-1,-1));ambient.setColor(themeColor);ambient.setVisibility(View.VISIBLE);
         wallpaperBlur=new WallpaperBlur(background,(width,height,result)->{
             if(visibleGpuWeather()){
                 captureGpuBlur(width,height,result);
@@ -1718,42 +1718,4 @@ final class WallpaperController implements GlassStyle.Listener {
         });
     }
     static Bitmap defaultThumbnail(){Bitmap bitmap=Bitmap.createBitmap(360,203,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);canvas.drawColor(Color.BLACK);Paint paint=new Paint(3);paint.setShader(new RadialGradient(116,59,232,new int[]{0xac557eac,0x40557eac,Color.TRANSPARENT},new float[]{0,.5f,1},Shader.TileMode.CLAMP));canvas.drawRect(0,0,360,203,paint);return bitmap;}
-    static final class Ambient extends View {
-        private final float homeUnit;
-        Runnable colorChanged;
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
-        Shader bloom,spill;int color=Color.TRANSPARENT,targetColor=Color.TRANSPARENT;ValueAnimator animation;
-        final float[] stops={0,.12f,.26f,.42f,.58f,.74f,.88f,1};
-        final float[] falloff={1,.96f,.80f,.54f,.28f,.10f,.015f,0};
-        Ambient(android.content.Context context,float homeUnit){super(context);this.homeUnit=homeUnit;}
-        void setColor(int value){
-            float[] hsv=new float[3];Color.colorToHSV(value,hsv);
-            hsv[1]=Math.min(.88f,hsv[1]);hsv[2]=.95f;value=Color.HSVToColor(hsv);
-            if(value==targetColor)return;targetColor=value;
-            if(animation!=null)animation.cancel();
-            if(color==Color.TRANSPARENT){color=value;updateGlow();return;}
-            animation=ValueAnimator.ofObject(new android.animation.ArgbEvaluator(),color,value);animation.setDuration(650);
-            animation.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            animation.addUpdateListener(a->{color=(int)a.getAnimatedValue();updateGlow();});animation.start();
-        }
-        private Shader glow(float x,float y,float radius,float flatten,int alpha){
-            int[] colors=new int[stops.length];
-            for(int n=0;n<colors.length;n++)colors[n]=(color&0xffffff)|(Math.round(alpha*falloff[n])<<24);
-            RadialGradient gradient=new RadialGradient(x*homeUnit,y*homeUnit,radius*homeUnit,colors,stops,Shader.TileMode.CLAMP);
-            Matrix ellipse=new Matrix();ellipse.setScale(1,flatten,x*homeUnit,y*homeUnit);gradient.setLocalMatrix(ellipse);
-            return gradient;
-        }
-        private void updateGlow(){
-            bloom=glow(310,158,620,.68f,172);
-            spill=glow(100,310,480,.72f,48);
-            invalidate();if(colorChanged!=null)colorChanged.run();
-        }
-        @Override protected void onDraw(Canvas c){
-            if(bloom==null)return;
-            paint.setShader(bloom);c.drawRect(0,0,getWidth(),getHeight(),paint);
-            paint.setShader(spill);c.drawRect(0,0,getWidth(),getHeight(),paint);
-        }
-        @Override protected void onDetachedFromWindow(){if(animation!=null)animation.cancel();super.onDetachedFromWindow();}
-    }
-
 }

@@ -163,7 +163,12 @@ final class PhoneSettingsServer extends NanoHTTPD {
             if(session.getMethod()==Method.GET&&route.startsWith("api/downloads/")){
                 if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输，请稍后再试");Download file;try{file=backend.download(route.substring(14));if(!authorized(browser,expected)){file.input.close();throw new Ended();}}catch(IOException|RuntimeException e){transferring.set(false);throw e;}
                 InputStream checked=new FilterInputStream(file.input){private void valid()throws IOException{if(!authorized(browser,expected))throw new Ended();touch(expected);}public int read()throws IOException{valid();return in.read();}public int read(byte[] b,int off,int count)throws IOException{valid();return in.read(b,off,count);}public void close()throws IOException{try{super.close();}finally{transferring.set(false);}}};
-                Response result=file.bytes<0?newChunkedResponse(Response.Status.OK,file.mime,checked):newFixedLengthResponse(Response.Status.OK,file.mime,checked,file.bytes);result.addHeader("Content-Disposition","attachment; filename*=UTF-8''"+java.net.URLEncoder.encode(file.name,"UTF-8").replace("+","%20"));return secure(result);
+                try{
+                    Response result=file.bytes<0?newChunkedResponse(Response.Status.OK,file.mime,checked):newFixedLengthResponse(Response.Status.OK,file.mime,checked,file.bytes);result.addHeader("Content-Disposition","attachment; filename*=UTF-8''"+java.net.URLEncoder.encode(file.name,"UTF-8").replace("+","%20"));return secure(result);
+                }catch(IOException|RuntimeException failure){
+                    try{checked.close();}catch(IOException ignored){}
+                    throw failure;
+                }
             }
             if(session.getMethod()==Method.GET&&(route.equals("api/about/device")||route.equals("api/about/runtime"))){
                 JSONObject result=backend.about(route.equals("api/about/runtime"));
