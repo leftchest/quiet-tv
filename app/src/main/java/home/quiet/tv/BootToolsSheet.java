@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.content.pm.ApplicationInfo;
+import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.os.*;
 import android.view.*;
@@ -25,12 +26,15 @@ final class BootToolsSheet {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ExecutorService inputWorker=Executors.newSingleThreadExecutor();
+    private final ExecutorService iconWorker;
     private final List<Target> targets=new ArrayList<>();
+    private final List<Target> apps=new ArrayList<>();
+    private final List<Target> inputs=new ArrayList<>();
     private ManagementUi.Sheet sheet;
     private View origin;
     private Button close;
     private DesktopSettingsRow wakeRow;
-    private boolean destroyed,loading;
+    private boolean destroyed,loading,appsReady;
     private int generation;
     private Future<List<Target>> inputTask;
     private String focus="boot-home",pending,expected="",error="";
@@ -38,7 +42,13 @@ final class BootToolsSheet {
     private final Runnable phoneChanged=this::phoneChanged;
     private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested()+":"+store.wakeEnabled();if(key.equals(phoneKey))return;phoneKey=key;load();}
 
-    BootToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;store=new BootAppStore(ui);}
+    BootToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;store=new BootAppStore(ui);iconWorker=Executors.newFixedThreadPool(iconThreads(ui));}
+    private static int iconThreads(Context context){
+        int cores=Runtime.getRuntime().availableProcessors();
+        android.app.ActivityManager memory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        if(memory!=null&&(UiCompat.lowRam(memory)||memory.getMemoryClass()<256))return cores<=1?1:2;
+        return Math.max(2,Math.min(4,cores));
+    }
     private boolean open(){return !destroyed&&sheet!=null;}
     private String current(){return store.hdmiBoot()?"hdmi:"+store.watchTarget():store.target();}
     private String currentLabel(){return store.enabled()?store.label():"Quiet TV 首页";}
@@ -48,7 +58,12 @@ final class BootToolsSheet {
     private Button button(String title,String key,Runnable action,boolean primary){
         Button view=ui.button(title,action);identify(view,key);view.setAllCaps(false);view.setMinHeight(0);view.setMinimumHeight(0);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(ui.px(12.96f),ui.px(7.2f),ui.px(12.96f),ui.px(7.2f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?(ui instanceof AppManagementActivity?UiPalette.SELECTED:0xe6ffffff):UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());view.setTextColor(SettingsFocusDrawable.textColors(primary&&!(ui instanceof AppManagementActivity)?UiPalette.INK:UiPalette.TEXT));SettingsTouchClick.attach(view);return view;
     }
-    void show(){if(open())return;String saved=current();focus=store.appBoot()?"boot-wake-enabled":saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";create();}
+    void show(){
+        if(open())return;ManagementUi.performanceAction("boot_sheet_show");
+        String saved=current();focus=store.appBoot()?"boot-wake-enabled":saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";
+        apps.clear();inputs.clear();targets.clear();loading=true;
+        create();
+    }
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("开机直达");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::close);identify(close,"sheet-close");sheet.settingsActions(false);sheet.contentSize(448,380);
         wakeRow=new DesktopSettingsRow(ui,"待机唤醒后也打开应用","",false);
@@ -75,31 +90,85 @@ final class BootToolsSheet {
             return KeyFeedback.backKey(ui,event,sheet!=null,this::close);
         });
         sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;sheet=null;++generation;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
-        String target=focus;render();sheet.show(null);focus=target;restoreFocus();load();
+        String target=focus;render();ManagementUi.performanceAction("boot_sheet_created");sheet.show(null);focus=target;restoreFocus();load();
+        sheet.dialog.getWindow().getDecorView().postOnAnimation(()->ManagementUi.performanceAction("boot_sheet_frame"));
     }
     private void load(){
-        if(!open())return;int version=++generation;loading=true;render();String saved=store.watchTarget();boolean tested=store.tested();
+        if(!open())return;int version=++generation;appsReady=false;if(targets.size()<=1&&!loading){loading=true;render();}String saved=store.watchTarget();boolean tested=store.tested();
         ManagementUi.performanceAction("boot_targets_start");
         if(inputTask!=null)inputTask.cancel(true);
-        Future<List<Target>> inputs=inputWorker.submit(()->inputTargets(saved,tested));inputTask=inputs;
+        Future<List<Target>> inputsFuture=inputWorker.submit(()->inputTargets(saved,tested));inputTask=inputsFuture;
+        inputWorker.execute(()->{
+            List<Target> result;String failure="";
+            try{result=inputsFuture.get();}
+            catch(Exception unavailable){result=null;failure="HDMI 信号源读取失败，请重新打开后重试";}
+            List<Target> found=result;String message=failure;
+            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_inputs");inputs.clear();if(found!=null)inputs.addAll(found);if(!message.isEmpty())error=message;finishUpdate();});
+        });
+        List<HomeActivity.App> reused=HomeActivity.bootCatalog();
         worker.execute(()->{
-            List<Target> result=new ArrayList<>();String failure="";result.add(new Target("","Quiet TV 首页",false,true));
+            List<Target> result=new ArrayList<>();String failure="";
             try{
-                for(HomeAppCatalog.Entry entry:new HomeAppCatalog(ui).load(Collections.emptyList()))if(entry.info!=null&&(entry.info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0&&store.selectable(entry.id)){
-                    result.add(new Target(entry.id,entry.label,false,true,AppArtwork.applicationIcon(ui,entry.info)));
+                if(reused!=null){result.addAll(appTargets(ui,reused,iconWorker,store));ManagementUi.performanceAction("boot_catalog_reused");}
+                else{
+                    List<HomeAppCatalog.Entry> entries=new HomeAppCatalog(ui).load(Collections.emptyList());
+                    ManagementUi.performanceAction("boot_catalog_loaded");
+                    result.addAll(entryTargets(ui,entries,iconWorker,store));
                 }
                 ManagementUi.performanceAction("boot_targets_apps");
-                result.addAll(inputs.get());
-                ManagementUi.performanceAction("boot_targets_inputs");
             }catch(Exception unavailable){failure="部分开机目标读取失败，请重新打开后重试";}
-            String message=failure;main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_ready");loading=false;targets.clear();targets.addAll(result);if(pending!=null&&find(pending)==null){pending=null;expected="";error="开机目标已不可用，请重新选择";}if(!message.isEmpty())error=message;render();});
+            List<Target> found=result;String message=failure;
+            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_ready");appsReady=true;apps.clear();apps.addAll(found);if(!message.isEmpty())error=message;finishUpdate();});
         });
     }
-    private List<Target> inputTargets(String saved,boolean tested)throws Exception{
+    private void finishUpdate(){
+        if(!appsReady)return;
+        if(pending!=null&&find(pending)==null){pending=null;expected="";error="开机目标已不可用，请重新选择";}
+        List<Target> next=new ArrayList<>();next.add(new Target("","Quiet TV 首页",false,true));next.addAll(apps);next.addAll(inputs);
+        boolean changed=!sameTargets(next,targets)||loading;
+        targets.clear();targets.addAll(next);loading=false;
+        if(changed)render();
+    }
+    private static boolean sameTargets(List<Target> left,List<Target> right){
+        if(left.size()!=right.size())return false;
+        for(int i=0;i<left.size();i++){
+            Target a=left.get(i),b=right.get(i);
+            if(!a.id.equals(b.id)||!a.label.equals(b.label)||a.hdmi!=b.hdmi||a.available!=b.available||a.icon!=b.icon)return false;
+        }
+        return true;
+    }
+    private static List<Target> entryTargets(Context context,List<HomeAppCatalog.Entry> entries,ExecutorService icons,BootAppStore store)throws Exception{
+        List<HomeAppCatalog.Entry> selected=new ArrayList<>();
+        for(HomeAppCatalog.Entry entry:entries)if(entry.info!=null&&(entry.info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0&&store.selectable(entry.id))selected.add(entry);
+        List<Future<Drawable>> futures=new ArrayList<>();
+        for(HomeAppCatalog.Entry entry:selected)futures.add(icons.submit(()->AppArtwork.applicationIcon(context,entry.info)));
         List<Target> result=new ArrayList<>();
-        List<HdmiTarget> inputs=HdmiTarget.available(ui);HdmiTarget paired=HdmiTarget.decode(saved);boolean pairedFound=false;
-        for(HdmiTarget input:inputs){boolean matches=paired!=null&&paired.matches(input);pairedFound|=matches;result.add(new Target("hdmi:"+(matches?saved:input.encode()),matches?store.watchLabel():input.label,true,matches&&tested&&paired.prepare(ui)!=null));}
-        if(paired!=null&&!pairedFound)result.add(new Target("hdmi:"+saved,paired.label,true,tested&&paired.prepare(ui)!=null));
+        for(int i=0;i<selected.size();i++){
+            HomeAppCatalog.Entry entry=selected.get(i);Drawable icon;
+            try{icon=futures.get(i).get();}catch(Exception unavailable){icon=new QuickControlIcon("app-window");}
+            result.add(new Target(entry.id,entry.label,false,true,icon));
+        }
+        return result;
+    }
+    private static List<Target> appTargets(Context context,List<HomeActivity.App> apps,ExecutorService icons,BootAppStore store)throws Exception{
+        List<HomeActivity.App> selected=new ArrayList<>();
+        for(HomeActivity.App app:apps)if(app.info!=null&&app.component!=null&&!app.system&&store.selectable(app.pkg))selected.add(app);
+        List<Future<Drawable>> futures=new ArrayList<>();
+        for(HomeActivity.App app:selected)futures.add(icons.submit(()->AppArtwork.applicationIcon(context,app.info)));
+        List<Target> result=new ArrayList<>();
+        for(int i=0;i<selected.size();i++){
+            HomeActivity.App app=selected.get(i);Drawable icon;
+            try{icon=futures.get(i).get();}catch(Exception unavailable){icon=new QuickControlIcon("app-window");}
+            result.add(new Target(app.pkg,app.label,false,true,icon));
+        }
+        return result;
+    }
+    private List<Target> inputTargets(String saved,boolean tested)throws Exception{return inputTargets(ui,store,saved,tested);}
+    private static List<Target> inputTargets(Context context,BootAppStore store,String saved,boolean tested)throws Exception{
+        List<Target> result=new ArrayList<>();
+        List<HdmiTarget> inputs=HdmiTarget.available(context);HdmiTarget paired=HdmiTarget.decode(saved);boolean pairedFound=false;
+        for(HdmiTarget input:inputs){boolean matches=paired!=null&&paired.matches(input);pairedFound|=matches;result.add(new Target("hdmi:"+(matches?saved:input.encode()),matches?store.watchLabel():input.label,true,matches&&tested&&paired.prepare(context)!=null));}
+        if(paired!=null&&!pairedFound)result.add(new Target("hdmi:"+saved,paired.label,true,tested&&paired.prepare(context)!=null));
         if(inputs.isEmpty()&&paired==null)for(int i=1;i<=3;i++)result.add(new Target("unavailable-hdmi-"+i,"HDMI "+i,true,false));
         return result;
     }
@@ -125,7 +194,7 @@ final class BootToolsSheet {
         else if(loading)note(sheet.body,"正在读取开机目标…",14.464f,23.8656f,0,0);
         else grid();
         if(!error.isEmpty()){TextView problem=text(error,15.36f,23.04f,UiPalette.TEXT);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(12.8f);sheet.body.addView(problem,lp);}
-        focus=target;restoreFocus();
+        focus=target;restoreFocus();ManagementUi.performanceAction(loading?"boot_render_loading":"boot_render_grid");
     }
     private void grid(){
         String saved=current();
@@ -244,5 +313,5 @@ final class BootToolsSheet {
     void save(Bundle state){if(!open())return;Bundle value=new Bundle();value.putString("focus",focus);value.putString("pending",pending);value.putString("expected",expected);value.putString("error",error);state.putBundle("boot-tools",value);}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("boot-tools");if(value==null)return;focus=value.getString("focus","boot-home");pending=value.getString("pending");expected=value.getString("expected","");error=value.getString("error","");create();}
     void close(){if(sheet!=null)sheet.dialog.dismiss();}
-    void destroy(){PhoneSettingsSession.get(ui).forgetConfiguration(phoneChanged);destroyed=true;++generation;if(inputTask!=null)inputTask.cancel(true);if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}main.removeCallbacksAndMessages(null);worker.shutdown();inputWorker.shutdown();}
+    void destroy(){PhoneSettingsSession.get(ui).forgetConfiguration(phoneChanged);destroyed=true;++generation;if(inputTask!=null)inputTask.cancel(true);if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}main.removeCallbacksAndMessages(null);worker.shutdown();inputWorker.shutdown();iconWorker.shutdownNow();}
 }

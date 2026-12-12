@@ -100,6 +100,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private volatile long packageRevision;
     private volatile long previewCatalogRevision=-1;
     private volatile Map<String,App> previewCatalog=Collections.emptyMap();
+    private volatile List<App> bootCatalogOrder=Collections.emptyList();
     private Map<String,?> appliedDesktopValues;
     private String dockGeometryKey="";private DockLayout[] dockGeometries;
     private DockLayout renderedDockGeometry;
@@ -966,7 +967,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     static class App {
         String pkg,label,artworkKey,coverKey; List<App> members; AppFolderArtwork.Shape folderShape,gridFolderShape; Bitmap compactBanner,gridBanner,gridCompactBanner; ComponentName component; Bitmap banner; int color; boolean libraryCover,trialArtwork,trialReported;
+        ResolveInfo info; boolean system;
     }
+    static List<App> bootCatalog(){HomeActivity home=liveHome.get();if(home==null||UiCompat.destroyed(home))return null;List<App> value=home.bootCatalogOrder;return value.isEmpty()?null:new ArrayList<>(value);}
 
     private HomeCatalogRefresh.Input catalogInput(){
         return new HomeCatalogRefresh.Input(new DockStore(this).load(),new HomeOrderStore(this).displaySignature(),
@@ -987,8 +990,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         boolean trial=custom&&!grouped&&recovery.trial(pkg,coverKey);
         key+=":cover:"+coverKey+(recovery==null?"":trial?":trial":custom?":confirmed":":stock");
         App cached=artworkCache.get(key);
-        if(cached!=null){cached.label=entry.label;freshCache.put(key,cached);return cached;}
-        App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;
+        if(cached!=null){cached.label=entry.label;cached.info=info;cached.system=systemApp(info);freshCache.put(key,cached);return cached;}
+        App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;app.info=info;app.system=systemApp(info);
         app.component=new ComponentName(pkg,info.activityInfo.name);
         if(recovery==null){
             app.libraryCover=covers.contain(pkg);app.banner=AppArtwork.load(this,info,true,artworkSource);
@@ -1006,6 +1009,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         freshCache.put(key,app);
         return app;
     }
+    private static boolean systemApp(ResolveInfo info){return info!=null&&info.activityInfo!=null&&info.activityInfo.applicationInfo!=null&&(info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0;}
 
     private boolean parallelArtwork(){
         if(Build.VERSION.SDK_INT<23||Runtime.getRuntime().availableProcessors()<2)return false;
@@ -1150,7 +1154,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 HashMap<String,App> byId=new HashMap<>();for(App app:found)byId.put(app.pkg,app);
                 for(String id:HomeAppCatalog.gridIds(gridOrder,pinned,desktopSettings.appearance("dock-limit"),homeAppsVisible,desktopSettings.effectiveHideHomeAppsOnSecondScreen()))nextApps.add(byId.get(id));
                 if(folderOverlay!=null)folderOverlay.refresh(byId.get(folderOverlay.folderId()));
-                previewCatalog=Collections.unmodifiableMap(new HashMap<>(byId));previewCatalogRevision=packageRevision;homeHeader.refreshFolderShortcut();
+                previewCatalog=Collections.unmodifiableMap(new HashMap<>(byId));bootCatalogOrder=Collections.unmodifiableList(new ArrayList<>(found));previewCatalogRevision=packageRevision;homeHeader.refreshFolderShortcut();
                 // Keep an actionable empty state on HOME, without saving it as a pinned app.
                 if(homeAppsVisible&&nextDock.isEmpty()){
                     App add=new App();add.pkg=ADD_DOCK_ENTRY;add.label=tr("添加常用应用","Add favorite apps");
@@ -2482,7 +2486,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         KeySounds.play(this,KeySoundPolicy.CONFIRM);
     }
     private void openHomeTools(boolean buttons,String id){openHomeTools(buttons,id,false);}
-    private void openHomeTools(boolean buttons,String id,boolean fromQuick){if(!buttons&&id.isEmpty()){showQuickControls(null,"");return;}saveFocus();leaveHome(()->startActivityForResult(settingsIntent(HomeToolsActivity.class).putExtra("mode",buttons?"buttons":"control").putExtra("home-button",id).putExtra("chinese",chinese).putExtra("inline-quick-origin",fromQuick),HomeToolsActivity.REQUEST));}
+    private void openHomeTools(boolean buttons,String id,boolean fromQuick){if(!buttons&&id.isEmpty()){showQuickControls(null,"");return;}if("boot".equals(id))ManagementUi.performanceAction("boot_entry");saveFocus();leaveHome(()->startActivityForResult(settingsIntent(HomeToolsActivity.class).putExtra("mode",buttons?"buttons":"control").putExtra("home-button",id).putExtra("chinese",chinese).putExtra("inline-quick-origin",fromQuick),HomeToolsActivity.REQUEST));}
     private void showQuickControls(Bundle saved,String focus){
         if(quickControls!=null)return;ManagementUi.performanceAction("quick_controls");cancelInputWork();cancelConfirm();cancelFocusRestore("quick_controls");screensaver.pause();
         if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();int control=homeButtonIndex("control");row=control>=0?-1:0;if(control>=0)topColumn=control;focusCurrent(false);saveFocus();
