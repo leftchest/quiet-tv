@@ -42,6 +42,14 @@ def java_home():
     raise SystemExit('未找到 JDK 21，请先设置 JAVA_HOME')
 
 
+def gradle_home():
+    configured = os.environ.get('GRADLE_USER_HOME')
+    if configured:
+        return Path(configured)
+    local = Path('/private/tmp/quiet-android-env/gradle-home')
+    return local if local.is_dir() else None
+
+
 def apksigner(sdk):
     candidates = sorted((sdk / 'build-tools').glob('*/apksigner'))
     if not candidates:
@@ -119,11 +127,14 @@ def main():
     sdk = sdk_dir()
     java = java_home()
     signer = apksigner(sdk)
+    os.environ['JAVA_HOME'] = str(java)
+    os.environ['ANDROID_HOME'] = str(sdk)
+    os.environ['ANDROID_SDK_ROOT'] = str(sdk)
+    os.environ['PATH'] = str(java / 'bin') + os.pathsep + os.environ.get('PATH', '')
     env = os.environ.copy()
-    env['JAVA_HOME'] = str(java)
-    env['ANDROID_HOME'] = str(sdk)
-    env['ANDROID_SDK_ROOT'] = str(sdk)
-    env['PATH'] = str(java / 'bin') + os.pathsep + env.get('PATH', '')
+    gradle = gradle_home()
+    if gradle is not None:
+        env['GRADLE_USER_HOME'] = str(gradle)
 
     ARCHIVE.mkdir(parents=True, exist_ok=True)
     log_path = ARCHIVE / f'release-{build_number}.log'
