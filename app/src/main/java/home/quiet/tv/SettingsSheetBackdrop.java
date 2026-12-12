@@ -161,6 +161,16 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
         boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
+        QuickControlGlass.Prepared warm=liquidPanel?preparedGlass:null;
+        if(warm!=null&&warm.soft!=null&&warm.sharp!=null&&!warm.sharp.isRecycled()&&!warm.soft.isRecycled()){
+            if(glass==null)glass=QuickControlGlass.panel(null,bodyDiffusion);
+            glass.applyPrepared(warm);
+            prepared=true;
+            invalidateSelf();
+            Runnable notify=pendingReady;pendingReady=null;
+            if(notify!=null)notify.run();
+            return;
+        }
         Bitmap page=null;
         boolean preparedPage=false;
         if(glassStyle.mode()==GlassStyle.Mode.LIQUID&&settingsPage!=null&&!light){

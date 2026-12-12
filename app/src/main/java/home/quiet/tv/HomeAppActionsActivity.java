@@ -49,8 +49,12 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private AppFolderSheets folderSheets;
     private AppRenameSheet renameSheet;
     private final HashMap<String,Bitmap> pictures=new HashMap<>();
+    private LinkedHashMap<String,ResolveInfo> launchable;
+    private AppOperations operations;
+    private String packageProtection,hidingProtection;
     @Override boolean unifiedSettings(){return true;}
     @Override boolean loadWallpaper(){return false;}
+    @Override boolean managementChrome(){return false;}
     @Override void drawSheetBackdrop(Canvas canvas){if(backdrop==null||!GlassStyle.get(this).rendering())canvas.drawColor(0xe6000000);else canvas.drawBitmap(backdrop,null,new RectF(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),new Paint(3));}
     @Override public void glassChanged(boolean samplingChanged){super.glassChanged(samplingChanged);if(menuBox!=null)menuBox.invalidate();if(stage!=null)stage.invalidate();}
     @Override public void onCreate(Bundle state){
@@ -113,20 +117,25 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private AppRepository.App metadata(String id){
         if(id.startsWith("quiet:"))return null;
-        try{ApplicationInfo info=getPackageManager().getApplicationInfo(id,0);AppRepository.App app=new AppRepository.App();app.pkg=id;app.label=name(id);
-            app.originalName=info.loadLabel(getPackageManager()).toString();
+        try{PackageManager manager=getPackageManager();ApplicationInfo info=manager.getApplicationInfo(id,0);
+            String original=info.loadLabel(manager).toString();
+            AppRepository.App app=new AppRepository.App();app.pkg=id;app.label=new AppNameStore(this).display(id,original);
+            app.originalName=original;
             app.system=(info.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
-            app.installed=AppAvailability.installed(getPackageManager(),info);app.enabled=app.installed&&info.enabled;
+            app.installed=AppAvailability.installed(manager,info);app.enabled=app.installed&&info.enabled;
             app.metadataKnown=true;
             return app;
         }catch(PackageManager.NameNotFoundException e){return null;}
     }
-    private String protection(){AppRepository.App app=metadata(pkg);return app==null?"保留桌面管理入口":new AppOperations(this).protection(app);}
+    private String protection(){AppRepository.App app=metadata(pkg);return app==null?"保留桌面管理入口":packageProtection(app,operations());}
     private boolean canHide(){
         return canHide(metadata(pkg));
     }
     private boolean canHide(AppRepository.App app){
-        return app!=null && app.installed && new AppOperations(this).hidingProtection(app).isEmpty() && new ChildModeStore(this).hideEligible(pkg) && new HomeAppCatalog(this).launchable().containsKey(pkg);
+        return canHide(app,launchable(),hidingProtection(app,operations()));
+    }
+    private boolean canDisable(AppRepository.App app){
+        return canDisable(app,packageProtection(app,operations()));
     }
     private void content(String page,String title){
         pickerLoading=false;
@@ -277,26 +286,29 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private List<AppActionCatalog.Action> availableAppActions(AppRepository.App app){
         ArrayList<AppActionCatalog.Action> actions=new ArrayList<>();
         if(app==null)return actions;
+        LinkedHashMap<String,ResolveInfo> launchable=launchable();
+        AppOperations operations=operations();
+        String packageProtection=packageProtection(app,operations),hidingProtection=hidingProtection(app,operations);
         for(AppActionCatalog.Action action:AppActionCatalog.ORDER){
             boolean available;
             switch(action){
                 case BOOT:
-                    available=canBoot(app);
+                    available=canBoot(app,launchable);
                     break;
                 case COVER:
-                    available=canCover(app);
+                    available=canCover(app,launchable);
                     break;
                 case RENAME:
                     available=canRename(app);
                     break;
                 case VISIBILITY:
-                    available=canHide(app);
+                    available=canHide(app,launchable,hidingProtection);
                     break;
                 case ENABLED:
-                    available=canDisable(app);
+                    available=canDisable(app,packageProtection);
                     break;
                 case INSTALL:
-                    available=canUninstall(app);
+                    available=canUninstall(app,packageProtection);
                     break;
                 default:
                     available=false;
@@ -304,6 +316,22 @@ public final class HomeAppActionsActivity extends ManagementUi {
             if(available)actions.add(action);
         }
         return actions;
+    }
+    private LinkedHashMap<String,ResolveInfo> launchable(){
+        if(launchable==null)launchable=new HomeAppCatalog(this).launchable();
+        return launchable;
+    }
+    private AppOperations operations(){
+        if(operations==null)operations=new AppOperations(this);
+        return operations;
+    }
+    private String packageProtection(AppRepository.App app,AppOperations operations){
+        if(packageProtection==null)packageProtection=operations.protection(app);
+        return packageProtection;
+    }
+    private String hidingProtection(AppRepository.App app,AppOperations operations){
+        if(hidingProtection==null)hidingProtection=operations.hidingProtection(app);
+        return hidingProtection;
     }
     private void appManagementOptions(List<AppActionCatalog.Action> actions){
         for(AppActionCatalog.Action action:actions){
@@ -329,22 +357,25 @@ public final class HomeAppActionsActivity extends ManagementUi {
             }
         }
     }
-    private boolean canBoot(AppRepository.App app){
-        return app.installed&&app.enabled&&new BootAppStore(this).launchIntent(pkg)!=null;
+    private boolean canBoot(AppRepository.App app,Map<String,ResolveInfo> launchable){
+        return app.installed&&app.enabled&&new BootAppStore(this).selectable(pkg)&&BootAppStore.launchIntent(launchable.get(pkg))!=null;
     }
-    private boolean canCover(AppRepository.App app){
-        return app.installed&&AppCoverPolicy.allowed(this,pkg);
+    private boolean canCover(AppRepository.App app,Map<String,ResolveInfo> launchable){
+        return AppCoverPolicy.allowed(this,app,launchable.containsKey(pkg));
     }
     private boolean canRename(AppRepository.App app){
         return app.installed&&AppNameStore.allowed(this,app);
     }
-    private boolean canDisable(AppRepository.App app){
-        if(!app.installed||!app.enabled||app.system||!new AppOperations(this).protection(app).isEmpty())return false;
+    private boolean canDisable(AppRepository.App app,String protection){
+        if(!app.installed||!app.enabled||app.system||!protection.isEmpty())return false;
         ManagementAdb management=ManagementAdb.existing();
         return management!=null&&management.adb.connected();
     }
-    private boolean canUninstall(AppRepository.App app){
-        return app.installed&&!app.system&&!pkg.startsWith("quiet:")&&new AppOperations(this).protection(app).isEmpty();
+    private boolean canUninstall(AppRepository.App app,String protection){
+        return app.installed&&!app.system&&!pkg.startsWith("quiet:")&&protection.isEmpty();
+    }
+    private boolean canHide(AppRepository.App app,Map<String,ResolveInfo> launchable,String protection){
+        return app!=null && app.installed && protection.isEmpty() && new ChildModeStore(this).hideEligible(pkg) && launchable.containsKey(pkg);
     }
     private void menuDivider(){
         View line=new View(this);

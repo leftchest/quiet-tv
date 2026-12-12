@@ -13,6 +13,10 @@ final class AppCoverPolicy {
             return AppAvailability.installed(context.getPackageManager(),info)&&info.enabled&&new HomeAppCatalog(context).find(pkg)!=null;
         }catch(PackageManager.NameNotFoundException|SecurityException|IllegalArgumentException e){return false;}
     }
+    static boolean allowed(Context context,AppRepository.App app,boolean launchable){
+        return app!=null&&app.installed&&app.enabled&&launchable
+            &&AppCoverStore.packageName(app.pkg)&&!ownReadOnly(context,app.pkg);
+    }
     static final class ShapeChanged extends java.io.IOException {
         ShapeChanged(){super("桌面图标形状已变化或与所选图标不同，请按当前桌面形状重新预览 / Preview again using the current desktop icon shape");}
     }
