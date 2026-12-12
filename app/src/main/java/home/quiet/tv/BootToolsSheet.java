@@ -13,10 +13,11 @@ import java.util.concurrent.*;
 /** The quick tool edits the existing single startup destination without launching it. */
 final class BootToolsSheet {
     private static final int COLUMNS=4;
+    private static final int FIRST_FRAME_ICONS=13;
     private static final class Target {
         final String id,label;
         final boolean hdmi,available;
-        final Drawable icon;
+        Drawable icon;
         Target(String id,String label,boolean hdmi,boolean available){this(id,label,hdmi,available,null);}
         Target(String id,String label,boolean hdmi,boolean available,Drawable icon){this.id=id;this.label=label;this.hdmi=hdmi;this.available=available;this.icon=icon;}
     }
@@ -30,6 +31,9 @@ final class BootToolsSheet {
     private final List<Target> targets=new ArrayList<>();
     private final List<Target> apps=new ArrayList<>();
     private final List<Target> inputs=new ArrayList<>();
+    private final Map<String,ImageView> iconViews=new HashMap<>();
+    private List<String> deferredIds;
+    private List<Future<Drawable>> deferredIcons;
     private ManagementUi.Sheet sheet;
     private View origin;
     private Button close;
@@ -94,7 +98,7 @@ final class BootToolsSheet {
         sheet.dialog.getWindow().getDecorView().postOnAnimation(()->ManagementUi.performanceAction("boot_sheet_frame"));
     }
     private void load(){
-        if(!open())return;int version=++generation;appsReady=false;if(targets.size()<=1&&!loading){loading=true;render();}String saved=store.watchTarget();boolean tested=store.tested();
+        if(!open())return;int version=++generation;appsReady=false;deferredIds=null;deferredIcons=null;if(targets.size()<=1&&!loading){loading=true;render();}String saved=store.watchTarget();boolean tested=store.tested();
         ManagementUi.performanceAction("boot_targets_start");
         if(inputTask!=null)inputTask.cancel(true);
         Future<List<Target>> inputsFuture=inputWorker.submit(()->inputTargets(saved,tested));inputTask=inputsFuture;
@@ -109,7 +113,7 @@ final class BootToolsSheet {
         worker.execute(()->{
             List<Target> result=new ArrayList<>();String failure="";
             try{
-                if(reused!=null){result.addAll(appTargets(ui,reused,iconWorker,store));ManagementUi.performanceAction("boot_catalog_reused");}
+                if(reused!=null){result.addAll(appTargets(version,reused));ManagementUi.performanceAction("boot_catalog_reused");}
                 else{
                     List<HomeAppCatalog.Entry> entries=new HomeAppCatalog(ui).load(Collections.emptyList());
                     ManagementUi.performanceAction("boot_catalog_loaded");
@@ -118,7 +122,7 @@ final class BootToolsSheet {
                 ManagementUi.performanceAction("boot_targets_apps");
             }catch(Exception unavailable){failure="部分开机目标读取失败，请重新打开后重试";}
             List<Target> found=result;String message=failure;
-            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_ready");appsReady=true;apps.clear();apps.addAll(found);if(!message.isEmpty())error=message;finishUpdate();});
+            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_ready");appsReady=true;apps.clear();apps.addAll(found);if(!message.isEmpty())error=message;finishUpdate();startDeferred(version);});
         });
     }
     private void finishUpdate(){
@@ -150,18 +154,43 @@ final class BootToolsSheet {
         }
         return result;
     }
-    private static List<Target> appTargets(Context context,List<HomeActivity.App> apps,ExecutorService icons,BootAppStore store)throws Exception{
+    private List<Target> appTargets(int version,List<HomeActivity.App> apps)throws Exception{
         List<HomeActivity.App> selected=new ArrayList<>();
         for(HomeActivity.App app:apps)if(app.info!=null&&app.component!=null&&!app.system&&store.selectable(app.pkg))selected.add(app);
         List<Future<Drawable>> futures=new ArrayList<>();
-        for(HomeActivity.App app:selected)futures.add(icons.submit(()->AppArtwork.applicationIcon(context,app.info)));
+        for(HomeActivity.App app:selected)futures.add(iconWorker.submit(()->AppArtwork.applicationIcon(ui,app.info)));
+        int firstFrame=Math.min(FIRST_FRAME_ICONS,selected.size());
         List<Target> result=new ArrayList<>();
         for(int i=0;i<selected.size();i++){
-            HomeActivity.App app=selected.get(i);Drawable icon;
-            try{icon=futures.get(i).get();}catch(Exception unavailable){icon=new QuickControlIcon("app-window");}
+            HomeActivity.App app=selected.get(i);Drawable icon=null;
+            if(i<firstFrame){try{icon=futures.get(i).get();}catch(Exception unavailable){icon=new QuickControlIcon("app-window");}}
             result.add(new Target(app.pkg,app.label,false,true,icon));
         }
+        if(selected.size()>firstFrame){
+            deferredIds=new ArrayList<>();
+            deferredIcons=new ArrayList<>();
+            for(int i=firstFrame;i<selected.size();i++){deferredIds.add(selected.get(i).pkg);deferredIcons.add(futures.get(i));}
+        }
         return result;
+    }
+    private void startDeferred(int version){
+        List<String> ids=deferredIds;List<Future<Drawable>> futures=deferredIcons;deferredIds=null;deferredIcons=null;
+        if(ids==null||futures==null||ids.isEmpty())return;
+        iconWorker.execute(()->{
+            Map<String,Drawable> decoded=new HashMap<>();
+            for(int i=0;i<ids.size();i++){try{Drawable icon=futures.get(i).get();if(icon!=null)decoded.put(ids.get(i),icon);}catch(Exception unavailable){}}
+            if(!decoded.isEmpty())main.post(()->applyDeferredIcons(version,decoded));
+        });
+    }
+    private void applyDeferredIcons(int version,Map<String,Drawable> icons){
+        if(!open()||version!=generation)return;
+        for(Target target:apps){
+            Drawable icon=icons.get(target.id);
+            if(icon==null||target.icon!=null)continue;
+            target.icon=icon;
+            ImageView view=iconViews.get(tag(target));
+            if(view!=null)view.setImageDrawable(icon);
+        }
     }
     private List<Target> inputTargets(String saved,boolean tested)throws Exception{return inputTargets(ui,store,saved,tested);}
     private static List<Target> inputTargets(Context context,BootAppStore store,String saved,boolean tested)throws Exception{
@@ -176,7 +205,7 @@ final class BootToolsSheet {
     private void restoreFocus(){if(!open())return;String key=focus;sheet.body.post(()->{if(!open())return;View view=sheet.box.findViewWithTag(key);if(view==null||!view.isEnabled()||!view.isShown())view=loading?null:sheet.box.findViewWithTag("boot-home");if(view!=null){view.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});}
     private Target find(String id){for(Target value:targets)if(value.id.equals(id))return value;return null;}
     private void render(){
-        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(false);
+        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.actions.removeAllViews();iconViews.clear();sheet.settingsActions(false);
         Target chosen=pending==null?null:find(pending);
         boolean showWake=chosen==null&&store.appBoot();
         wakeRow.setVisibility(showWake?View.VISIBLE:View.GONE);
@@ -224,6 +253,7 @@ final class BootToolsSheet {
             ImageView icon=new ImageView(ui);icon.setDuplicateParentStateEnabled(true);
             if(target.icon!=null)icon.setImageDrawable(target.icon);
             else icon.setImageDrawable(new QuickControlIcon(target.hdmi?"plugs":target.id.isEmpty()?"left-desktop":"app-window"));
+            iconViews.put(tag(target),icon);
             plate.addView(icon,new FrameLayout.LayoutParams(ui.px(31),ui.px(31),Gravity.CENTER));
             if(selected){
                 ImageView check=new ImageView(ui);check.setDuplicateParentStateEnabled(true);
