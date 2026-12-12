@@ -194,7 +194,7 @@ final class HomeHeaderView extends FrameLayout {
                 add(information,timeRow,-1,64,3);add(timeRow,clockHost,-2,-1,0);add(timeRow,divider,1,28,0);LinearLayout.LayoutParams dp=(LinearLayout.LayoutParams)divider.getLayoutParams();dp.leftMargin=px(16);dp.rightMargin=px(16);
                 detach(dateColumn);timeRow.addView(dateColumn,new LinearLayout.LayoutParams(0,-1,1));
             }
-            add(information,quote,gallery?420:390,-2,18);
+            add(information,quote,480,-2,18);
             quote.centered(gallery);
             FrameLayout.LayoutParams textPosition=(FrameLayout.LayoutParams)clock.getLayoutParams();textPosition.width=gallery?-1:-2;clock.setLayoutParams(textPosition);
             arranged=arrangement;

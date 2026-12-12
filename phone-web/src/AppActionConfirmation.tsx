@@ -18,7 +18,7 @@ const descriptions:Record<string,string>={
 };
 const confirmLabels:Record<string,string>={open:'打开应用',restoreCover:'确认恢复',boot:'设为开机应用',hide:'确认隐藏',show:'恢复显示',dockAdd:'添加到首页',dockRemove:'确认移除',UNINSTALL:'确认卸载',systemUninstall:'确认卸载',DISABLE:'确认停用',ENABLE:'确认启用',RESTORE:'确认恢复'};
 const actionTitles:Record<string,string>={
-  cover:'更换图标', dockAdd:'添加到首页', dockRemove:'移除首页位置',
+  cover:'更换图标', dockAdd:'添加到首页', dockRemove:'移除首页',
   DISABLE:'停用应用', UNINSTALL:'卸载应用',
 };
 export function applicationActionTitle(action:ApplicationAction){return actionTitles[action.id]||action.title;}

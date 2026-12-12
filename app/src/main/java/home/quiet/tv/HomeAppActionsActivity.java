@@ -232,7 +232,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         DockStore dock=new DockStore(this);
         boolean canAdd=dock.loadAvailable().size()<dock.capacity();
         if(AppFolderStore.isFolder(pkg)){
-            Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{
+            Button home=option(fromDock?"移除首页":"添加到首页",fromDock?"pin-off":"pin",()->{
                 if(fromDock)unpin();else pin(pkg);
             });
             home.setEnabled(fromDock||canAdd);
@@ -245,7 +245,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         if(fromDock){
             option(REPLACE_APP,"replace",()->picker(true,true));
             option(ADD_APP,"plus",()->picker(true,false)).setEnabled(canAdd);
-            option("移除首页位置","pin-off",this::unpin);
+            option("移除首页","pin-off",this::unpin);
         }
         AppRepository.App app=metadata(pkg);
         List<AppActionCatalog.Action> actions=availableAppActions(app);
