@@ -21,7 +21,7 @@ export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
   secondBlur:'FocusIcon',secondBrightness:'SunIcon',secondFade:'HourglassIcon',
   showGreeting:'MessageCircleIcon',showAvatar:'PersonIcon',showTime:'ClockIcon',
   clockStyle:'WatchIcon',showSeconds:'TimerIcon',showDate:'NotebookIcon',showLunarDate:'MoonIcon',
-  quickControlVisibility:'MixerHorizontalIcon',showHomeQuote:'QuoteIcon',showScreensaverQuote:'QuoteIcon',
+  quickControlVisibility:'MixerHorizontalIcon',showHomeQuote:'QuoteIcon',showForecast:'SunIcon',showScreensaverQuote:'QuoteIcon',
   homeApps:'PanelsTopLeftIcon',appNames:'ReaderIcon',appFocusStyle:'FocusIcon',secondAppFocusStyle:'FocusIcon',iconSize:'ScalingIcon',iconShape:'CircleIcon',
   dockLimit:'GridCheckIcon',secondFollowHome:'HomeIcon',secondGridLimit:'PanelsTopLeftIcon',secondShape:'CircleIcon',dockScale:'MoveHorizontalIcon',dockMagnify:'PlusIcon',
   dockMagnification:'MaximizeIcon',dockBackground:'RectangleHorizontalIcon',

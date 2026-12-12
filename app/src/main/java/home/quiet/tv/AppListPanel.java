@@ -239,6 +239,7 @@ final class AppListPanel extends ManagementPanel {
         if(reading)busy=false;
         reading=false;
         updateRefresh();
+        artworkCache.evictAll();
         super.onStop();
     }
     private void closeAppDialogs(){

@@ -49,7 +49,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private final float unit,screenWidth,screenHeight;
     private final int[] position=new int[2];
     private final Handler main=new Handler(Looper.getMainLooper());
-    private boolean followFocus,watchingFocus,windowFocused,refreshOnHostBlur;
+    private boolean followFocus,watchingFocus,windowFocused,refreshOnHostBlur,liquidBusy,liquidPending;
     private final ViewTreeObserver.OnPreDrawListener focus=this::windowFrame;
     // Legacy controls may not invalidate on window focus; keep the first capture pending until it arrives.
     private boolean windowFrame(){
@@ -81,7 +81,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     // Plain dialogs and AlertDialogs keep their layouts/listeners; observe their window through the panel.
     void followWindowFocus(){followFocus=true;if(panel.getWindowToken()!=null)watchFocus();}
     private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(background!=null&&image==null&&sampling())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
-    void release(){if(glass!=null)glass.source(null,false);++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;edgeLens=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
+    void release(){if(glass!=null)glass.source(null,false);++generation;liquidBusy=false;liquidPending=false;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;edgeLens=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
     @Override public void glassChanged(boolean samplingChanged){
         if(alertDialog)ControlStyle.alertMessageColor(panel,glassStyle.mode()==GlassStyle.Mode.LIQUID);
         boolean nextRefracting=glassStyle.refracting();
@@ -160,6 +160,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         }
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
+        boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
         Bitmap page=null;
         boolean preparedPage=false;
         if(glassStyle.mode()==GlassStyle.Mode.LIQUID&&settingsPage!=null&&!light){
@@ -170,7 +171,6 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         // Sheets own and recycle their snapshots. Keep the page texture owned by the page.
         try{captured=page==null?snapshot():page.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
-        boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
         if(refractingSample||liquidPanel||sourceState!=null&&sourceState.preblurred()){
             HomePreviewCache cache=null;
             QuickControlGlass.Prepared ready=null;

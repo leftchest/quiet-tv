@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
 import org.json.*;
 
 /** Current-user display aliases only; package identities and original labels remain untouched. */
@@ -13,11 +15,18 @@ final class AppNameStore {
     static final String KEY="app-names";
     static final int MAX_LENGTH=20;
     private final SharedPreferences preferences;
+    private String cachedSignature;
+    private JSONObject cachedAliases;
     AppNameStore(Context context){this(context.getSharedPreferences("dock",0));}
     AppNameStore(SharedPreferences preferences){this.preferences=preferences;}
     String signature(){return preferences.getString(KEY,"{}");}
-    String alias(String pkg){try{return new JSONObject(signature()).optString(pkg,"");}catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}}
-    JSONObject aliases(){try{return new JSONObject(signature());}catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}}
+    synchronized JSONObject aliases(){
+        String sig=signature();
+        if(sig.equals(cachedSignature)&&cachedAliases!=null)return cachedAliases;
+        try{JSONObject obj=new JSONObject(sig);cachedSignature=sig;cachedAliases=obj;return obj;}
+        catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}
+    }
+    String alias(String pkg){return aliases().optString(pkg,"");}
     String display(String pkg,String original){return display(pkg,original,aliases());}
     String display(String pkg,String original,JSONObject aliases){String value=aliases.optString(pkg,"");return value.isEmpty()?original:value;}
     static boolean allowed(Context context,AppRepository.App app){return AppCoverStore.packageName(app.pkg)&&app.installed&&app.metadataKnown&&!AppCoverPolicy.ownReadOnly(context,app.pkg);}

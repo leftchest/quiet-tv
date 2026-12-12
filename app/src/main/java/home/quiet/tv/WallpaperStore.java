@@ -23,6 +23,7 @@ final class WallpaperStore {
     private final Set<Runnable> dailyListeners=new HashSet<>();
     private MovieWallpaperCache movieCache;
     private final Map<String,Long> dailyRetry=new HashMap<>();
+    private final java.util.concurrent.ExecutorService persistWorker=new java.util.concurrent.ThreadPoolExecutor(0,1,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-wallpaper-persist");t.setDaemon(true);return t;});
     static synchronized WallpaperStore get(Context context) {
         if(instance==null) instance=new WallpaperStore(context.getApplicationContext());
         return instance;
@@ -61,6 +62,7 @@ final class WallpaperStore {
     synchronized String currentId() { return catalog.current; }
     synchronized boolean dailyMovieSelected(){return catalog.dailyMovieSelected();}
     synchronized boolean weatherEnabled() { return catalog.weather; }
+    synchronized boolean preferStaticWeather(){return catalog.preferStaticWeather;}
     synchronized String weatherQuality(){return catalog.weatherQuality;}
     synchronized void weatherQuality(String value)throws IOException{
         if(!WeatherPerformance.valid(value))throw new IllegalArgumentException();
@@ -172,8 +174,25 @@ final class WallpaperStore {
     }
     File preparedDestination(String id,boolean video){return mediaFile(id,video);}
     private void persist(WallpaperCatalog next) throws IOException {
+        persist(next,true);
+    }
+    private void persist(WallpaperCatalog next,boolean strictSync) throws IOException {
         FileOutputStream stream=null;
-        try { byte[] bytes=next.json().toString().getBytes(Charsets.UTF_8);stream=catalogFile.startWrite();stream.write(bytes);stream.getFD().sync();catalogFile.finishWrite(stream);stream=null;syncDirectory(directory);if(!java.util.Arrays.equals(bytes,catalogFile.readFully()))throw new IOException("Wallpaper write was not confirmed");catalog=next;WallpaperBackdropCache.retainPreparedImage(fixedBackdropImageKey());DiagnosticLog.info("wallpaper.saved","current="+next.current+" rotating="+next.rotating); }
+        try {
+            byte[] bytes=next.json().toString().getBytes(Charsets.UTF_8);
+            stream=catalogFile.startWrite();
+            stream.write(bytes);
+            if(strictSync)stream.getFD().sync();
+            catalogFile.finishWrite(stream);
+            stream=null;
+            if(strictSync){
+                syncDirectory(directory);
+                if(!java.util.Arrays.equals(bytes,catalogFile.readFully()))throw new IOException("Wallpaper write was not confirmed");
+            }
+            catalog=next;
+            WallpaperBackdropCache.retainPreparedImage(fixedBackdropImageKey());
+            DiagnosticLog.info("wallpaper.saved","current="+next.current+" rotating="+next.rotating);
+        }
         catch(JSONException|IOException e) { if(stream!=null) catalogFile.failWrite(stream); DiagnosticLog.error("wallpaper.save.failed",e);throw new IOException("Unable to save wallpaper settings",e); }
     }
     private static void syncDirectory(File dir){
@@ -197,23 +216,64 @@ final class WallpaperStore {
     }
     synchronized void select(String id) throws IOException { if(catalog.builtinHidden(id,false))throw new IOException("默认素材已移除，请重新选择");WallpaperCatalog next=catalog.copy();next.selectFixed(id);persist(next);manualVersion++;DesktopBackups.changed(); }
     synchronized void removeWeather()throws IOException{
-        if(!catalog.weather)return;String fallback=catalog.current;WallpaperCatalog.Entry entry=catalog.find(fallback);
-        if(entry==null||entry.video()||WallpaperCatalog.DAILY.equals(fallback)||entry.custom()&&(!file(fallback).isFile()||file(fallback).length()==0||!file(fallback).canRead()))fallback=WallpaperCatalog.DEFAULT;
+        if(!catalog.weather)return;
+        String fallback=fixedWeatherFallback(catalog.lastFixed)?catalog.lastFixed:
+            fixedWeatherFallback(catalog.lastLocal)?catalog.lastLocal:WallpaperCatalog.DEFAULT;
         WallpaperCatalog next=catalog.copy();next.selectFixed(fallback);persist(next);manualVersion++;DesktopBackups.changed();
     }
+    private boolean fixedWeatherFallback(String id){
+        WallpaperCatalog.Entry entry=catalog.find(id);
+        if(entry==null||entry.video()||WallpaperCatalog.DAILY.equals(id)||catalog.builtinHidden(id,false))return false;
+        File media=entry.custom()?file(id):null;
+        return media==null||media.isFile()&&media.length()>0&&media.canRead();
+    }
+    synchronized void applyWeatherComponent(String id)throws IOException{
+        if(!WeatherWallpaperMode.available(context,id))throw new IOException("天气壁纸组件暂不可用，请检查组件状态");
+        background("weather",catalog.current,catalog.rotationSeconds,catalog.weatherDayNight,
+            home.quiet.components.ComponentManifest.WEATHER_STATIC.equals(id));
+    }
     synchronized void background(String mode,String id,int seconds,boolean dayNight)throws IOException{
-        if("weather".equals(mode)&&!home.quiet.components.ComponentRepository.get(context).isReady("weather"))throw new IOException("需要先下载天气资源才能使用");
+        background(mode,id,seconds,dayNight,catalog.preferStaticWeather);
+    }
+    private void background(String mode,String id,int seconds,boolean dayNight,boolean preferStatic)throws IOException{
+        if("weather".equals(mode)&&!WeatherWallpaperMode.ready(context))throw new IOException(WeatherWallpaperMode.downloadHint(context));
         WallpaperCatalog next=catalog.copy();WallpaperCatalog.Entry item=next.find(id);if(item==null||next.builtinHidden(id,false))throw new IOException("背景素材已不可用，请重新选择");
         if(item.custom()){File media=file(id);if(!media.isFile()||media.length()==0||!media.canRead())throw new IOException("背景素材无法读取，请重新选择");}
         try{if("rotation".equals(mode)){next.rotation(item.video(),seconds,id);}
             else if("daily".equals(mode))next.select(WallpaperCatalog.DAILY);
-            else if("weather".equals(mode)){String fallback=item.video()?next.staticBeforeVideo:id;if(WallpaperCatalog.DAILY.equals(fallback))fallback=next.dailyFallback();next.select(fallback);next.weather=true;next.weatherDayNight=dayNight;next.sound=false;}
+            else if("weather".equals(mode)){String fallback=item.video()?next.staticBeforeVideo:id;if(WallpaperCatalog.DAILY.equals(fallback))fallback=next.dailyFallback();next.select(fallback);next.weather=true;next.weatherDayNight=dayNight;next.preferStaticWeather=preferStatic;next.sound=false;}
             else if("fixed".equals(mode)){if(WallpaperCatalog.DAILY.equals(id))throw new IOException("请选择固定壁纸");next.selectFixed(id);}else throw new IOException("背景方式无效");
         }catch(IllegalArgumentException error){throw new IOException(error.getMessage(),error);}persist(next);manualVersion++;DesktopBackups.changed();
     }
-    synchronized boolean failedVideo(String id,Set<String> failed)throws IOException{
+    synchronized void selectedRotation(List<String> ids,boolean saver)throws IOException{
+        for(String id:ids){
+            WallpaperCatalog.Entry item=catalog.find(id);
+            File source=item!=null&&item.custom()?mediaFile(id,item.video()):null;
+            if(item==null||source!=null&&(!source.isFile()||!source.canRead()||source.length()==0))
+                throw new PhoneSettingsServer.Rejected("素材已变化，请重新选择 / Select the media again");
+        }
+        try{
+            if(saver){
+                synchronized(screensavers){
+                    screensavers.save(screensavers.snapshot(catalog).selectedRotation(ids,catalog));
+                }
+            }else{
+                WallpaperCatalog next=catalog.copy();
+                next.selectedRotation(ids);
+                persist(next);manualVersion++;DesktopBackups.changed();
+            }
+        }catch(IllegalArgumentException e){throw new PhoneSettingsServer.Rejected(e.getMessage());}
+    }
+    synchronized boolean failedMedia(String id,Set<String> failed)throws IOException{
         WallpaperCatalog next=catalog.copy();String replacement=next.rotating?next.nextPlayableVideo(id,failed):null;
-        if(replacement==null)next.stopVideo();else{next.current=replacement;next.lastVideo=replacement;}persist(next);return replacement!=null;
+        if(replacement==null){
+            if(next.subset())next.selectFixed(WallpaperCatalog.DEFAULT);
+            else next.stopVideo();
+        }else{
+            next.current=replacement;
+            if(next.dynamic())next.lastVideo=replacement;
+        }
+        persist(next);return replacement!=null;
     }
     synchronized void stopVideo() throws IOException {WallpaperCatalog next=catalog.copy();next.stopVideo();persist(next);}
     synchronized void rotation(boolean video,int seconds,String start) throws IOException { WallpaperCatalog next=catalog.copy();next.rotation(video,seconds,start);persist(next);manualVersion++;DesktopBackups.changed(); }
@@ -223,8 +283,18 @@ final class WallpaperStore {
         if(catalog.rotationSeconds==seconds)return;
         WallpaperCatalog next=catalog.copy();
         next.rotationSeconds=seconds;
-        if(next.dynamic())next.videoRotationSeconds=seconds;else next.imageRotationSeconds=seconds;
+        if(next.imageInterval())next.imageRotationSeconds=seconds;else next.videoRotationSeconds=seconds;
         persist(next);manualVersion++;DesktopBackups.changed();
+    }
+    synchronized String advanceSelection(long version,Set<String> failed){
+        if(manualVersion!=version||!catalog.subset())return null;
+        String next=catalog.selection.next(catalog.current,failed);
+        if(next==null||next.equals(catalog.current))return null;
+        WallpaperCatalog changed=catalog.copy();
+        changed.current=next;
+        if(changed.dynamic())changed.lastVideo=next;
+        publishRotation(changed,version);
+        return next;
     }
     synchronized boolean advanceVideo(String id,long expectedVersion)throws IOException{
         if(manualVersion!=expectedVersion||!catalog.rotating||!catalog.dynamic())return false;
@@ -234,10 +304,29 @@ final class WallpaperStore {
         if(manualVersion!=expectedVersion||!catalog.rotating||catalog.dynamic())return null;
         WallpaperCatalog next=catalog.copy();next.next();persist(next);return next.current;
     }
+    synchronized String advanceImageAsync(long expectedVersion){
+        if(manualVersion!=expectedVersion||!catalog.rotating||catalog.dynamic())return null;
+        WallpaperCatalog next=catalog.copy();next.next();
+        publishRotation(next,expectedVersion);
+        return next.current;
+    }
+    private void publishRotation(WallpaperCatalog next,long expectedVersion){
+        catalog=next;
+        WallpaperBackdropCache.retainPreparedImage(fixedBackdropImageKey());
+        persistWorker.execute(()->{
+            try{
+                synchronized(WallpaperStore.this){
+                    if(manualVersion!=expectedVersion||catalog!=next)return;
+                    persist(catalog,false);
+                }
+            }catch(IOException ignored){}
+        });
+    }
     synchronized void builtinVisible(boolean saver,boolean visible)throws IOException{
         if(catalog.builtinHidden(WallpaperCatalog.BUILTIN,saver)==!visible)return;
         WallpaperCatalog next=catalog.copy();next.builtinHidden(saver,!visible);
         persist(next);
+        if(saver)screensavers.reconcile(next);
         manualVersion++;DesktopBackups.changed();
     }
     synchronized void remove(String id) throws IOException {
@@ -355,7 +444,7 @@ final class WallpaperStore {
     synchronized boolean toggleScreensaverSound()throws IOException{
         synchronized(screensavers){
             ScreensaverSettings saver=screensavers.snapshot(catalog);
-            if(!saver.video(catalog))return false;
+            if(!saver.hasVideo(catalog))return false;
             screensavers.save(saver.sound(!saver.sound));
             return true;
         }

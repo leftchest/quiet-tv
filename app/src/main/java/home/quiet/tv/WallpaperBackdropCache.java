@@ -48,14 +48,14 @@ final class WallpaperBackdropCache {
         for(int i=0;i<WEATHER_PERIODS.length;i++)weatherFiles[i]=new AtomicFile(new File(context.getFilesDir(),"weather-backdrop-"+WEATHER_PERIODS[i].toLowerCase(java.util.Locale.ROOT)));
     }
     static String key(WallpaperStore store,String id,int width,int height){return imagePrefix(store.imageKey(id))+width+"x"+height;}
-    Picture read(String key,boolean glass){synchronized(WallpaperBackdropCache.class){
+    Picture read(String key,boolean glass){
         try(DataInputStream input=new DataInputStream(file.openRead())){
             if(!key.equals(input.readUTF()))return null;
             Bitmap image=readBitmap(input,MAX_EDGE),blur=glass?readBitmap(input,320):null;
             return new Picture(image,blur);
         }catch(FileNotFoundException ignored){return null;}
         catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached cover unreadable");return null;}
-    }}
+    }
     private static int weatherSlot(String period){for(int i=0;i<WEATHER_PERIODS.length;i++)if(WEATHER_PERIODS[i].equals(period))return i;return -1;}
     Picture readWeather(String period,String follow){synchronized(WallpaperBackdropCache.class){
         int slot=weatherSlot(period);if(slot<0)return null;
@@ -70,7 +70,7 @@ final class WallpaperBackdropCache {
         FileOutputStream stream=null;
         try{
             stream=weatherFiles[slot].startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG);
+            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);
             output.flush();weatherFiles[slot].finishWrite(stream);
         }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)weatherFiles[slot].failWrite(stream);DiagnosticLog.info("wallpaper.weather_cover.save_failed","previous cover retained");}
     }}
@@ -95,13 +95,13 @@ final class WallpaperBackdropCache {
         FileOutputStream stream=null;
         try{
             stream=file.startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG);writeBitmap(output,blur,Bitmap.CompressFormat.PNG);
+            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
             output.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)file.failWrite(stream);DiagnosticLog.info("wallpaper.backdrop.save_failed","previous cover retained");}
     }}
-    private static void writeBitmap(DataOutputStream output,Bitmap bitmap,Bitmap.CompressFormat format)throws IOException{
+    private static void writeBitmap(DataOutputStream output,Bitmap bitmap,Bitmap.CompressFormat format,int quality)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-        if(!bitmap.compress(format,92,bytes))throw new IOException("Unable to encode cover");
+        if(!bitmap.compress(format,quality,bytes))throw new IOException("Unable to encode cover");
         output.writeInt(bytes.size());bytes.writeTo(output);
     }
 }

@@ -39,12 +39,21 @@ final class HomeAppCatalog {
         }
         return result;
     }
+    private static volatile JSONObject cachedLauncherConfig;
+    private static JSONObject launcherConfig(Context context){
+        JSONObject current=cachedLauncherConfig;
+        if(current!=null)return current;
+        synchronized(HomeAppCatalog.class){
+            if(cachedLauncherConfig!=null)return cachedLauncherConfig;
+            try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
+                cachedLauncherConfig=new JSONObject(out.toString("UTF-8"));
+                return cachedLauncherConfig;
+            }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+        }
+    }
     ArrayList<Entry> load(List<String> pinned,boolean hiddenApps){
-        JSONObject config;
-        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
-            config=new JSONObject(out.toString("UTF-8"));
-        }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+        JSONObject config=launcherConfig(context);
         HashSet<String> hidden=new HashSet<>();JSONArray values=config.optJSONArray("hidden");
         if(values!=null)for(int i=0;i<values.length();i++)hidden.add(values.optString(i));
         PackageManager pm=context.getPackageManager();LinkedHashMap<String,ResolveInfo> choices=launchable();

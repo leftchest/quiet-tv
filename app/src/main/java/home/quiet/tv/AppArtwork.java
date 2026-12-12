@@ -21,6 +21,9 @@ final class AppArtwork {
         Bitmap artwork=confirmedCustom(context,info.activityInfo.packageName);
         return artwork!=null?artwork:load(context,info,false,null);
     }
+    static Bitmap load(Context context,ResolveInfo info,long lastUpdateTime){
+        return load(context,info);
+    }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom){
         return load(context,info,allowCustom,null);
     }
@@ -157,7 +160,7 @@ final class AppArtwork {
 
     private static Drawable resource(PackageManager pm,ApplicationInfo app,int id){
         if(id==0)return null;
-        try{return Build.VERSION.SDK_INT>=15?pm.getResourcesForApplication(app).getDrawableForDensity(id,android.util.DisplayMetrics.DENSITY_XXXHIGH):pm.getResourcesForApplication(app).getDrawable(id);}
+        try{return Build.VERSION.SDK_INT>=15?pm.getResourcesForApplication(app).getDrawableForDensity(id,android.util.DisplayMetrics.DENSITY_XXHIGH):pm.getResourcesForApplication(app).getDrawable(id);}
         catch(PackageManager.NameNotFoundException|android.content.res.Resources.NotFoundException|SecurityException e){return null;}
     }
     private static Drawable declaredIcon(PackageManager pm,ApplicationInfo app,int activityIcon){
@@ -182,7 +185,7 @@ final class AppArtwork {
         return banner!=null&&banner.getIntrinsicWidth()>0&&banner.getIntrinsicHeight()>0
             &&banner.getIntrinsicWidth()>=banner.getIntrinsicHeight()*4/3f;
     }
-    private static int width(Context context){
+    static int width(Context context){
         int displayWidth=context.getResources().getDisplayMetrics().widthPixels;
         if(displayWidth==cachedDisplayWidth)return cachedOutputWidth;
         android.app.ActivityManager memory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
@@ -192,6 +195,10 @@ final class AppArtwork {
             if(displayWidth==cachedDisplayWidth)return cachedOutputWidth;
             cachedDisplayWidth=displayWidth;cachedOutputWidth=output;return output;
         }
+    }
+    static int targetWidth(int screenWidth,boolean lowRam,int memoryMb){
+        if(lowRam || memoryMb<256)return WIDTH;
+        return Math.max(WIDTH,Math.min(720,Math.round(WIDTH*screenWidth/1920f)));
     }
 
     static Bitmap render(Drawable art,boolean banner){return render(art,banner,WIDTH);}
@@ -604,9 +611,17 @@ final class AppArtwork {
 
     static int background(Bitmap source,boolean banner){
         // Alpha-weighted bins ignore transparent padding and isolated accent pixels.
-        int width=source.getWidth(),height=source.getHeight();
-        int[] pixels=new int[width*height];source.getPixels(pixels,0,width,0,0,width,height);
-        return background(pixels,width,height,banner);
+        int sw=source.getWidth(),sh=source.getHeight();
+        Bitmap sampled=source;
+        if(sw>32||sh>32){
+            float scale=Math.min(32f/sw,32f/sh);
+            sampled=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(sw*scale)),Math.max(1,Math.round(sh*scale)),true);
+        }
+        int w=sampled.getWidth(),h=sampled.getHeight();
+        int[] pixels=new int[w*h];
+        sampled.getPixels(pixels,0,w,0,0,w,h);
+        if(sampled!=source)sampled.recycle();
+        return background(pixels,w,h,banner);
     }
 
     private static int background(int[] pixels,int width,int height,boolean banner){

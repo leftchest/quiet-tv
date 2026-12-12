@@ -42,6 +42,8 @@ final class QuickControlGlass {
     private boolean refracting, prepared;
     private int generation;
     private int width, height, left, top;
+    private int alignedLeft, alignedTop, alignedWidth, alignedHeight, alignedGeneration = -1;
+    private Bitmap alignedSoft, alignedSharp;
 
     QuickControlGlass(QuickControlCards cards, View settingsStage) {
         this(cards, settingsStage, false, false, 320, false);
@@ -139,6 +141,7 @@ final class QuickControlGlass {
         refracting = next.refracting;
         prepared = next.prepared;
         generation = next.generation;
+        alignedGeneration = -1;
         sharp = next.sharp;
         soft = next.soft;
         bevel = next.bevel;
@@ -162,6 +165,7 @@ final class QuickControlGlass {
         refracting = lens;
         prepared = ready;
         generation = next;
+        alignedGeneration = -1;
         sharp = bitmap;
         soft = null;
         softShader = null;
@@ -244,13 +248,20 @@ final class QuickControlGlass {
     }
 
     boolean alignCrop(View view, int xOffset, int yOffset, int regionWidth, int regionHeight) {
-        view.getLocationOnScreen(position);
         return alignRegion(xOffset, yOffset, regionWidth, regionHeight);
     }
 
     private boolean alignRegion(int xOffset, int yOffset, int regionWidth, int regionHeight) {
         if (soft == null || sharp == null || sharp.isRecycled() || regionWidth < 1 || regionHeight < 1) return false;
+        if (soft == alignedSoft && sharp == alignedSharp && generation == alignedGeneration
+                && xOffset == alignedLeft && yOffset == alignedTop
+                && regionWidth == alignedWidth && regionHeight == alignedHeight) {
+            left = xOffset; top = yOffset; width = regionWidth; height = regionHeight;
+            return true;
+        }
         left = xOffset; top = yOffset; width = regionWidth; height = regionHeight;
+        alignedSoft = soft; alignedSharp = sharp; alignedGeneration = generation;
+        alignedLeft = xOffset; alignedTop = yOffset; alignedWidth = regionWidth; alignedHeight = regionHeight;
         float scale = Math.max(width / (float) soft.getWidth(), height / (float) soft.getHeight());
         matrix.setScale(scale, scale);
         float x = left + (width-soft.getWidth()*scale)/2;

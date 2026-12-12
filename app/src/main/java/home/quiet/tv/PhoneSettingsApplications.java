@@ -23,6 +23,7 @@ final class PhoneSettingsApplications {
         try{for(AppRepository.App app:apps){
             boolean own=AppCoverPolicy.ownReadOnly(context,app.pkg),hidden=visibility.hidden(app.pkg),childHidden=children.hidden(app.pkg);String protection=operations.protection(app);JSONArray actions=new JSONArray();
             if(AppNameStore.allowed(context,app))add(actions,"rename","重命名",false,"");
+            if(app.installed&&!own&&hidden)add(actions,"show","恢复显示",false,childHidden?"请在儿童模式中恢复此应用":"");
             if(app.installed&&app.enabled&&!own){add(actions,"open","打开应用",false,childHidden||hidden?"请先恢复应用显示":"");if(launchable.contains(app.pkg)){add(actions,"cover","更换封面",false,"");add(actions,"restoreCover","恢复默认封面",false,AppCoverStore.get(context).custom(app.pkg)?"":"当前使用默认封面");}
                 if(launchable.contains(app.pkg))add(actions,"boot","设为开机应用",false,"");
                 String hideReason=operations.hidingProtection(app);if(hideReason.isEmpty())add(actions,hidden?"show":"hide",hidden?"恢复显示":"隐藏应用",false,childHidden?"请在儿童模式中恢复此应用":"");
@@ -42,7 +43,7 @@ final class PhoneSettingsApplications {
     private static void add(JSONArray actions,String id,String title,boolean danger,String reason)throws JSONException{actions.put(new JSONObject().put("id",id).put("title",title).put("danger",danger).put("reason",reason));}
     private void load()throws Exception{
         String state=readKey();
-        try{List<AppRepository.App> next=new AppRepository(context).load(adb());long nextRevision;synchronized(this){nextRevision=revision+1;}JSONArray details=describe(next,nextRevision);synchronized(this){apps=next;description=details;attemptedState=state;revision=nextRevision;loaded=true;problem="";}changed.run();}
+        try{List<AppRepository.App> next=new AppRepository(context).load(adb(),Collections.emptyList(),false);long nextRevision;synchronized(this){nextRevision=revision+1;}JSONArray details=describe(next,nextRevision);synchronized(this){apps=next;description=details;attemptedState=state;revision=nextRevision;loaded=true;problem="";}changed.run();}
         catch(Exception failure){synchronized(this){problem=loaded?"应用目录刷新未完成，请重试":"应用列表读取未完成，请重试";revision++;}changed.run();throw failure;}
     }
     synchronized JSONObject refresh(PhoneSettingsServer.Active active)throws IOException{lastActive=active;
