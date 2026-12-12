@@ -62,6 +62,7 @@ __pycache__/
 !/scripts/build_apk.py
 !/scripts/refresh_top_shelf_netflix.py
 !/scripts/build_independent.py
+!/scripts/build_release.py
 !/scripts/generate_weather_materials.py
 !/scripts/generate_weather_impostors.py
 !/scripts/weather-materials/
