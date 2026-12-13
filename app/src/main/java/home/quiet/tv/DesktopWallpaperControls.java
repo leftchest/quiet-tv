@@ -92,7 +92,7 @@ final class DesktopWallpaperControls {
         dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
         movieInfo=row(tr("显示影片信息","Show movie information"),"wall-movie-info",()->saveHomeContent(DesktopSettingsStore.MOVIE_INFO,!movieInfo.checked()));
         forecast=row(tr("显示预报卡片","Show forecast card"),"wall-forecast",()->saveHomeContent(DesktopSettingsStore.FORECAST,!forecast.checked()));
-        homeQuote=row(tr("显示每日格言","Show daily quote"),"display-home-quote",()->saveHomeContent(DailyQuote.HOME,!homeQuote.checked()));
+        homeQuote=row(tr("显示每日格言","Show daily quote"),"wall-home-quote",()->saveHomeContent(DailyQuote.HOME,!homeQuote.checked()));
         for(DesktopSettingsRow arrow:new DesktopSettingsRow[]{choose,sharedWeather,dailyDetails})arrow.getLayoutParams().height=ui.px(44.72f);
         group.addView(media.library);
         intervalRow=row(tr("轮换间隔","Rotation interval"),"appearance-wall-interval",()->{
@@ -293,11 +293,6 @@ final class DesktopWallpaperControls {
         dailyMetadata.setVisibility(dailyMetadata.length()==0?View.GONE:View.VISIBLE);dailyPicture.removeAllViews();if(movie!=null)for(String paragraph:detailOverview(movie.overview).split("\n\n")){TextView text=ui.label(paragraph,14);text.setGravity(Gravity.TOP|Gravity.START);text.setLineSpacing(ui.px(4),1);if(Build.VERSION.SDK_INT>=28)text.setFallbackLineSpacing(false);LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);spacing.topMargin=dailyPicture.getChildCount()==0?0:ui.px(8);dailyPicture.addView(text,spacing);}dailyPicture.setVisibility(movie==null?View.GONE:View.VISIBLE);dailyAttribution.setVisibility(movie==null?View.GONE:View.VISIBLE);dailyRefresh.setEnabled(store.dailyPending().isEmpty());
     }
     boolean contains(View view){while(view!=null){if(view==group)return true;view=view.getParent() instanceof View?(View)view.getParent():null;}return false;}
-    void attachHomeQuote(LinearLayout parent){
-        if(homeQuote==null||homeQuote.getParent()==parent)return;
-        if(homeQuote.getParent() instanceof ViewGroup)((ViewGroup)homeQuote.getParent()).removeView(homeQuote);
-        parent.addView(homeQuote,new LinearLayout.LayoutParams(-1,ui.px(42)));
-    }
     boolean back(){if(modeChoice.back()||qualityChoice.back()||sourceChoice.back())return true;if(intervalOpen){intervalOpen=false;refresh();intervalRow.requestFocusFromTouch();return true;}if(busy){++generation;busy=false;daily.cancel();}if(expanded){expanded=false;refresh();choose.requestFocusFromTouch();return true;}if(touched&&pending()){reset();refresh();scene();return true;}return false;}
     void cancel(){++generation;busy=false;daily.cancel();expanded=false;intervalOpen=false;reset();refresh();scene();}
     void refreshNames(){media.refreshNames();WallpaperCatalog.Entry entry=store.snapshot().find(candidate);if(choose!=null&&entry!=null&&!store.snapshot().subset())choose.value(entry.label(ui.chinese()));}

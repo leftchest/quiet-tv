@@ -535,6 +535,11 @@ export function App(){
   const runHoliday=(field:string,value:Value)=>perform('holiday',field,value);
   const holidayEntry=holidayState&&<HolidayEntry state={holidayState} disabled={busy||!canWrite} run={runHoliday}
     open={openHoliday} expanded={holidayExpanded} toggle={()=>setHolidayExpanded(old=>!old)}/>;
+  function weatherSettingSummary(){
+    const place=v.autoLocation?String(v.locatedCity||'自动定位'):String(v.city||'尚未选择');
+    const provider=v.provider==='auto'?'自动切换':metadata?.fields.provider?.options?.find(item=>item.value===v.provider)?.title||'UAPI';
+    return `${place}  ${provider}`;
+  }
   function desktop(){
     const topShelf=metadata?.fields.topShelf;
     const dockApps=(v.dockApps||[]) as string[];
@@ -583,9 +588,8 @@ export function App(){
           <WeatherSummary client={client}/>
           {inlineControls(['dayNight'])}
           {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
-          <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
-            navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'})}/>
-          <Row title="来源与服务" icon="LayersIcon" navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'})}/>
+          <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
         </Group>}
         <Group>
           <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
@@ -610,15 +614,13 @@ export function App(){
           {holidayEntry}
         </>}
         {controls(['weatherEnabled'])}
-        {v.weatherEnabled&&<Row title="天气详情" icon="SunIcon"
-          value={String(v.autoLocation?v.locatedCity||'自动定位':v.city||'尚未选择')}
-          navigate onClick={()=>open({kind:'weather',title:'天气详情'})}/>}
+        {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+          navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         {metadata?.fields.showTime&&<>
           {controls(['showTime'])}
           {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
           {controls(['showDate'])}
           {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
         </>}
@@ -1098,8 +1100,8 @@ export function App(){
         <WeatherSummary client={client}/>
         {inlineControls(['dayNight'])}
         {controls(['weatherQuality'])}
-        <Row title="天气设置" icon="SunIcon" value="与首屏共用"
-          navigate onClick={()=>open({kind:'weather',title:'天气'},true)}/>
+        <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+          navigate onClick={()=>open({kind:'weather',title:'天气设置'},true)}/>
       </Group>}
     </>;
     case 'media-rotation':

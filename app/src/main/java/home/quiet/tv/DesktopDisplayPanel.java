@@ -179,7 +179,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         greeting=setting(tr("问候语与头像","Greeting and avatar"),"desktop","greeting");greeting.displayStyle();greeting.tail("arrow");
         greetingEditor=new GreetingEditorPanel(activity,desktopStore,fixedGreeting?tr("欢迎回家","Welcome home"):"",this::refreshControls);greeting.setOnClickListener(v->greetingEditor.show());activity.addSetting(first,greeting);
         choice(first,"weather",tr("天气","Weather"));
-        weatherRow=setting(tr("天气详情","Weather details"),"weather","weather-details");
+        weatherRow=setting(tr("天气设置","Weather settings"),"weather","weather-details");
         weatherRow.displayStyle();weatherRow.tail("arrow");weatherRow.setOnClickListener(v->weatherEditor.showDetails());
         activity.addSetting(first,weatherRow);
         choice(first,"time",tr("时间","Time"));
@@ -187,7 +187,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         choice(first,"seconds",tr("显示秒数","Show seconds"));
         choice(first,"date",tr("日期","Date"));
         choice(first,"lunar-date",tr("显示农历","Show lunar date"));
-        wallControls.attachHomeQuote(first);
         holidays=new HolidaySettingsPanel(activity,first,chinese,fixedGreeting,()->{wireDesktop();renderPreviewFeedback();});
         homeButtonRow=setting(tr("首页按钮","Home buttons"),"","home-button-config");homeButtonRow.displayStyle();homeButtonRow.tail("arrow");activity.addSetting(first,homeButtonRow);
         homeButtons=new HomeButtonEditor(activity,this::refreshControls,()->homeButtonRow.requestFocusFromTouch());
@@ -686,7 +685,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.contains("wallpaper-fade"))return tr("调整桌面淡入时间。","Adjust the desktop fade-in duration.");
         if(tag.contains("home-blur-mode"))return tr("选择背景的模糊方式。","Choose how the background is blurred.");
         if(tag.equals("display-"+DesktopSettingsStore.TOP_SHELF))return tr("选中支持的首页应用时，内容封面覆盖首屏壁纸。","Show content as the wallpaper when a supported home app is focused.");
-        if(tag.equals("display-home-quote"))return tr("在首屏显示每日格言。","Show the daily quote on Home.");
+        if(tag.equals("wall-home-quote"))return tr("在首屏显示每日格言，与预报卡片、影片信息二选一。","Show the daily quote on Home; use it instead of the forecast card or movie information.");
         if(tag.equals("display-"+DesktopSettingsStore.SECOND_FOLLOW_HOME))return tr("第二屏与首屏使用相同的列数、图标外形、Dock 大小和聚焦放大。","Use the Home screen's columns, icon shape, Dock size and focus magnification on the second screen.");
         if(tag.equals("display-hide-home-apps-on-second-screen")||tag.equals("display-recent-apps"))return tr("调整第二屏的应用显示与排序。","Adjust apps and sorting on the second screen.");
         if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭图标布局静态跟随主屏后，单独设置图标显示列数。","Set the icon column count when Follow Home icon layout is off.");
@@ -738,7 +737,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(weatherRow==null)return;
         WeatherData data=weatherStore.cached(chinese);
         String place=weatherStore.automatic()?data==null?tr("自动定位","Automatic"):data.city:weatherStore.city();
-        weatherRow.value(place);
+        String service=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());
+        weatherRow.value(place.isEmpty()?service:place+"  "+service);
     }
     private void refreshPinnedCount(){
         int pinned=preview==null?-1:preview.availablePinnedCount();
