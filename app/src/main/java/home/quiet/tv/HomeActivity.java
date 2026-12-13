@@ -261,7 +261,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private boolean updateReminderIdle(){
         return homeReadyDrawn&&screensaverAllowed()&&screensaver!=null&&!screensaver.showing()
             && !quickControlsOpening&&!quickDesktopSwitching&&!quickSettingsOpening&&restoredQuickControls==null
-            && pendingHomeAction.isEmpty()&&pendingConfirm==null&&heldPackage.isEmpty()&&!externalLaunchDispatched
+            && (pendingHomeAction==null||pendingHomeAction.isEmpty())&&pendingConfirm==null&&heldPackage.isEmpty()&&!externalLaunchDispatched
             && !automaticInputPending&&!inputDiscoveryPending&&systemEntryPending.isEmpty()
             && maintenanceInputRequest.isEmpty()&&maintenanceEntryRequest.isEmpty()
             && list.getScrollState()==RecyclerView.SCROLL_STATE_IDLE&&(scrollAnimation==null||!scrollAnimation.isRunning());
@@ -336,7 +336,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private String tr(String zh, String en) { return chinese ? zh : en; }
 
     @Override public void onCreate(Bundle state) {
-        super.onCreate(state);if(state!=null){quickReturn=state.getString("quick-return","");pendingHomeAction=state.getString("quick-pending","");pendingButtonFocus=state.getString("button-pending-focus","");pendingAppFocus=state.getString("app-pending-focus","");pendingDockFocus=state.getBoolean("quick-return-dock");restoredQuickControls=state.getBundle("inline-quick-controls");}InputDiagnostics.home(this,isHomeIntent(getIntent()),"create");
+        super.onCreate(state);if(state!=null){quickReturn=state.getString("quick-return","");String pending=state.getString("quick-pending");pendingHomeAction=pending==null?"":pending;pendingButtonFocus=state.getString("button-pending-focus","");pendingAppFocus=state.getString("app-pending-focus","");pendingDockFocus=state.getBoolean("quick-return-dock");restoredQuickControls=state.getBundle("inline-quick-controls");}InputDiagnostics.home(this,isHomeIntent(getIntent()),"create");
         Point display=new Point();
         if(Build.VERSION.SDK_INT>=30){
             Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();
@@ -1401,7 +1401,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==HomeToolsActivity.REQUEST&&result==RESULT_OK&&data!=null){pendingHomeAction=data.getStringExtra("home-action");pendingButtonFocus=data.getStringExtra("focus-button");if(pendingButtonFocus==null)pendingButtonFocus="";pendingDockFocus=data.getBooleanExtra("focus-dock",false);if(data.hasExtra("quick-return")){String target=data.getStringExtra("quick-return");quickReturn=target==null?"":target;}else if(data.getBooleanExtra("quick-origin",false)&&pendingHomeAction!=null)quickReturn=pendingHomeAction;main.post(this::runPendingHomeAction);main.post(this::returnToQuick);}
+        if(request==HomeToolsActivity.REQUEST&&result==RESULT_OK&&data!=null){String action=data.getStringExtra("home-action");pendingHomeAction=action==null?"":action;pendingButtonFocus=data.getStringExtra("focus-button");if(pendingButtonFocus==null)pendingButtonFocus="";pendingDockFocus=data.getBooleanExtra("focus-dock",false);if(data.hasExtra("quick-return")){String target=data.getStringExtra("quick-return");quickReturn=target==null?"":target;}else if(data.getBooleanExtra("quick-origin",false)&&!pendingHomeAction.isEmpty())quickReturn=pendingHomeAction;main.post(this::runPendingHomeAction);main.post(this::returnToQuick);}
         if(request==HomeAppActionsActivity.REQUEST){
             if(folderMenuOpen){
                 folderMenuOpen=false;
