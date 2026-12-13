@@ -13,7 +13,8 @@ import java.util.concurrent.*;
 /** The quick tool edits the existing single startup destination without launching it. */
 final class BootToolsSheet {
     private static final int COLUMNS=4;
-    private static final int FIRST_FRAME_ICONS=13;
+    private static final int FIRST_FRAME_ROWS=4;
+    private static final int FIRST_FRAME_ICONS=COLUMNS*FIRST_FRAME_ROWS;
     private static final class Target {
         final String id,label;
         final boolean hdmi,available;
@@ -38,7 +39,7 @@ final class BootToolsSheet {
     private View origin;
     private Button close;
     private DesktopSettingsRow wakeRow;
-    private boolean destroyed,loading,appsReady;
+    private boolean destroyed,loading,appsReady,inputsReady;
     private int generation;
     private Future<List<Target>> inputTask;
     private String focus="boot-home",pending,expected="",error="";
@@ -65,7 +66,7 @@ final class BootToolsSheet {
     void show(){
         if(open())return;ManagementUi.performanceAction("boot_sheet_show");
         String saved=current();focus=store.appBoot()?"boot-wake-enabled":saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";
-        apps.clear();inputs.clear();targets.clear();loading=true;
+        apps.clear();inputs.clear();targets.clear();loading=true;inputsReady=false;
         create();
     }
     private void create(){
@@ -94,11 +95,12 @@ final class BootToolsSheet {
             return KeyFeedback.backKey(ui,event,sheet!=null,this::close);
         });
         sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;sheet=null;++generation;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
-        String target=focus;render();ManagementUi.performanceAction("boot_sheet_created");sheet.show(null);focus=target;restoreFocus();load();
+        if(targets.isEmpty())loading=true;
+        String target=focus;render();ManagementUi.performanceAction("boot_sheet_created");focus=target;load();
         sheet.dialog.getWindow().getDecorView().postOnAnimation(()->ManagementUi.performanceAction("boot_sheet_frame"));
     }
     private void load(){
-        if(!open())return;int version=++generation;appsReady=false;deferredIds=null;deferredIcons=null;if(targets.size()<=1&&!loading){loading=true;render();}String saved=store.watchTarget();boolean tested=store.tested();
+        if(!open())return;int version=++generation;appsReady=false;inputsReady=false;deferredIds=null;deferredIcons=null;if(targets.size()<=1&&!loading){loading=true;render();}String saved=store.watchTarget();boolean tested=store.tested();
         ManagementUi.performanceAction("boot_targets_start");
         if(inputTask!=null)inputTask.cancel(true);
         Future<List<Target>> inputsFuture=inputWorker.submit(()->inputTargets(saved,tested));inputTask=inputsFuture;
@@ -107,7 +109,7 @@ final class BootToolsSheet {
             try{result=inputsFuture.get();}
             catch(Exception unavailable){result=null;failure="HDMI 信号源读取失败，请重新打开后重试";}
             List<Target> found=result;String message=failure;
-            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_inputs");inputs.clear();if(found!=null)inputs.addAll(found);if(!message.isEmpty())error=message;finishUpdate();});
+            main.post(()->{if(!open()||version!=generation)return;ManagementUi.performanceAction("boot_targets_inputs");inputsReady=true;inputs.clear();if(found!=null)inputs.addAll(found);if(!message.isEmpty())error=message;finishUpdate();});
         });
         List<HomeActivity.App> reused=HomeActivity.bootCatalog();
         worker.execute(()->{
@@ -126,7 +128,7 @@ final class BootToolsSheet {
         });
     }
     private void finishUpdate(){
-        if(!appsReady)return;
+        if(!appsReady||!inputsReady)return;
         if(pending!=null&&find(pending)==null){pending=null;expected="";error="开机目标已不可用，请重新选择";}
         List<Target> next=new ArrayList<>();next.add(new Target("","Quiet TV 首页",false,true));next.addAll(apps);next.addAll(inputs);
         boolean changed=!sameTargets(next,targets)||loading;
@@ -202,10 +204,18 @@ final class BootToolsSheet {
         return result;
     }
     private void note(LinearLayout parent,String value,float size,float line,float top,float bottom){TextView copy=text(value,size,line,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(top);lp.bottomMargin=ui.px(bottom);parent.addView(copy,lp);}
-    private void restoreFocus(){if(!open())return;String key=focus;sheet.body.post(()->{if(!open())return;View view=sheet.box.findViewWithTag(key);if(view==null||!view.isEnabled()||!view.isShown())view=loading?null:sheet.box.findViewWithTag("boot-home");if(view!=null){view.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});}
+    private void restoreFocus(){
+        if(!open())return;String key=focus;
+        View current=sheet.box.findViewWithTag(key);
+        if(current==null||!current.isEnabled()||!current.isShown())current=loading?null:sheet.box.findViewWithTag("boot-home");
+        if(current!=null)current.requestFocusFromTouch();
+        sheet.body.post(()->{if(!open())return;View view=sheet.box.findViewWithTag(key);if(view==null||!view.isEnabled()||!view.isShown())view=loading?null:sheet.box.findViewWithTag("boot-home");if(view!=null){view.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});
+    }
     private Target find(String id){for(Target value:targets)if(value.id.equals(id))return value;return null;}
     private void render(){
-        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.actions.removeAllViews();iconViews.clear();sheet.settingsActions(false);
+        if(!open())return;String target=focus;int focusability=sheet.box.getDescendantFocusability();
+        sheet.box.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        sheet.body.removeAllViews();sheet.actions.removeAllViews();iconViews.clear();sheet.settingsActions(false);
         Target chosen=pending==null?null:find(pending);
         boolean showWake=chosen==null&&store.appBoot();
         wakeRow.setVisibility(showWake?View.VISIBLE:View.GONE);
@@ -223,7 +233,10 @@ final class BootToolsSheet {
         else if(loading)note(sheet.body,"正在读取开机目标…",14.464f,23.8656f,0,0);
         else grid();
         if(!error.isEmpty()){TextView problem=text(error,15.36f,23.04f,UiPalette.TEXT);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(12.8f);sheet.body.addView(problem,lp);}
-        focus=target;restoreFocus();ManagementUi.performanceAction(loading?"boot_render_loading":"boot_render_grid");
+        sheet.box.setDescendantFocusability(focusability);
+        focus=target;
+        if(!loading&&!sheet.dialog.isShowing())sheet.show(sheet.box.findViewWithTag(focus));
+        restoreFocus();ManagementUi.performanceAction(loading?"boot_render_loading":"boot_render_grid");
     }
     private void grid(){
         String saved=current();
