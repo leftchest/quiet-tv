@@ -2381,7 +2381,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void updateHeaderFocus() {
         if(!interactiveReady())return;
         if(quickControls!=null){quickControls.syncHeader();return;}
-        View header=layout.findViewByPosition(0);boolean visible=row<0 && header!=null && header.getTop()==0;
+        View header=layout.findViewByPosition(0);
+        if(row<0&&(header==null||header.getTop()!=0))return;
+        boolean visible=row<0;
         for(TextView pill:pills){boolean focused=visible && visiblePills.indexOf(pill)==topColumn;if(pill.isActivated()!=focused){pill.setActivated(focused);SettingsFocusMotion.update(pill,focused);}if(!focused)pill.setPressed(false);}
         homeHeader.controlVisibility();
     }
