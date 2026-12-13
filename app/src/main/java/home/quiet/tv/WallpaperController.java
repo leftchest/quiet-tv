@@ -244,6 +244,7 @@ final class WallpaperController implements GlassStyle.Listener {
                     if(transition!=null){transition.end();transition=null;}
                     cancelPendingPreviewImage();++request;
                     setScreensaverDrift(false);gpuRequested=false;hideGpu();
+                    weatherUnderlay(false);
                     weatherCover.setVisibility(View.GONE);ambient.setVisibility(View.INVISIBLE);
                     clearVideoTransition();stopVideo();shown=null;shownKey=null;currentBlur=incomingBlur=null;
                     wallpaperBlur.sourceChanged();updateWallpaperLayers();
@@ -699,6 +700,7 @@ final class WallpaperController implements GlassStyle.Listener {
         return true;
     }
     private void weatherUnderlay(boolean hide){
+        if(hide&&staticWeather!=null&&staticWeather.showing())hide=false;
         if(weatherUnderlayHidden==hide)return;
         weatherUnderlayHidden=hide;
         current.setVisibility(hide?View.INVISIBLE:View.VISIBLE);
