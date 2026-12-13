@@ -172,38 +172,48 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             return;
         }
         Bitmap page=null;
-        boolean preparedPage=false;
         if(glassStyle.mode()==GlassStyle.Mode.LIQUID&&settingsPage!=null&&!light){
             page=settingsPage.sharpPageBackdrop();
-            if(page==null){page=settingsPage.visiblePageBackdrop();preparedPage=page!=null;}
+            if(page==null)page=settingsPage.visiblePageBackdrop();
         }
         Bitmap captured;
         // Sheets own and recycle their snapshots. Keep the page texture owned by the page.
         try{captured=page==null?snapshot():page.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
         if(refractingSample||liquidPanel||sourceState!=null&&sourceState.preblurred()){
-            HomePreviewCache cache=null;
-            QuickControlGlass.Prepared ready=null;
-            if(liquidPanel){
-                cache=HomePreviewCache.get(panel.getContext());
-                ready=preparedGlass;
-                if(ready==null&&page!=null)ready=cache.sheetPageGlass(page);
-                if(ready==null&&preparedKey>=0){
-                    ready=cache.menuGlass(preparedKey);
-                }
+            if(liquidPanel&&page==null){
+                int version=++generation;
+                Bitmap snapshot=captured;
+                // The quick panel needs its own bevel, while settings sheets sample the diffused image.
+                if(glass==null)glass=QuickControlGlass.settings(null);
+                QuickControlGlass target=glass;
+                boolean refract=refractingSample;
+                filter.execute(()->{
+                    if(version!=generation){snapshot.recycle();return;}
+                    QuickControlGlass.Prepared preparedData=target.prepare(snapshot,refract);
+                    main.post(()->{
+                        if(version!=generation||panel.getWindowToken()==null){
+                            if(preparedData.sharp!=null)preparedData.sharp.recycle();
+                            if(preparedData.soft!=null)preparedData.soft.recycle();
+                            if(preparedData.bevel!=null)preparedData.bevel.recycle();
+                            return;
+                        }
+                        Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=preparedData.sharp;
+                        target.applyPrepared(preparedData);
+                        if(previous!=null&&previous!=image)previous.recycle();
+                        prepared=true;
+                        invalidateSelf();
+                        Runnable notify=pendingReady;pendingReady=null;
+                        if(notify!=null)notify.run();
+                    });
+                });
+                return;
             }
             ++generation;
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
             if(liquidPanel){
-                if(glass==null)glass=QuickControlGlass.panel(null,bodyDiffusion);
-                if(ready!=null&&ready.soft!=null&&ready.sharp!=null&&!ready.sharp.isRecycled()){
-                    glass.applyPrepared(ready);
-                }else{
-                    if(preparedPage)glass.preparedSource(captured,refractingSample);
-                    else glass.source(captured,refractingSample);
-                    QuickControlGlass.Prepared warmed=glass.snapshotPrepared();
-                    if(warmed!=null&&page!=null)cache.keepSheetPageGlass(page,warmed);
-                }
+                if(glass==null)glass=QuickControlGlass.settings(null);
+                glass.preparedSource(captured,refractingSample);
             }
             if(previous!=null)previous.recycle();
             prepared=true;
