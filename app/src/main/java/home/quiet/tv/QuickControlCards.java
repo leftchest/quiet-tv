@@ -50,6 +50,7 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     }
     private ValueAnimator animator;
     private TabSlideCurve left, top, right, bottom;
+    private boolean holdFocusMotion;
 
     interface Ink { void update(int color, boolean focused); }
 
@@ -97,6 +98,17 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         preview = view;
         syncPlate();
         invalidate();
+    }
+
+    void placeFocusWithoutSlide() {
+        holdFocusMotion = true;
+        stopSlide();
+        plate.setEmpty();
+        destination.setEmpty();
+    }
+
+    void allowFocusMotion() {
+        holdFocusMotion = false;
     }
 
     void clearCards() {
@@ -184,7 +196,7 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     private void movePlate(RectF bounds) {
         if (bounds.equals(destination)) return;
         destination.set(bounds);
-        if (plate.isEmpty() || !hasWindowFocus() || !UiMotion.enabled(this)) {
+        if (holdFocusMotion || plate.isEmpty() || !hasWindowFocus() || !UiMotion.enabled(this)) {
             stopSlide();
             plate.set(bounds);
             return;

@@ -34,6 +34,10 @@ final class HomeQuickControlView extends LinearLayout {
     private final SettingsSheetBackdrop backdrop;
     private final QuickControlCards modules;
     private final LinearLayout phoneBody;
+    private final LinearLayout phoneCard,phoneCopy,phoneConnected;
+    private final QrCodeView phoneQr;
+    private final TextView phoneTitle,phoneHint,phonePairing,phoneMessage;
+    private final Button phoneEnd,phoneRestart;
     private final Map<String,RangeSlider> rangeViews=new LinkedHashMap<>();
     private String forcedRange="";
     private final Map<String,int[]> restoredRanges=new HashMap<>();
@@ -45,7 +49,7 @@ final class HomeQuickControlView extends LinearLayout {
     private final TextView adjustHint;private int scrollLimit;
     private final android.os.Handler settingsMain=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean destroyed,loading,rendered,contentReady,revealed,networkObserved,resumed;
-    private boolean inlineActivated,inlineDecorated,inlineShellReported,inlinePreparing;
+    private boolean inlineActivated,inlineDecorated,inlineShellReported,inlinePreparing,inlineBackdropReady;
     private Runnable inlineDraw;
     private final Runnable afterInlineDraw=this::afterInlineDraw;
     private String focus="",restoredFocus="",phoneRender="",qrAddress="";
@@ -62,9 +66,9 @@ final class HomeQuickControlView extends LinearLayout {
     private final java.util.concurrent.ExecutorService qrWorker=SHARED_QR_WORKER;
     private final ViewTreeObserver.OnPreDrawListener revealOnPreDraw=this::reveal;
     private final Runnable sessionChanged=this::sessionChanged;
-    private void sessionChanged(){if(!inline||inlineDecorated){renderPhone();refresh();}}
+    private void sessionChanged(){if(destroyed)return;renderPhone();if(!inline||inlineDecorated)refresh();}
     private final Runnable configurationChanged=this::configurationChanged;
-    private void configurationChanged(){if(!inline||inlineDecorated)renderPhone();QuickControlStore.Snapshot value=ui.cachedShortcuts();if(value!=null)shortcuts(value);else reload();refresh();}
+    private void configurationChanged(){if(destroyed)return;renderPhone();QuickControlStore.Snapshot value=ui.cachedShortcuts();if(value!=null)shortcuts(value);else reload();if(!inline||inlineDecorated)refresh();}
     private final Runnable refreshOnResume=this::refreshAfterResume;
     private void refreshAfterResume(){
         if(!resumed||destroyed)return;
@@ -93,6 +97,24 @@ final class HomeQuickControlView extends LinearLayout {
         modules=new QuickControlCards(context,unit);backdrop.quickPanel(modules);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
         adjustHint=text("确定保存  返回取消",14,21);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
         phoneBody=column();phoneBody.setMinimumHeight(p(152));LayoutParams pp=new LayoutParams(-1,-2);pp.topMargin=p(4);addView(phoneBody,pp);
+        int phoneInset=p(8),phoneSide=p(QrCodeView.SIDE);boolean paired=phone.paired();
+        phoneCard=row();phoneCard.setBackgroundDrawable(phoneSurface());phoneCard.setPadding(phoneInset,phoneInset,phoneInset,phoneInset);
+        phoneQr=new QrCodeView(context,unit);phoneQr.setContentDescription("手机设置连接二维码");phoneCard.addView(phoneQr,new LayoutParams(phoneSide,phoneSide));
+        phoneCopy=column();
+        phoneTitle=text(paired?"手机设置桌面":"手机扫码设置桌面",18,26);phoneTitle.setTextColor(0xff171717);QuickControlPreviewView.weight(phoneTitle,600);phoneCopy.addView(phoneTitle,new LayoutParams(-1,-2));
+        phoneHint=text("扫码自动配对",16,24);phoneHint.setTextColor(0xff484846);phoneHint.setVisibility(paired?GONE:VISIBLE);phoneCopy.addView(phoneHint,new LayoutParams(-1,-2));
+        phonePairing=text("",16,24);phonePairing.setTextColor(0xff484846);phonePairing.setVisibility(paired?GONE:INVISIBLE);phoneCopy.addView(phonePairing,new LayoutParams(-1,-2));
+        phoneConnected=row();ImageView checked=icon("check-circle");((QuickControlIcon)checked.getDrawable()).color(0xff1d7c47);phoneConnected.addView(checked,new LayoutParams(p(20),p(20)));
+        TextView connected=text("手机已连接",16,24);connected.setTextColor(0xff1d7c47);QuickControlPreviewView.weight(connected,600);LayoutParams connectedLabel=new LayoutParams(-2,-2);connectedLabel.leftMargin=p(6);phoneConnected.addView(connected,connectedLabel);phoneConnected.setVisibility(GONE);phoneCopy.addView(phoneConnected,new LayoutParams(-1,-2));
+        phoneEnd=button("解除全部配对","phone-end",phone::revoke);phoneEnd.setTextColor(0xff343432);phoneEnd.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable endNormal=new SurfaceDrawable(unit);endNormal.setColor(0x05000000);endNormal.setCornerRadius(SurfaceCorners.CONTROL*unit);endNormal.setStroke(p(1),0xff92928e);
+        android.graphics.drawable.GradientDrawable endFocused=new SurfaceDrawable(unit);endFocused.setColor(0xffdeded8);endFocused.setCornerRadius(SurfaceCorners.CONTROL*unit);endFocused.setStroke(p(1.5f),0xff343432);
+        android.graphics.drawable.StateListDrawable endBackground=new android.graphics.drawable.StateListDrawable();endBackground.addState(new int[]{android.R.attr.state_focused},endFocused);endBackground.addState(new int[0],endNormal);phoneEnd.setBackgroundDrawable(endBackground);
+        LayoutParams endSize=new LayoutParams(p(112),p(30));endSize.topMargin=p(4);phoneEnd.setVisibility(paired?VISIBLE:GONE);phoneCopy.addView(phoneEnd,endSize);
+        LayoutParams phoneCopySize=new LayoutParams(0,-2,1);phoneCopySize.leftMargin=p(16);phoneCard.addView(phoneCopy,phoneCopySize);
+        phoneBody.addView(phoneCard,new LayoutParams(-1,phoneSide+2*phoneInset));
+        phoneMessage=text("",18,25.2f);phoneMessage.setVisibility(GONE);phoneBody.addView(phoneMessage,new LayoutParams(-1,-2));
+        phoneRestart=button("重新连接","phone-restart",phone::restart);phoneRestart.setVisibility(GONE);LayoutParams restartSize=new LayoutParams(-1,p(44));restartSize.topMargin=p(4);phoneBody.addView(phoneRestart,restartSize);
         if(inline)modules.addView(text(chinese?"正在读取快捷控制…":"Loading controls…",16,24));
         getViewTreeObserver().addOnPreDrawListener(revealOnPreDraw);
     }
@@ -127,7 +149,7 @@ final class HomeQuickControlView extends LinearLayout {
     void reload(String desired){
         if(desired!=null&&!desired.isEmpty())restoredFocus=desired;
         if(loading||destroyed)return;loading=true;QuickControlStore.Snapshot cached=ui.cachedShortcuts();if(cached!=null)post(()->{if(!destroyed)shortcuts(cached);});
-        ui.readShortcuts(value->{loading=false;shortcuts(value);},error->{loading=false;rendered=false;cancelAdjustments();modules.clearCards();modules.addView(text(error,16,24));modules.addView(button("重新读取","reload",this::reload),new LayoutParams(-1,p(44)));focus("reload");contentReady=true;});
+        ui.readShortcuts(value->{loading=false;shortcuts(value);},error->{loading=false;rendered=false;cancelAdjustments();modules.clearCards();modules.addView(text(error,16,24));modules.addView(button("重新读取","reload",this::reload),new LayoutParams(-1,p(44)));focus("reload");contentReady=true;revealInlineIfReady();});
     }
     private void shortcuts(QuickControlStore.Snapshot value){QuickControlStore.Snapshot latest=ui.cachedShortcuts();if(latest!=null&&latest.revision!=value.revision)value=latest;boolean changed=!rendered||!ids.equals(value.ids);if(!forcedRange.isEmpty()&&!rangeViews.containsKey(forcedRange))changed=true;ids=value.ids;if(changed)render();else if(!restoredFocus.isEmpty()){String next=restoredFocus;restoredFocus="";focus(next);}}
     private ImageView icon(String glyph){ImageView v=new ImageView(context);QuickControlIcon drawable=new QuickControlIcon(glyph);drawable.color(UiPalette.TEXT);v.setImageDrawable(drawable);v.setDuplicateParentStateEnabled(true);return v;}
@@ -157,7 +179,7 @@ final class HomeQuickControlView extends LinearLayout {
         ranges=QuickControlStore.ranges(ids,forcedRange);for(String id:ranges)addRange(id);
         for(Map.Entry<String,int[]> entry:restoredRanges.entrySet()){RangeSlider track=rangeViews.get(entry.getKey());if(track!=null){track.draft.begin(entry.getValue()[0]);track.preview(entry.getValue()[1],true);track.setActivated(true);}}restoredRanges.clear();
         refresh();if(!pendingRange.isEmpty()){String next=pendingRange;pendingRange="";beginRange(next);remembered=next;}focus=remembered;focus(remembered);int requested=restoreScroll>0?restoreScroll:y;restoreScroll=0;scroll.post(()->scroll.scrollTo(0,requested));
-        rendered=true;contentReady=true;
+        rendered=true;contentReady=true;revealInlineIfReady();
     }
     private void addRange(String id){
         LinearLayout card=column();card.setClipChildren(false);card.setClipToPadding(false);card.setPadding(p(12),p(7.333f),p(12),p(3.333f));LayoutParams cp=new LayoutParams(-1,p(74.667f));cp.topMargin=p(8);modules.addView(card,cp);
@@ -340,50 +362,38 @@ final class HomeQuickControlView extends LinearLayout {
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private void renderPhone(){
+        if(destroyed)return;
         if(resumed&&isShown()&&phone.state().equals("qr-expired"))phone.start();
         String state=phone.state(),address=phone.qrAddress();
         String code=resumed&&isShown()&&Arrays.asList("waiting","connected").contains(state)?phone.pairingCode():"";
         boolean paired=phone.paired();
         String signature=state+address+code+phone.failure()+paired;if(signature.equals(phoneRender))return;phoneRender=signature;String previous=focus;
-        // Keep a stable panel focus while removing the currently focused connection button.
-        if(phoneBody.hasFocus()){int descendants=getDescendantFocusability();setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);requestFocus();setDescendantFocusability(descendants);}
-        phoneBody.removeAllViews();qrView=null;targets.keySet().removeAll(Arrays.asList("phone-end","phone-restart"));
-        boolean starting=state.equals("starting");
-        if(starting||state.equals("waiting")||state.equals("connected")){
-            int inset=p(8),qrSide=p(QrCodeView.SIDE);
-            LinearLayout connection=row();
-            connection.setBackgroundDrawable(phoneSurface());
-            connection.setPadding(inset,inset,inset,inset);
-            QrCodeView image=new QrCodeView(context,unit);image.setContentDescription("手机设置连接二维码");
-            if(!starting)prepareQr(address,image);
-            connection.addView(image,new LayoutParams(qrSide,qrSide));
-            LinearLayout copy=column();TextView title=text(paired?"手机设置桌面":"手机扫码设置桌面",18,26);title.setTextColor(0xff171717);QuickControlPreviewView.weight(title,600);copy.addView(title,new LayoutParams(-1,-2));
-            if(starting||!paired){
-                TextView hint=text(starting?"正在生成二维码…":"扫码自动配对",16,24);hint.setTextColor(0xff484846);copy.addView(hint,new LayoutParams(-1,-2));
-            }
-            if(!code.isEmpty()){
-                TextView pairing=text("配对码  "+code,16,24);pairing.setTextColor(0xff484846);copy.addView(pairing,new LayoutParams(-1,-2));
-            }
-            if(state.equals("connected")){
-                LinearLayout status=row();ImageView checked=icon("check-circle");((QuickControlIcon)checked.getDrawable()).color(0xff1d7c47);status.addView(checked,new LayoutParams(p(20),p(20)));
-                TextView connected=text("手机已连接",16,24);connected.setTextColor(0xff1d7c47);QuickControlPreviewView.weight(connected,600);LayoutParams label=new LayoutParams(-2,-2);label.leftMargin=p(6);status.addView(connected,label);copy.addView(status,new LayoutParams(-1,-2));
-            }
-            if(paired){
-                Button end=button("解除全部配对","phone-end",phone::revoke);end.setTextColor(0xff343432);end.setGravity(Gravity.CENTER);
-                android.graphics.drawable.GradientDrawable normal=new SurfaceDrawable(unit);normal.setColor(0x05000000);normal.setCornerRadius(SurfaceCorners.CONTROL*unit);normal.setStroke(p(1),0xff92928e);
-                android.graphics.drawable.GradientDrawable focused=new SurfaceDrawable(unit);focused.setColor(0xffdeded8);focused.setCornerRadius(SurfaceCorners.CONTROL*unit);focused.setStroke(p(1.5f),0xff343432);
-                android.graphics.drawable.StateListDrawable background=new android.graphics.drawable.StateListDrawable();background.addState(new int[]{android.R.attr.state_focused},focused);background.addState(new int[0],normal);end.setBackgroundDrawable(background);
-                LayoutParams action=new LayoutParams(p(112),p(30));action.topMargin=p(4);copy.addView(end,action);
-            }
-            LayoutParams cp=new LayoutParams(0,-2,1);cp.leftMargin=p(16);connection.addView(copy,cp);
-            phoneBody.addView(connection,new LayoutParams(-1,qrSide+2*inset));
-        }else{String message=state.equals("error")?phone.failure():state.equals("ended")?"连接已结束":state.equals("network-changed")?"网络已变化，请重新连接":state.equals("qr-expired")?"二维码已过期":"连接已超时";phoneBody.addView(text(message,18,25.2f));phoneBody.addView(button(state.equals("qr-expired")?"刷新二维码":"重新连接","phone-restart",phone::restart),new LayoutParams(-1,p(44)));}
-        requestLayout();if(previous.startsWith("phone-"))focus(previous);
+        boolean connecting=state.equals("starting")||state.equals("closed");
+        boolean connected=state.equals("connected");
+        boolean visible=connecting||state.equals("waiting")||connected;
+        phoneCard.setVisibility(visible?VISIBLE:GONE);
+        phoneMessage.setVisibility(visible?GONE:VISIBLE);phoneRestart.setVisibility(visible?GONE:VISIBLE);
+        if(visible){
+            String title=paired?"手机设置桌面":"手机扫码设置桌面";
+            if(!title.contentEquals(phoneTitle.getText()))phoneTitle.setText(title);
+            boolean hint=!paired&&!connected;
+            phoneHint.setVisibility(hint?VISIBLE:GONE);
+            phonePairing.setVisibility(code.isEmpty()?(paired?GONE:INVISIBLE):VISIBLE);
+            if(!code.isEmpty())phonePairing.setText("配对码  "+code);
+            phoneConnected.setVisibility(connected?VISIBLE:GONE);
+            phoneEnd.setVisibility(paired?VISIBLE:GONE);
+            if(address.isEmpty()){qrAddress="";resetQr();}else if(!connecting)prepareQr(address,phoneQr);
+        }else{
+            String message=state.equals("error")?phone.failure():state.equals("ended")?"连接已结束":state.equals("network-changed")?"网络已变化，请重新连接":state.equals("qr-expired")?"二维码已过期":"连接已超时";
+            phoneMessage.setText(message);
+            phoneRestart.setText(state.equals("qr-expired")?"刷新二维码":"重新连接");
+        }
+        if(previous.startsWith("phone-"))focus(previous);
     }
     private void prepareQr(String address,QrCodeView image){
         qrView=image;
-        if(address.equals(qrAddress)){showQr();return;}
-        qrAddress=address;if(qr!=null){qr.recycle();qr=null;}
+        if(address.equals(qrAddress)&&qr!=null){showQr();return;}
+        qrAddress=address;resetQr();
         qrWorker.execute(()->{
             try{
                 Bitmap ready=QrCodeView.encode(address);
@@ -391,7 +401,11 @@ final class HomeQuickControlView extends LinearLayout {
             }catch(WriterException error){context.runOnUiThread(()->{if(!destroyed&&address.equals(qrAddress))feedback("二维码生成失败，请打开局域网地址");});}
         });
     }
-    private void showQr(){if(qrView!=null&&qr!=null)qrView.setImageBitmap(qr);}
+    private void showQr(){
+        if(qrView==null||qr==null)return;
+        qrView.setImageBitmap(qr);
+    }
+    private void resetQr(){if(qrView!=null)qrView.setImageBitmap(null);if(qr!=null){qr.recycle();qr=null;}}
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(phone!=null){if(visibility==VISIBLE&&resumed){if(inline)startInline();else{phone.start();renderPhone();}}else if(visibility!=VISIBLE){if(inline){cancelInlineDraw();inlineDecorated=false;}commitAdjustments();}}}
     String focusId(){return focus;}
     boolean firstRowFocused(){View current=findFocus();int index=current==null?-1:grid.indexOf(current.getTag());return index>=0&&index<3;}
@@ -406,7 +420,7 @@ final class HomeQuickControlView extends LinearLayout {
         if(direction==FOCUS_UP&&i==0){for(int k=grid.size()-1;k>=0;k--){View v=targets.get(grid.get(k));if(v!=null)return v;}}
         int n=i+(direction==FOCUS_UP?-1:direction==FOCUS_DOWN?1:0);return i>=0&&n>=0&&n<vertical.size()?vertical.get(n):current;
     }
-    private void navigate(View current,int direction){View target=next(current,direction);if(target!=null&&target!=current)target.requestFocus();}
+    private void navigate(View current,int direction){View target=next(current,direction);if(target!=null&&target!=current){modules.allowFocusMotion();target.requestFocus();}}
     @Override public View focusSearch(View focused,int direction){return next(focused,direction);}
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         return (!inline||revealed)&&super.dispatchTouchEvent(event);
@@ -415,7 +429,20 @@ final class HomeQuickControlView extends LinearLayout {
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused)cancelAdjustments();if(!inline||contentReady)refresh();}
     void focus(String id){
         if(inline&&!revealed){if(id!=null&&!id.isEmpty())restoredFocus=id;return;}
-        post(()->{if(destroyed||!ui.quickPanelFocusAllowed())return;View target=targets.get(id);if(target==null||!target.isEnabled()||!target.isShown()){target=null;for(String available:ids){View candidate=targets.get(available);if(candidate!=null&&candidate.isEnabled()&&candidate.isShown()){target=candidate;break;}}}if(target==null)target=targets.get("phone-end");if(target==null)target=targets.get("phone-restart");if(target!=null&&target.isEnabled()&&target.isShown())target.requestFocus();});}
+        post(()->applyFocus(id));
+    }
+    private boolean applyFocus(String id){
+        if(destroyed||!ui.quickPanelFocusAllowed())return false;
+        View target=targets.get(id);
+        if(target==null||!target.isEnabled()||!target.isShown()){
+            target=null;
+            for(String available:ids){View candidate=targets.get(available);if(candidate!=null&&candidate.isEnabled()&&candidate.isShown()){target=candidate;break;}}
+        }
+        if(target==null)target=targets.get("phone-end");
+        if(target==null)target=targets.get("phone-restart");
+        if(target==null||!target.isEnabled()||!target.isShown())return false;
+        return target.requestFocus();
+    }
     private android.content.IntentFilter networkFilter(){android.content.IntentFilter filter=new android.content.IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION);filter.addAction("android.media.VOLUME_CHANGED_ACTION");return filter;}
     void resume(){
         if(resumed||destroyed)return;
@@ -438,27 +465,36 @@ final class HomeQuickControlView extends LinearLayout {
     }
     private void startInline(){
         if(destroyed||!resumed||!isShown()||getWindowToken()==null)return;
+        if(!inlineActivated){
+            inlineActivated=true;
+            observeChanges();
+            phone.start();
+            renderPhone();
+            reload();
+        }
         if(!revealed&&!inlinePreparing){
+            modules.placeFocusWithoutSlide();
             inlinePreparing=true;
             backdrop.prepareFirstFrame(()->{
                 inlinePreparing=false;
                 if(destroyed||!resumed||!isShown())return;
-                revealed=true;
-                setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
-                setAlpha(1f);
-                if(contentReady){
-                    String desired=restoredFocus.isEmpty()?focus:restoredFocus;
-                    restoredFocus="";
-                    focus(desired);
-                }
-                scheduleInlineDraw();
+                inlineBackdropReady=true;
+                revealInlineIfReady();
             });
         }
-        if(!inlineActivated){
-            inlineActivated=true;
-            observeChanges();
-            reload();
-        }
+        scheduleInlineDraw();
+    }
+    private void revealInlineIfReady(){
+        if(revealed||!inlineBackdropReady||!contentReady||destroyed||!resumed||!isShown())return;
+        revealed=true;
+        setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
+        if(UiMotion.enabled(this)){
+            setAlpha(0f);
+            animate().alpha(1f).setDuration(context.getResources().getInteger(R.integer.quiet_motion_panel_ms)).setInterpolator(UiMotion.curve()).start();
+        }else setAlpha(1f);
+        String desired=restoredFocus.isEmpty()?focus:restoredFocus;
+        restoredFocus="";
+        if(!applyFocus(desired))focus(desired);
         scheduleInlineDraw();
     }
     private void scheduleInlineDraw(){
@@ -478,7 +514,7 @@ final class HomeQuickControlView extends LinearLayout {
             DiagnosticLog.info("quick_controls.shell_drawn","inline=true evidence=on_draw_callback_only");
         }
         inlineDecorated=true;
-        phone.start();renderPhone();
+        renderPhone();
     }
     void focusWhenReady(String id){if(contentReady)focus(id);else restoredFocus=id;}
     void pause(){
@@ -491,5 +527,5 @@ final class HomeQuickControlView extends LinearLayout {
     void save(Bundle state){state.putString("quick-focus",focus);state.putFloat("quick-scroll",scroll.getScrollY()/unit);state.putStringArrayList("quick-forced-ranges",new ArrayList<>(forcedRange.isEmpty()?Collections.emptyList():Collections.singletonList(forcedRange)));for(RangeSlider track:rangeViews.values())if(track.draft.editing()){state.putInt("quick-"+track.id+"-base",track.draft.original());state.putInt("quick-"+track.id+"-value",track.draft.value());}}
     void restore(Bundle state){if(state==null)return;focus=state.getString("quick-focus","");restoredFocus=focus;restoreScroll=Math.round(state.getFloat("quick-scroll",0)*unit);ArrayList<String> forced=state.getStringArrayList("quick-forced-ranges");if(forced!=null)for(String id:forced)if(QuickControlStore.range(id))forcedRange=id;if(state.getBoolean("quick-force-brightness"))forcedRange="brightness";if(state.getBoolean("quick-force-volume"))forcedRange="volume";for(String id:QuickControlStore.RANGES)if(state.containsKey("quick-"+id+"-base"))restoredRanges.put(id,new int[]{state.getInt("quick-"+id+"-base"),state.getInt("quick-"+id+"-value")});}
     void refreshBackdrop(){if(!destroyed&&(inline?inlineDecorated&&isShown():revealed))backdrop.refresh();}
-    void destroy(){destroyed=true;if(inline&&!revealed)backdrop.release();animate().cancel();getViewTreeObserver().removeOnPreDrawListener(revealOnPreDraw);pause();qrView=null;if(qr!=null){qr.recycle();qr=null;}}
+    void destroy(){destroyed=true;if(inline&&!revealed)backdrop.release();animate().cancel();getViewTreeObserver().removeOnPreDrawListener(revealOnPreDraw);pause();resetQr();qrView=null;}
 }

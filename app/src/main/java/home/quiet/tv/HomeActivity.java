@@ -2738,7 +2738,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();int control=homeButtonIndex("control");row=control>=0?-1:0;if(control>=0)topColumn=control;focusCurrent(false);saveFocus();
         if(saved==null&&!focus.isEmpty()){saved=new Bundle();saved.putBoolean("quick-phone-expanded",true);saved.putString("quick-focus",focus);}
         quickControlsOpening=true;
-        try{quickControls=new HomeQuickControlOverlay(this,root,list,homeHeader,unit,chinese,this::drawQuickControlBackdrop,new SettingsSheetBackdrop.SourceState(){@Override public boolean available(){return wallpapers.hasBackdropFrame();}@Override public boolean preblurred(){return wallpapers.backdropPreblurred();}},saved);quickControls.resume();updateOverlayWallpaperPause();}
+        try{PhoneSettingsSession.get(this).start();quickControls=new HomeQuickControlOverlay(this,root,list,homeHeader,unit,chinese,this::drawQuickControlBackdrop,new SettingsSheetBackdrop.SourceState(){@Override public boolean available(){return wallpapers.hasBackdropFrame();}@Override public boolean preblurred(){return wallpapers.backdropPreblurred();}},saved);quickControls.resume();updateOverlayWallpaperPause();}
         finally{quickControlsOpening=false;updateTopShelf();}
     }
     void closeQuickControls(boolean dock){
