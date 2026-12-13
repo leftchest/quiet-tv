@@ -39,6 +39,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     private volatile int backdropGeneration;
     private volatile String backdropIdentity;
     private String pendingWeatherBackdrop;
+    boolean weatherPreviewPage(){return false;}
     private final long createdAt=SystemClock.uptimeMillis();
     private Runnable contentDraw;
     private AutoDiagnosticOperation settingsEntryOperation;
@@ -105,6 +106,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     private void prepareBackdrop(){
         ImageView image=new ImageView(this);backdropImage=image;image.setScaleType(ImageView.ScaleType.CENTER_CROP);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
+        if(weatherPreviewPage()&&WallpaperStore.get(this).weatherEnabled()&&glassStyle.rendering()){
+            Bitmap supplied=entryBackdrop();
+            if(supplied!=null)image.setImageBitmap(supplied);
+            return;
+        }
         if(unifiedSettings()&&glassStyle.rendering()){
             String identity=currentSettingsBackdropIdentity();
             Bitmap cached=HomePreviewCache.get(this).settingsPageBackdrop(identity);
@@ -125,7 +131,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         return settingsBackdropIdentity(store,state,glassStyle.mode());
     }
     private static String settingsBackdropIdentity(WallpaperStore store,WallpaperCatalog state,GlassStyle.Mode mode){
-        return store.imageKey(state.current)+(WallpaperCatalog.DAILY.equals(state.current)?":"+state.lastLocal:"")+":"+mode.id;
+        return (state.weather?"weather:":"")+store.imageKey(state.current)+(WallpaperCatalog.DAILY.equals(state.current)?":"+state.lastLocal:"")+":"+mode.id;
     }
     Bitmap entryBackdrop(){
         long key=getIntent().getLongExtra("backdrop-key",-1);
@@ -157,6 +163,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void refreshBackdrop(){
         if(backdropImage==null||backdropClosed)return;
+        if(glassStyle.rendering()&&WallpaperStore.get(this).weatherEnabled()&&weatherPreviewPage())return;
         if(glassStyle.rendering()&&hasWeatherBackdrop()&&WallpaperStore.get(this).weatherEnabled())return;
         int request=++backdropGeneration,styleRevision=glassStyle.revision();
         GlassStyle.Mode mode=glassStyle.mode();

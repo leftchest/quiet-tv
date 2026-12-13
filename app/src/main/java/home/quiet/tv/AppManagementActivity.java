@@ -61,6 +61,7 @@ public class AppManagementActivity extends ManagementUi {
     boolean chinese(){return chinese;}
     boolean fixedGreeting(){return fixedGreeting;}
     int initialPage(){return SettingsPages.valid(getIntent().getIntExtra("management-page",0));}
+    @Override boolean weatherPreviewPage(){return initialPage()==SettingsPages.DESKTOP;}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         try(java.io.InputStream input=getAssets().open("launcher.json");java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){

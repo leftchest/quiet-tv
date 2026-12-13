@@ -1512,11 +1512,17 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             canvas.drawColor(LiquidGlassMaterial.LIQUID_PAGE_FALLBACK);
         }else home.wallpapers.drawGlassBackground(canvas,paint);
     }
-    static Bitmap previewSnapshot(){
+    static Drawable previewSnapshot(){
         HomeActivity home=liveHome.get();
         if(home==null||!home.ready||home.waitingForUnlock||UiCompat.destroyed(home)||home.root.getWidth()==0||home.root.getHeight()==0)return null;
-        Bitmap image=Bitmap.createBitmap(480,Math.max(1,Math.round(480f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());
+        int wallpaperWidth=home.wallpapers.snapshotBlur()>0?320:960;
+        int wallpaperHeight=Math.max(1,Math.round(wallpaperWidth*home.root.getHeight()/(float)home.root.getWidth()));
+        int iconHeight=Math.max(1,Math.round(960f*home.root.getHeight()/home.root.getWidth()));
+        Bitmap wallpaper=Bitmap.createBitmap(wallpaperWidth,wallpaperHeight,Bitmap.Config.ARGB_8888);
+        Bitmap icons=Bitmap.createBitmap(960,iconHeight,Bitmap.Config.ARGB_8888);
+        Canvas wallpaperCanvas=new Canvas(wallpaper);wallpaperCanvas.scale(wallpaperWidth/(float)home.root.getWidth(),wallpaperHeight/(float)home.root.getHeight());
+        Canvas iconCanvas=new Canvas(icons);iconCanvas.scale(icons.getWidth()/(float)home.root.getWidth(),icons.getHeight()/(float)home.root.getHeight());
+        Canvas headerCanvas=new Canvas(icons);
         Tile previous=home.selected;
         float scaleX=1,scaleY=1,translationX=0,translationY=0;
         if(previous!=null){
@@ -1527,16 +1533,40 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         boolean[] activated=new boolean[home.pills.size()];
         for(int i=0;i<activated.length;i++){activated[i]=home.pills.get(i).isActivated();if(activated[i])home.pills.get(i).setActivated(false);}
+        float informationAlpha=home.homeHeader==null?1f:home.homeHeader.previewInformationAlpha();
         try{
-            home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));home.drawSnapshotView(home.list,canvas);
+            home.wallpapers.drawSnapshotBackground(wallpaperCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+            home.wallpapers.blurSnapshot(wallpaper);
+            if(home.homeHeader!=null)home.homeHeader.previewInformationAlpha(0f);
+            int iconSave=iconCanvas.save();iconCanvas.translate(home.list.getLeft(),home.list.getTop());
+            home.drawSnapshotView(home.list,iconCanvas);
+            iconCanvas.restoreToCount(iconSave);
+            if(home.homeHeader!=null){
+                Typeface headerTypeface=home.chinese?Typeface.create("sans-serif",Typeface.NORMAL):HomeHeaderView.outfitTypeface(home);
+                HomeHeaderView header=new HomeHeaderView(home,1,home.chinese,headerTypeface,false);
+                WallpaperCatalog media=WallpaperStore.get(home).snapshot();
+                WeatherStore weatherStore=new WeatherStore(home);
+                WeatherData data=weatherStore.enabled()?weatherStore.cached(home.chinese):null;
+                header.previewWeather(media.weather);
+                header.updateClock(home.fixedGreeting);
+                header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);
+                header.movie(home.wallpapers.displayedMovie());
+                header.refreshQuote(false,false);
+                header.buttons.setVisibility(View.GONE);
+                header.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(540,View.MeasureSpec.EXACTLY));
+                header.layout(0,0,960,540);
+                header.draw(headerCanvas);
+            }
         }finally{
+            if(home.homeHeader!=null)home.homeHeader.previewInformationAlpha(informationAlpha);
             for(int i=0;i<activated.length;i++)if(activated[i])home.pills.get(i).setActivated(true);
             if(previous!=null){
                 home.selected=previous;
                 previous.setScaleX(scaleX);previous.setScaleY(scaleY);previous.setTranslationX(translationX);previous.setTranslationY(translationY);
             }
         }
-        return image;
+        Drawable[] layers={new BitmapDrawable(home.getResources(),wallpaper),new BitmapDrawable(home.getResources(),icons)};
+        return new LayerDrawable(layers);
     }
     static void seedPreviewBackground(WallpaperController target){HomeActivity home=liveHome.get();if(home!=null&&!home.waitingForUnlock&&!UiCompat.destroyed(home))target.seedPreview(home.wallpapers);}
     static final class LiveBackdrop {

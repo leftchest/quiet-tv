@@ -361,6 +361,8 @@ final class HomeHeaderView extends FrameLayout {
             }
         }
     }
+    float previewInformationAlpha(){return information.getAlpha();}
+    void previewInformationAlpha(float value){information.setAlpha(value);}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);for(TextView pill:pills)SettingsFocusMotion.update(pill,focused&&(pill.isFocused()||pill.isActivated()));controlVisibility();}
     private final ViewTreeObserver.OnTouchModeChangeListener controlTouchMode=touch->controlVisibility();
     private String controlPreview;

@@ -241,7 +241,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         titlePosition.bottomMargin=headerGap;
         right.addView(previewTitle,titlePosition);
         previewHost=new SurfaceCorners.Frame(activity){private final SettingsFocusDrawable border=new SettingsFocusDrawable(unit,11.52f,Color.TRANSPARENT,false,0x35ffffff);@Override protected void dispatchDraw(Canvas canvas){super.dispatchDraw(canvas);border.setBounds(0,0,getWidth(),getHeight());border.draw(canvas);}};previewHost.setBackgroundDrawable(surface(0xff000000,0xff000000,0,11.52f));UiCompat.clipOutline(previewHost);right.addView(previewHost,new LinearLayout.LayoutParams(-1,-2));
-        showPreviewPlaceholder(activity.getIntent().getBooleanExtra("desktop-background-entry",false)?activity.entryBackdrop():HomeActivity.previewSnapshot());
+        Drawable snapshot=HomeActivity.previewSnapshot();
+        if(snapshot==null){Bitmap fallback=activity.entryBackdrop();if(fallback!=null)snapshot=new BitmapDrawable(activity.getResources(),fallback);}
+        showPreviewPlaceholder(snapshot);
         previewFeedback=new PreviewFeedbackView(activity);
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=px(12);right.addView(previewFeedback,fp);
         updatePreviewInsets();
@@ -411,7 +413,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         showPreview(target);
     }
 
-    private void showPreviewPlaceholder(Bitmap image){
+    private void showPreviewPlaceholder(Drawable image){
         previewPlaceholder=new ImageView(activity){
             @Override protected void onMeasure(int w,int h){
                 int width=MeasureSpec.getSize(w);
@@ -419,7 +421,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
             }
         };
         previewPlaceholder.setScaleType(ImageView.ScaleType.FIT_XY);
-        previewPlaceholder.setImageBitmap(image);
+        previewPlaceholder.setImageDrawable(image);
         previewHost.addView(previewPlaceholder,new FrameLayout.LayoutParams(-1,-2));
     }
     private void clearPreviewPlaceholder(){

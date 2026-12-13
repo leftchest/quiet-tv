@@ -237,6 +237,7 @@ final class WallpaperController implements GlassStyle.Listener {
             }else if(gpuShowing&&gpu!=null){captureGpuBlur(width,height,result);}
             else result.ready(WallpaperBlur.snapshot(width,height,null,current,incoming,videoTransition,pickerShade,ambient));
         });video.observeFrames(()->{wallpaperBlur.invalidate();if(liquidDesktop()&&liveBackdropVisible())requestBackdrop();checkPreview();});
+        if(previewOnly)wallpaperBlur.forceBitmap();
         appearance=new WallpaperAppearance(background,this::invalidateDock);
         staticWeather=new StaticWeatherWallpaper(activity,main,decoder,current,incoming,()->interactionUntil,
             new StaticWeatherWallpaper.Listener(){
@@ -551,11 +552,11 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     boolean previewCoverReady(){
         if(!previewSyncError.isEmpty())return true;
+        if(!wallpaperBlur.previewReady())return false;
         if(active){
             if(gpuRequested&&!gpuShowing)return false;
             WallpaperCatalog.Entry selected=store.entry(selectedId());
             if(selected!=null&&selected.video()&&!weatherSelected()&&(!video.ready()||current.getAlpha()>0f))return false;
-            if(!wallpaperBlur.previewReady())return false;
         }
         if(staticWeather.showing()||weatherSelected()&&weatherCover.getVisibility()==View.VISIBLE||gpuShowing&&weatherSelected())return true;
         WallpaperCatalog state=store.snapshot();
@@ -577,11 +578,13 @@ final class WallpaperController implements GlassStyle.Listener {
         WeatherData weather=weatherRequested()?new WeatherStore(activity).cached(chinese):null;
         if(!staticSelected(weather))return false;
         if(active)staticWeather.update(staticPackKey,weather,skyClock.millis(),followWeatherDayNight());
+        ambient.setVisibility(View.INVISIBLE);
         return true;
     }
     String staticWeatherKey(){return staticWeather.previewKey();}
     float staticWeatherHeaderLuminance(){return staticWeather.showing()?staticHeaderLuminance:-1f;}
     private void staticWeatherFrame(boolean settled){
+        ambient.setVisibility(View.INVISIBLE);
         wallpaperBlur.invalidate();
         if(settled){
             updateDesktopEffects();
@@ -934,6 +937,33 @@ final class WallpaperController implements GlassStyle.Listener {
     void drawDockBackground(Canvas canvas,Paint paint){
         drawDockBackground(canvas,paint,false);
     }
+    void drawSnapshotBackground(Canvas canvas,Paint paint){
+        canvas.drawColor(Color.BLACK);
+        if(!staticWeather.showing()&&weatherSelected()&&weatherStill!=null&&weatherStillKey.equals(gpuWeatherKey)){
+            dockScreen.set(0,0,root.getWidth(),root.getHeight());paint.setAlpha(255);
+            canvas.drawBitmap(weatherStill,null,dockScreen,paint);
+            if(pickerShade.getVisibility()==View.VISIBLE)pickerShade.draw(canvas);
+            appearance.drawShade(canvas);return;
+        }
+        if(!gpuShowing&&!video.visible()&&hasBackdropBitmap(current)){
+            dockScreen.set(0,0,root.getWidth(),root.getHeight());paint.setAlpha(255);
+            drawBackdropSource(canvas,current,paint);
+            if(incoming.getAlpha()>0f&&hasBackdropBitmap(incoming)){
+                paint.setAlpha(Math.round(incoming.getAlpha()*255));drawBackdropSource(canvas,incoming,paint);paint.setAlpha(255);
+            }
+            appearance.drawShade(canvas);return;
+        }
+        drawDockBackground(canvas,paint,false);
+    }
+    void blurSnapshot(Bitmap image){
+        if(image==null||image.isRecycled()||desktopBlur<=0)return;
+        int width=image.getWidth(),height=image.getHeight();
+        int[] pixels=new int[width*height];
+        image.getPixels(pixels,0,width,0,0,width,height);
+        DockBackdropDrawable.blurPixels(pixels,width,height,Math.max(1,Math.round(desktopBlur*width/2000f)));
+        image.setPixels(pixels,0,width,0,0,width,height);
+    }
+    int snapshotBlur(){return desktopBlur;}
     private void drawDockBackground(Canvas canvas,Paint paint,boolean sharp){
         canvas.drawColor(Color.BLACK);
         if(!renderingGlass())return;

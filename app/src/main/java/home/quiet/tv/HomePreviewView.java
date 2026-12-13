@@ -117,7 +117,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     void refresh(){
         DesktopSettingsStore settings=new DesktopSettingsStore(getContext());
         WallpaperCatalog media=WallpaperStore.get(getContext()).snapshot();backgrounds.previewWallpaper(mediaPreview==null?media.current:mediaPreview,mediaPreview==null?media.weather:previewWeather,mediaPreview==null?media.weatherDayNight:previewDayNight,mediaPreview==null?!media.sound||media.rotating||media.weather:previewMuted);
-        Object mode=appearancePreview.get("home-blur-mode");backgrounds.previewProgressive(!secondScreen&&"progressive".equals(mode==null?settings.homeBlurMode():mode));
+        backgrounds.previewProgressive(false);
         backgrounds.setDesktopEffects(effect("blur",secondScreen?settings.secondWallpaperBlur():settings.homeWallpaperBlur()),effect("brightness",secondScreen?settings.secondWallpaperBrightness():settings.homeWallpaperBrightness()),effect("fade",secondScreen?settings.secondWallpaperFade():settings.homeWallpaperFade()));
         header.setVisibility(secondScreen?GONE:VISIBLE);grid.setVisibility(secondScreen?VISIBLE:GONE);
         for(int i=0;i<grid.getChildCount();i++)((ViewGroup)grid.getChildAt(i)).getChildAt(1).setVisibility(settings.showAllAppsNames()?VISIBLE:GONE);

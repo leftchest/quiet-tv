@@ -30,7 +30,7 @@ final class WallpaperBlur {
     private final Runnable capture=this::capture;
     private int amount,generation,firstAmount,secondAmount,sourceVersion;
     private float progress;
-    private boolean active,scheduled,busy,dirty,destroyed,nativeVideo,suspended;
+    private boolean active,scheduled,busy,dirty,destroyed,nativeVideo,suspended,forceBitmap;
     private boolean liveWeather;
     private int weatherRetries;
     private long capturedAt=-1000,interactionUntil;
@@ -44,7 +44,8 @@ final class WallpaperBlur {
         ImageView image=new ImageView(host.getContext());image.setScaleType(ImageView.ScaleType.FIT_XY);image.setVisibility(View.GONE);image.setFocusable(false);androidx.core.view.ViewCompat.setImportantForAccessibility(image,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);host.addView(image,new FrameLayout.LayoutParams(-1,-1));return image;
     }
     // Fixed page caches avoid compiling a different GPU blur kernel on every scroll frame.
-    private boolean bitmapOutput(){return Build.VERSION.SDK_INT<31||nativeVideo||firstAmount!=secondAmount;}
+    private boolean bitmapOutput(){return forceBitmap||Build.VERSION.SDK_INT<31||nativeVideo||firstAmount!=secondAmount;}
+    void forceBitmap(){forceBitmap=true;++generation;}
     void nativeVideo(boolean value){nativeVideo(value,0);}
     void nativeVideo(boolean value,int version){
         if(destroyed||nativeVideo==value&&sourceVersion==version)return;
