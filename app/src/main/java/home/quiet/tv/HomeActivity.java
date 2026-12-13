@@ -1517,7 +1517,26 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(home==null||!home.ready||home.waitingForUnlock||UiCompat.destroyed(home)||home.root.getWidth()==0||home.root.getHeight()==0)return null;
         Bitmap image=Bitmap.createBitmap(480,Math.max(1,Math.round(480f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());
-        home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));home.drawSnapshotView(home.list,canvas);return image;
+        Tile previous=home.selected;
+        float scaleX=1,scaleY=1,translationX=0,translationY=0;
+        if(previous!=null){
+            scaleX=previous.getScaleX();scaleY=previous.getScaleY();
+            translationX=previous.getTranslationX();translationY=previous.getTranslationY();
+            previous.setScaleX(1);previous.setScaleY(1);previous.setTranslationX(0);previous.setTranslationY(0);
+            home.selected=null;
+        }
+        boolean[] activated=new boolean[home.pills.size()];
+        for(int i=0;i<activated.length;i++){activated[i]=home.pills.get(i).isActivated();if(activated[i])home.pills.get(i).setActivated(false);}
+        try{
+            home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));home.drawSnapshotView(home.list,canvas);
+        }finally{
+            for(int i=0;i<activated.length;i++)if(activated[i])home.pills.get(i).setActivated(true);
+            if(previous!=null){
+                home.selected=previous;
+                previous.setScaleX(scaleX);previous.setScaleY(scaleY);previous.setTranslationX(translationX);previous.setTranslationY(translationY);
+            }
+        }
+        return image;
     }
     static void seedPreviewBackground(WallpaperController target){HomeActivity home=liveHome.get();if(home!=null&&!home.waitingForUnlock&&!UiCompat.destroyed(home))target.seedPreview(home.wallpapers);}
     static final class LiveBackdrop {
@@ -2747,6 +2766,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(quickControls!=null){activateQuickHeader(id);return;}
         if(ShortcutFolder.bound(id)){openFolderShortcut(id,false);return;}
         if("settings".equals(id))ManagementUi.performanceAction("desktop_settings");
+        if(QuickControlStore.SETTINGS.equals(id)){leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));return;}
         switch(id){case "settings":leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));break;case "systemSettings":openSettings(Settings.ACTION_SETTINGS);break;case "network":openSettings(Settings.ACTION_WIFI_SETTINGS);break;case "source":showInputs();break;case "screensaver":screensaver.enter();break;case "wallpaper":wallpapers.showPicker();break;
             case "keySounds":desktopSettings.keySounds(!desktopSettings.keySounds());break;
             case "mute":try{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.weather||state.rotating){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,state.weather?"天气联动保持静音":"轮换背景保持静音");return;}store.sound(!state.sound);PhoneSettingsSession.get(this).configurationChanged();}catch(java.io.IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}break;

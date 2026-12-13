@@ -215,7 +215,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
     }
     private boolean executeControl(String id){
         origin=id;
-        if(QuickControlStore.SETTINGS.equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);startActivityForResult(attachBackdrop(new Intent(this,DesktopSettingsActivity.class).putExtra("home-network-icon",getIntent().getIntExtra("home-network-icon",R.drawable.ic_wifi_off))),7204);return true;}
+        if(QuickControlStore.SETTINGS.equals(id)){controls.cancelAdjustments();setResult(RESULT_OK,new Intent().putExtra("focus-button",origin));startActivity(attachBackdrop(new Intent(this,DesktopSettingsActivity.class).putExtra("home-network-icon",getIntent().getIntExtra("home-network-icon",R.drawable.ic_wifi_off))));finish();return true;}
         if(QuickControlStore.GUARD.equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);guard.showShortcut();return true;}
         if(ShortcutFolder.bound(id)){setResult(RESULT_OK,new Intent().putExtra("home-action",id).putExtra("quick-origin",true));finish();return true;}
         if(QuickControlStore.range(id)){controls.beginRange(id);return false;}
