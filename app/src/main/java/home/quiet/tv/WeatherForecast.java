@@ -69,9 +69,16 @@ final class WeatherForecast {
             today=meteoDay(daily,0,first,chinese);tomorrow=meteoDay(daily,1,second,chinese);
         }else{
             JSONArray days=response.getJSONArray("forecast");
-            today=uapiDay(days.getJSONObject(0),first);tomorrow=uapiDay(days.getJSONObject(1),second);
+            today=uapiDay(uapiForecastDay(days,first),first);tomorrow=uapiDay(uapiForecastDay(days,second),second);
         }
         return new WeatherForecast(now,start,calendar.getTimeInMillis(),today,tomorrow);
+    }
+    private static JSONObject uapiForecastDay(JSONArray days,String date)throws JSONException{
+        for(int i=0;i<days.length();i++){
+            JSONObject day=days.getJSONObject(i);
+            if(date.equals(day.optString("date")))return day;
+        }
+        throw new JSONException("Missing forecast date");
     }
     private static Day meteoDay(JSONObject data,int index,String date,boolean chinese)throws JSONException{
         if(!date.equals(data.getJSONArray("time").getString(index)))throw new JSONException("Forecast date mismatch");
