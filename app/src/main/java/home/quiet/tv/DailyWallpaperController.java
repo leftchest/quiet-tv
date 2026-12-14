@@ -14,6 +14,7 @@ final class DailyWallpaperController {
     static final long AUTO_RETRY_MS=15*60*1000L;
     private final WallpaperStore store;
     private final boolean chinese;
+    private final boolean automatic;
     private final Runnable changed;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=createWorker();
@@ -32,8 +33,9 @@ final class DailyWallpaperController {
     private DiagnosticOperation diagnostic;
     private String message="",messageSource="";
     private final Runnable dayCheck=new Runnable(){public void run(){if(active){environmentChanged();scheduleDay();}}};
-    DailyWallpaperController(Context context,WallpaperStore store,boolean chinese,Runnable changed){
-        this.store=store;this.chinese=chinese;this.changed=changed;client=new DailyWallpaperClient(context.getApplicationContext());loader=new DailyWallpaperLoader(context.getApplicationContext(),store,client);
+    DailyWallpaperController(Context context,WallpaperStore store,boolean chinese,Runnable changed){this(context,store,chinese,changed,true);}
+    DailyWallpaperController(Context context,WallpaperStore store,boolean chinese,Runnable changed,boolean automatic){
+        this.store=store;this.chinese=chinese;this.changed=changed;this.automatic=automatic;client=new DailyWallpaperClient(context.getApplicationContext());loader=new DailyWallpaperLoader(context.getApplicationContext(),store,client);
     }
     private String tr(String zh,String en){return chinese?zh:en;}
     static String today(){return today(WallpaperCatalog.BING);}
@@ -55,15 +57,16 @@ final class DailyWallpaperController {
         }
         String date=includeDate?image.dateLabel():"";return date.isEmpty()?tr("壁纸已保存到本地  断网可用","Wallpaper cached  Available offline"):tr("图片日期 "+date+"  断网可用","Image date "+date+"  Available offline");
     }
-    void resume(){active=true;environmentChanged();scheduleDay();}
-    private void scheduleDay(){main.removeCallbacks(dayCheck);WallpaperCatalog state=store.snapshot();String source=DailyWallpaperLoader.source(state);long now=System.currentTimeMillis();Calendar next=Calendar.getInstance(WallpaperCatalog.MOVIE.equals(source)?TimeZone.getTimeZone("Asia/Shanghai"):TimeZone.getDefault());next.add(Calendar.DAY_OF_YEAR,1);next.set(Calendar.HOUR_OF_DAY,0);next.set(Calendar.MINUTE,0);next.set(Calendar.SECOND,1);next.set(Calendar.MILLISECOND,0);long delay=next.getTimeInMillis()-now;
+    void resume(){active=true;if(automatic){environmentChanged();scheduleDay();}}
+    private void scheduleDay(){if(!automatic)return;main.removeCallbacks(dayCheck);WallpaperCatalog state=store.snapshot();String source=DailyWallpaperLoader.source(state);long now=System.currentTimeMillis();Calendar next=Calendar.getInstance(WallpaperCatalog.MOVIE.equals(source)?TimeZone.getTimeZone("Asia/Shanghai"):TimeZone.getDefault());next.add(Calendar.DAY_OF_YEAR,1);next.set(Calendar.HOUR_OF_DAY,0);next.set(Calendar.MINUTE,0);next.set(Calendar.SECOND,1);next.set(Calendar.MILLISECOND,0);long delay=next.getTimeInMillis()-now;
         if(WallpaperCatalog.MOVIE.equals(source)){String day=today(source);boolean current=DailyWallpaperLoader.current(source,day,state.dailyImages.get(source));if(!current||!store.moviePrefetched(day)){long retry=store.movieNextCheck(day);delay=Math.min(delay,retry>now?retry-now:!current&&retry==0?1000:AUTO_RETRY_MS);}}
         if(active)main.postDelayed(dayCheck,Math.max(1000,delay));}
     void pause(){active=false;main.removeCallbacks(dayCheck);cancel();}
     void destroy(){pause();worker.shutdownNow();main.removeCallbacksAndMessages(null);}
     void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_superseded");++generation;client.cancel();if(task!=null)task.cancel(true);if(prefetchTask!=null)prefetchTask.cancel(true);task=null;prefetchTask=null;warming=false;store.finishDaily(operation);busy=false;}
-    void cacheUnreadable(){message="";if(active&&!busy&&store.dailyPending().isEmpty())start(DailyWallpaperLoader.source(store.snapshot()),false,true,null);}
+    void cacheUnreadable(){message="";if(automatic&&active&&!busy&&store.dailyPending().isEmpty())start(DailyWallpaperLoader.source(store.snapshot()),false,true,null);}
     void environmentChanged(){
+        if(!automatic)return;
         WallpaperCatalog state=store.snapshot();String source=DailyWallpaperLoader.source(state);
         boolean movie=WallpaperCatalog.MOVIE.equals(source);String day=today(source);
         if(active&&busy&&movie&&!day.equals(loadingDay))cancel();

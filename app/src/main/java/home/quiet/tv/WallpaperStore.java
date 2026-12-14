@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import androidx.core.util.AtomicFile;
 import android.util.Log;
 import org.json.*;
@@ -130,6 +131,52 @@ final class WallpaperStore {
     File dailyFile(String source,int slot) {
         if(!WallpaperCatalog.dailySource(source)||(slot!=0&&slot!=1))throw new IllegalArgumentException("Invalid daily wallpaper slot");
         return new File(new File(directory,"daily"),source+"-"+slot+".jpg");
+    }
+    synchronized WallpaperCatalog.Entry saveDailyCopy(File source,String name,int width,int height)throws IOException{
+        if(source==null||!source.isFile()||source.length()==0)throw new IOException("每日壁纸文件不可用，请重新获取");
+        if(width<=0||height<=0){
+            BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(source.getPath(),bounds);width=bounds.outWidth;height=bounds.outHeight;
+        }
+        if(width<=0||height<=0)throw new IOException("每日壁纸无法读取");
+        String cleaned=name==null?"":name.replaceAll("[\\p{Cntrl}/\\\\]"," ").trim();
+        if(cleaned.isEmpty())cleaned="每日壁纸 / Daily wallpaper";
+        if(cleaned.length()>48)cleaned=cleaned.substring(0,48);
+        long bytes=source.length();
+        for(WallpaperCatalog.Entry entry:catalog.custom){
+            if(entry.video()||entry.bytes!=bytes)continue;
+            File existing=file(entry.id);
+            if(existing.isFile()&&sameContent(source,existing))return entry;
+        }
+        checkCapacity();
+        File temp=File.createTempFile("daily-copy-",".tmp",directory);
+        try{
+            try(InputStream input=new FileInputStream(source);FileOutputStream output=new FileOutputStream(temp)){
+                byte[] buffer=new byte[8192];int count;
+                while((count=input.read(buffer))!=-1)output.write(buffer,0,count);
+                output.getFD().sync();
+            }
+            return add(temp,cleaned,width,height);
+        }finally{
+            if(temp.isFile()&&!temp.delete())Log.w("QuietTV","Daily wallpaper copy retained");
+        }
+    }
+    private static boolean sameContent(File first,File second)throws IOException{
+        if(first.length()!=second.length())return false;
+        try(InputStream left=new FileInputStream(first);InputStream right=new FileInputStream(second)){
+            byte[] a=new byte[8192],b=new byte[8192];
+            while(true){
+                int read=left.read(a);
+                if(read<0)return right.read()<0;
+                int other=0;
+                while(other<read){
+                    int count=right.read(b,other,read-other);
+                    if(count<0)return false;
+                    other+=count;
+                }
+                for(int i=0;i<read;i++)if(a[i]!=b[i])return false;
+            }
+        }
     }
     boolean cached(WallpaperCatalog.DailyImage image) { return image!=null&&dailyFile(image.source,image.slot).isFile()&&dailyFile(image.source,image.slot).length()>0; }
     synchronized String imageKey(String id) {

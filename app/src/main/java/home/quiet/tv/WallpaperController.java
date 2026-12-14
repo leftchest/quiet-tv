@@ -201,7 +201,7 @@ final class WallpaperController implements GlassStyle.Listener {
     WallpaperController(Activity activity,FrameLayout root,float unit,boolean chinese){this(activity,root,unit,chinese,false);}
     WallpaperController(Activity activity,FrameLayout root,float unit,boolean chinese,boolean previewOnly){
         this.activity=activity;this.root=root;this.homeUnit=unit;this.unit=WallpaperUi.pickerUnit(unit);this.ui=new WallpaperUi(activity,this.unit);this.ui.wallpaper=this;this.chinese=chinese;this.previewOnly=previewOnly;store=WallpaperStore.get(activity);screensavers=ScreensaverStore.get(activity);uploads=new WallpaperUploadPanel(activity,store,chinese);
-        desktopSettings=new DesktopSettingsStore(activity);glassStyle=GlassStyle.get(activity);backdropCache=new WallpaperBackdropCache(activity);daily=new DailyWallpaperController(activity,store,chinese,this::dailyChanged);
+        desktopSettings=new DesktopSettingsStore(activity);glassStyle=GlassStyle.get(activity);backdropCache=new WallpaperBackdropCache(activity);daily=new DailyWallpaperController(activity,store,chinese,this::dailyChanged,!previewOnly);
         background=new FrameLayout(activity){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 if(getScaleX()==2f){

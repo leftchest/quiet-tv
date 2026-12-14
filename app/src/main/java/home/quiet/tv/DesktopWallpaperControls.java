@@ -3,6 +3,8 @@ package home.quiet.tv;
 import static home.quiet.components.ComponentManifest.WEATHER_STATIC;
 import home.quiet.components.ComponentRepository;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.SpannableString;
@@ -10,8 +12,10 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
+import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.*;
 
 /** Confirmed wallpaper choices apply immediately; focus previews remain temporary. */
 final class DesktopWallpaperControls {
@@ -38,12 +42,16 @@ final class DesktopWallpaperControls {
     private LinearLayout dailyPicture;
     private android.widget.ImageView movieLogo;
     private Button dailyRefresh;
+    private Button dailySaveLibrary,dailySaveGallery;
+    private boolean savingLibrary,exportingGallery;
+    private static final int GALLERY_PERMISSION=7461;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private String mode="",candidate="",focusedMode="",error="";
     private boolean expanded,followDayNight=true,touched,intervalOpen,busy,destroyed;
     private int generation;
     DesktopWallpaperControls(AppManagementActivity ui,LinearLayout group,DesktopMediaImportPanel importer,WeatherSettingsSheet weatherEditor,Preview preview,Runnable rewired){
         this.ui=ui;this.group=group;this.weatherEditor=weatherEditor;this.preview=preview;this.rewired=rewired;store=WallpaperStore.get(ui);
-        daily=new DailyWallpaperController(ui,store,ui.chinese(),()->{refresh();dailyStatus();scene();ui.refreshBackdrop();});
+        daily=new DailyWallpaperController(ui,store,ui.chinese(),()->{refresh();dailyStatus();scene();ui.refreshBackdrop();},false);
         media=new DesktopMediaLibrary(ui,"wallpaper",importer,new DesktopMediaLibrary.Actions(){public String selected(){return candidate;}public boolean select(String id){if(busy)return false;candidate=id;mode="fixed";touched=true;error="";refresh();scene();return apply(true);}public void imported(String id,boolean apply)throws IOException{DesktopWallpaperControls.this.imported(id,apply);}public void removed(){reset();refresh();scene();ui.refreshBackdrop();choose.requestFocusFromTouch();}},rewired);
         reset();build();
     }
@@ -271,11 +279,13 @@ final class DesktopWallpaperControls {
         dailyAttribution=ui.muted("This product uses the TMDB API but is not endorsed or certified by TMDB.",12);dailyAttribution.setGravity(Gravity.START);detailContent(dailyAttribution,12);
         details.actions.getLayoutParams().height=ui.px(42);((LinearLayout.LayoutParams)details.actions.getLayoutParams()).topMargin=ui.px(12);
         dailyStatus=ui.muted("",14);dailyStatus.setMaxLines(2);dailyStatus.setEllipsize(TextUtils.TruncateAt.END);details.actions.addView(dailyStatus,new LinearLayout.LayoutParams(0,-1,1));
+        dailySaveLibrary=details.action(tr("保存到壁纸目录","Save to library"),this::saveToLibrary);
+        dailySaveGallery=details.action(tr("保存到本机相册","Save to gallery"),this::saveToGallery);
         dailyRefresh=details.action(tr("刷新壁纸","Refresh wallpaper"),()->{dailyRefresh.setEnabled(false);daily.refresh((ok,message)->{if(details==current){dailyStatus();dailyStatus.setText(message);}});});
-        dailyRefresh.setMinWidth(ui.px(114));dailyRefresh.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,16*ui.unit);dailyRefresh.setPadding(ui.px(16),0,ui.px(16),0);
-        details.scroll.setId(androidx.core.view.ViewCompat.generateViewId());dailyRefresh.setId(androidx.core.view.ViewCompat.generateViewId());
-        close.setNextFocusDownId(details.scroll.getId());details.scroll.setNextFocusUpId(close.getId());details.scroll.setNextFocusDownId(dailyRefresh.getId());dailyRefresh.setNextFocusUpId(details.scroll.getId());
-        details.dialog.setOnDismissListener(d->{if(details==current){details=null;dailyStatus=null;dailySource=null;dailyTitle=null;dailyMetadata=null;dailyPicture=null;dailyAttribution=null;dailyRefresh=null;movieLogo=null;if(dailyDetails.isShown())dailyDetails.post(dailyDetails::requestFocusFromTouch);}});dailyStatus();details.show(dailyRefresh);
+        for(Button button:new Button[]{dailySaveLibrary,dailySaveGallery,dailyRefresh}){button.setMinWidth(ui.px(92));button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14*ui.unit);button.setPadding(ui.px(12),0,ui.px(12),0);}
+        details.scroll.setId(androidx.core.view.ViewCompat.generateViewId());dailySaveLibrary.setId(androidx.core.view.ViewCompat.generateViewId());dailySaveGallery.setId(androidx.core.view.ViewCompat.generateViewId());dailyRefresh.setId(androidx.core.view.ViewCompat.generateViewId());
+        close.setNextFocusDownId(details.scroll.getId());details.scroll.setNextFocusUpId(close.getId());
+        details.dialog.setOnDismissListener(d->{if(details==current){details=null;dailyStatus=null;dailySource=null;dailyTitle=null;dailyMetadata=null;dailyPicture=null;dailyAttribution=null;dailyRefresh=null;dailySaveLibrary=null;dailySaveGallery=null;movieLogo=null;if(dailyDetails.isShown())dailyDetails.post(dailyDetails::requestFocusFromTouch);}});dailyStatus();details.show(dailyRefresh.isEnabled()?dailyRefresh:close);
     }
     private void detailContent(TextView text,int top){LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,-2);size.topMargin=ui.px(top);details.body.addView(text,size);}
     private String detailOverview(String value){
@@ -286,11 +296,113 @@ final class DesktopWallpaperControls {
     }
     private void dailyStatus(){
         if(details==null||dailyStatus==null)return;WallpaperCatalog state=store.snapshot();WallpaperCatalog.DailyImage image=state.dailyImages.get(state.dailySource);MovieWallpaperFeed movie=image==null?null:image.movie;
-        dailyStatus.setText(daily.status(state.dailySource,false));movieLogo.setVisibility(movie==null?View.GONE:View.VISIBLE);dailySource.setText(WallpaperCatalog.sourceLabel(state.dailySource,ui.chinese()));
+        boolean pending=!store.dailyPending().isEmpty(),cached=store.cached(image);
+        String status=daily.status(state.dailySource,false);
+        if(savingLibrary)status=tr("正在保存到壁纸目录…","Saving to wallpaper library…");
+        else if(exportingGallery)status=tr("正在保存到本机相册…","Saving to gallery…");
+        else if(!cached&&!state.dailySource.equals(store.dailyPending())&&daily.error().isEmpty())status=tr("当前图片尚未保存到本地","Current image is not saved locally");
+        dailyStatus.setText(status);movieLogo.setVisibility(movie==null?View.GONE:View.VISIBLE);dailySource.setText(WallpaperCatalog.sourceLabel(state.dailySource,ui.chinese()));
         LinearLayout.LayoutParams sourceSize=(LinearLayout.LayoutParams)dailySource.getLayoutParams();sourceSize.leftMargin=movie==null?0:ui.px(10);dailySource.setLayoutParams(sourceSize);
         dailyTitle.setText(image==null?"":image.title);dailyTitle.setVisibility(image==null?View.GONE:View.VISIBLE);
         if(movie!=null){String score=String.format(Locale.US,"%.1f",movie.rating);SpannableString metadata=new SpannableString(movie.year+"  TMDB "+score+"  "+movie.votes+tr(" 人评分"," ratings"));int start=metadata.toString().indexOf(score);metadata.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,start+score.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);metadata.setSpan(new android.text.style.ForegroundColorSpan(UiPalette.TEXT),start,start+score.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);dailyMetadata.setText(metadata);}else dailyMetadata.setText(image==null?"":image.copyright);
-        dailyMetadata.setVisibility(dailyMetadata.length()==0?View.GONE:View.VISIBLE);dailyPicture.removeAllViews();if(movie!=null)for(String paragraph:detailOverview(movie.overview).split("\n\n")){TextView text=ui.label(paragraph,14);text.setGravity(Gravity.TOP|Gravity.START);text.setLineSpacing(ui.px(4),1);if(Build.VERSION.SDK_INT>=28)text.setFallbackLineSpacing(false);LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);spacing.topMargin=dailyPicture.getChildCount()==0?0:ui.px(8);dailyPicture.addView(text,spacing);}dailyPicture.setVisibility(movie==null?View.GONE:View.VISIBLE);dailyAttribution.setVisibility(movie==null?View.GONE:View.VISIBLE);dailyRefresh.setEnabled(store.dailyPending().isEmpty());
+        dailyMetadata.setVisibility(dailyMetadata.length()==0?View.GONE:View.VISIBLE);dailyPicture.removeAllViews();if(movie!=null)for(String paragraph:detailOverview(movie.overview).split("\n\n")){TextView text=ui.label(paragraph,14);text.setGravity(Gravity.TOP|Gravity.START);text.setLineSpacing(ui.px(4),1);if(Build.VERSION.SDK_INT>=28)text.setFallbackLineSpacing(false);LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);spacing.topMargin=dailyPicture.getChildCount()==0?0:ui.px(8);dailyPicture.addView(text,spacing);}dailyPicture.setVisibility(movie==null?View.GONE:View.VISIBLE);dailyAttribution.setVisibility(movie==null?View.GONE:View.VISIBLE);
+        boolean canSave=cached&&!pending,canRefresh=!pending&&!savingLibrary&&!exportingGallery;
+        dailyRefresh.setEnabled(canRefresh);dailySaveLibrary.setEnabled(canSave);dailySaveGallery.setEnabled(canSave);
+        wireDailyActions(canSave,canSave,canRefresh);
+    }
+    private void wireDailyActions(boolean library,boolean gallery,boolean refresh){
+        View[] buttons={dailySaveLibrary,dailySaveGallery,dailyRefresh};
+        boolean[] enabled={library,gallery,refresh};
+        for(int i=0;i<buttons.length;i++){
+            View button=buttons[i];
+            button.setNextFocusUpId(details.scroll.getId());button.setNextFocusDownId(button.getId());button.setNextFocusLeftId(button.getId());button.setNextFocusRightId(button.getId());
+            if(!enabled[i])continue;
+            for(int j=i-1;j>=0;j--)if(enabled[j]){button.setNextFocusLeftId(buttons[j].getId());break;}
+            for(int j=i+1;j<buttons.length;j++)if(enabled[j]){button.setNextFocusRightId(buttons[j].getId());break;}
+        }
+        View first=library?dailySaveLibrary:gallery?dailySaveGallery:refresh?dailyRefresh:null;
+        details.scroll.setNextFocusDownId(first==null?details.scroll.getId():first.getId());
+    }
+    private String dailyFileName(WallpaperCatalog.DailyImage image){
+        String source=WallpaperCatalog.sourceLabel(image.source,ui.chinese());
+        String day=image.dateLabel();if(day.isEmpty())day=image.day;
+        String name=source+(day.isEmpty()?"":" "+day);
+        if(image.title!=null&&!image.title.trim().isEmpty())name+=" "+image.title.trim();
+        return name;
+    }
+    private void saveToLibrary(){
+        if(savingLibrary||exportingGallery||details==null)return;
+        WallpaperCatalog state=store.snapshot();WallpaperCatalog.DailyImage image=state.dailyImages.get(state.dailySource);
+        if(!store.cached(image)){
+            if(dailyStatus!=null)dailyStatus.setText(tr("当前图片尚未保存到本地","Current image is not cached yet"));
+            return;
+        }
+        savingLibrary=true;dailyStatus();
+        File source=store.dailyFile(image.source,image.slot);
+        String name=dailyFileName(image);
+        int width=image.width,height=image.height;
+        worker.execute(()->{
+            String failure="";
+            try{store.saveDailyCopy(source,name,width,height);}
+            catch(IOException|RuntimeException error){failure=error.getMessage()==null?tr("保存到壁纸目录失败","Unable to save to wallpaper library"):error.getMessage();}
+            final String message=failure;
+            ui.runOnUiThread(()->{
+                savingLibrary=false;if(destroyed)return;
+                if(message.isEmpty()){refresh();PhoneSettingsSession.get(ui).configurationChanged();}
+                if(dailyStatus!=null){
+                    dailyStatus();
+                    if(dailyStatus!=null)dailyStatus.setText(message.isEmpty()?tr("已保存到壁纸目录","Saved to wallpaper library"):message);
+                }
+                if(message.isEmpty())ui.success(tr("已保存到壁纸目录","Saved to wallpaper library"));
+                else ui.error(message);
+            });
+        });
+    }
+    private void saveToGallery(){
+        if(savingLibrary||exportingGallery||details==null)return;
+        WallpaperCatalog state=store.snapshot();WallpaperCatalog.DailyImage image=state.dailyImages.get(state.dailySource);
+        if(!store.cached(image)){
+            if(dailyStatus!=null)dailyStatus.setText(tr("当前图片尚未保存到本地","Current image is not cached yet"));
+            return;
+        }
+        if(Build.VERSION.SDK_INT>=23&&Build.VERSION.SDK_INT<29&&ui.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){
+            ui.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},GALLERY_PERMISSION);
+            return;
+        }
+        exportGallery(image);
+    }
+    void permissionResult(int request,int[] results){
+        if(request!=GALLERY_PERMISSION||destroyed||details==null)return;
+        if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED){
+            WallpaperCatalog state=store.snapshot();WallpaperCatalog.DailyImage image=state.dailyImages.get(state.dailySource);
+            if(store.cached(image))exportGallery(image);
+            else ui.error(tr("当前图片尚未保存到本地","Current image is not cached yet"));
+        }else{
+            String message=tr("未获得存储权限，无法保存到相册","Storage permission is required to save to gallery");
+            if(dailyStatus!=null&&details!=null)dailyStatus.setText(message);else ui.error(message);
+        }
+    }
+    private void exportGallery(WallpaperCatalog.DailyImage image){
+        if(exportingGallery)return;
+        exportingGallery=true;dailyStatus();
+        File source=store.dailyFile(image.source,image.slot);
+        String day=image.dateLabel();if(day.isEmpty())day=image.day;
+        String name="QuietTV_"+image.source+(day.isEmpty()?"":"_"+day)+"_"+System.currentTimeMillis()+".jpg";
+        worker.execute(()->{
+            String failure="";
+            try{WallpaperGalleryExport.save(ui,source,name);}
+            catch(IOException|RuntimeException error){failure=error.getMessage()==null?tr("保存到相册失败","Unable to save to gallery"):error.getMessage();}
+            final String message=failure;
+            ui.runOnUiThread(()->{
+                exportingGallery=false;if(destroyed)return;
+                if(dailyStatus!=null){
+                    dailyStatus();
+                    if(dailyStatus!=null)dailyStatus.setText(message.isEmpty()?tr("已保存到本机相册","Saved to gallery"):message);
+                }
+                if(message.isEmpty())ui.success(tr("已保存到本机相册","Saved to gallery"));
+                else ui.error(message);
+            });
+        });
     }
     boolean contains(View view){while(view!=null){if(view==group)return true;view=view.getParent() instanceof View?(View)view.getParent():null;}return false;}
     boolean back(){if(modeChoice.back()||qualityChoice.back()||sourceChoice.back())return true;if(intervalOpen){intervalOpen=false;refresh();intervalRow.requestFocusFromTouch();return true;}if(busy){++generation;busy=false;daily.cancel();}if(expanded){expanded=false;refresh();choose.requestFocusFromTouch();return true;}if(touched&&pending()){reset();refresh();scene();return true;}return false;}
@@ -315,5 +427,5 @@ final class DesktopWallpaperControls {
     void pause(){media.pause();store.forgetDaily(dailyStateChanged);group.removeCallbacks(refreshDailyState);if(componentsListening){componentsListening=false;home.quiet.components.ComponentRepository.get(ui).remove(componentsChanged);}modeChoice.cancel(false);intervalOpen=false;sourceChoice.cancel(false);qualityChoice.cancel(false);focusedMode="";++generation;busy=false;daily.pause();}
     void save(Bundle state){state.putString("wall-mode",mode);state.putString("wall-candidate",candidate);state.putBoolean("wall-interval-open",intervalOpen);state.putBoolean("wall-touched",touched);state.putBoolean("wall-library",expanded);state.putBoolean("wall-day-night",followDayNight);state.putString("wall-error",error);state.putBoolean("wall-daily-details",details!=null);media.save(state);}
     void restore(Bundle state){if(state==null)return;mode=state.getString("wall-mode",mode);candidate=state.getString("wall-candidate",candidate);intervalOpen=state.getBoolean("wall-interval-open");touched=state.getBoolean("wall-touched");expanded=state.getBoolean("wall-library");followDayNight=state.getBoolean("wall-day-night",true);error=state.getString("wall-error","");media.restore(state);refresh();if(state.getBoolean("wall-daily-details"))details();}
-    void destroy(){store.forgetDaily(dailyStateChanged);group.removeCallbacks(refreshDailyState);if(componentsListening){componentsListening=false;home.quiet.components.ComponentRepository.get(ui).remove(componentsChanged);}destroyed=true;++generation;if(details!=null){details.dialog.setOnDismissListener(null);details.dialog.dismiss();details=null;}daily.destroy();media.destroy();}
+    void destroy(){store.forgetDaily(dailyStateChanged);group.removeCallbacks(refreshDailyState);if(componentsListening){componentsListening=false;home.quiet.components.ComponentRepository.get(ui).remove(componentsChanged);}destroyed=true;++generation;worker.shutdownNow();if(details!=null){details.dialog.setOnDismissListener(null);details.dialog.dismiss();details=null;}daily.destroy();media.destroy();}
 }
