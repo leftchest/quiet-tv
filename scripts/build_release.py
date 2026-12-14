@@ -14,6 +14,10 @@ import build_apk
 
 ROOT = build_apk.ROOT
 ARCHIVE = ROOT / 'dist/apk'
+BUILD_HOME = Path.home() / '.quiet-tv-build'
+DEFAULT_SDK = BUILD_HOME / 'android-sdk'
+DEFAULT_JAVA_HOME = BUILD_HOME / 'jdk21/Contents/Home'
+DEFAULT_GRADLE_HOME = BUILD_HOME / 'gradle-home'
 DEFAULT_KEY = Path.home() / '.quiet-tv-signing/quiet-tv-release.p12'
 DEFAULT_PASSWORD = Path.home() / '.quiet-tv-signing/password.txt'
 DEFAULT_ALIAS = 'quiettv-release'
@@ -24,18 +28,25 @@ def sdk_dir():
     if local.exists():
         for line in local.read_text().splitlines():
             if line.startswith('sdk.dir='):
-                return Path(line[8:].strip())
-    raise SystemExit('local.properties 缺少 sdk.dir，无法定位 Android SDK')
+                configured = Path(line[8:].strip()).expanduser()
+                if configured.is_dir():
+                    return configured
+    for candidate in (os.environ.get('ANDROID_SDK_ROOT'), os.environ.get('ANDROID_HOME')):
+        if candidate and Path(candidate).is_dir():
+            return Path(candidate)
+    if DEFAULT_SDK.is_dir():
+        return DEFAULT_SDK
+    raise SystemExit('未找到 Android SDK，请检查 local.properties 的 sdk.dir 或 ANDROID_HOME')
 
 
 def java_home():
-    candidates = [os.environ.get('JAVA_HOME'), '/private/tmp/temurin21/Contents/Home']
+    candidates = [os.environ.get('JAVA_HOME'), str(DEFAULT_JAVA_HOME)]
     for candidate in candidates:
-        if candidate and (Path(candidate) / 'bin/java').exists():
+        if candidate and (Path(candidate) / 'bin/javac').exists():
             return Path(candidate)
     try:
         found = subprocess.check_output(['/usr/libexec/java_home', '-v', '21'], text=True).strip()
-        if found and (Path(found) / 'bin/java').exists():
+        if found and (Path(found) / 'bin/javac').exists():
             return Path(found)
     except (OSError, subprocess.CalledProcessError):
         pass
@@ -46,8 +57,7 @@ def gradle_home():
     configured = os.environ.get('GRADLE_USER_HOME')
     if configured:
         return Path(configured)
-    local = Path('/private/tmp/quiet-android-env/gradle-home')
-    return local if local.is_dir() else None
+    return DEFAULT_GRADLE_HOME
 
 
 def apksigner(sdk):
