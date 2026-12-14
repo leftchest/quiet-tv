@@ -15,7 +15,8 @@ import java.util.concurrent.*;
 /** One backup panel. Received archives stay drafts until the television explicitly saves them. */
 final class DesktopBackupSheet {
     private interface Success<T> {void accept(T value);}
-    static final int PICK=7451,TREE=7452,SAVE=7453,PERMISSION=7454;
+    static final int PICK=7451,TREE=7452,SAVE=7453,PERMISSION=7454,SAVE_PERMISSION=7455;
+    private static final int EXPORT_PHONE=0,EXPORT_PICKER=1,EXPORT_DOWNLOAD=2,EXPORT_USB=3;
     private static final class Model {
         final List<DesktopBackupStore.Entry> entries;final boolean automatic;
         Model(DesktopBackupStore store)throws IOException{
@@ -45,6 +46,7 @@ final class DesktopBackupSheet {
     private DesktopBackups.CaptureStatus observedCapture;
     private String listProblem="";
     private DesktopBackupStore.Entry chosen;
+    private int pendingSave=-1;
     private Bitmap qr;
     private TextView progress;
     private long received,total,lastProgress;
@@ -366,8 +368,14 @@ final class DesktopBackupSheet {
         formatChoice(types,true,"配置和素材","ZIP","backup-format-media");
         note(media?"包含壁纸、视频、头像和应用封面，可在其他设备恢复。":"用 JSON 恢复时，电视上需保留原来的壁纸等素材。");
         LinearLayout destinations=group("保存到");
-        row(destinations,"手机或电脑下载","同一局域网","backup-export-phone",()->prepareExport(false));
-        row(destinations,"本机或 U 盘","系统选择保存位置","backup-export-local",()->prepareExport(true));
+        row(destinations,"手机或电脑下载","同一局域网","backup-export-phone",()->beginExport(EXPORT_PHONE));
+        if(DesktopBackupFileExport.hasSystemSaver(ui,media?"application/zip":"application/json"))
+            row(destinations,"本机或 U 盘","选择保存位置","backup-export-picker",()->beginExport(EXPORT_PICKER));
+        else{
+            row(destinations,"本机下载目录","下载/QuietTV","backup-export-download",()->beginExport(EXPORT_DOWNLOAD));
+            if(DesktopBackupFileExport.hasUsb(ui))
+                row(destinations,"U 盘","QuietTV","backup-export-usb",()->beginExport(EXPORT_USB));
+        }
     }
     private void formatChoice(LinearLayout group,boolean includesMedia,String label,String extension,String tag){
         DesktopSettingsRow option=row(group,label,extension+"  "+estimate(includesMedia),tag,()->{media=includesMedia;focus=tag;render();});
@@ -375,11 +383,37 @@ final class DesktopBackupSheet {
         option.tail(selected?"settings-check":"");
         if(selected)option.setContentDescription(option.getContentDescription()+"  已选择");
     }
-    private void prepareExport(boolean local){
-        if(busy||chosen==null)return;if(!local&&WallpaperUploadPanel.lanAddress(ui)==null){error="未连接局域网，请连接 Wi-Fi 或网线";render();return;}int version=++generation;busy=true;error=message="";exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),UUID.randomUUID()+(media?".zip":".json"));render();manager.export(chosen,media,exported,()->!destroyed&&version==generation,(file,failure)->{if(!open()||version!=generation)return;busy=false;if(!failure.isEmpty()){error=failure;render();return;}exported=file;importSession=false;if(local)saveFile();else startServer();});
+    private void beginExport(int destination){
+        if(busy||chosen==null)return;
+        if((destination==EXPORT_DOWNLOAD||destination==EXPORT_USB)&&Build.VERSION.SDK_INT>=23&&Build.VERSION.SDK_INT<29&&ui.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){pendingSave=destination;ui.requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},SAVE_PERMISSION);return;}
+        prepareExport(destination);
+    }
+    private void prepareExport(int destination){
+        if(busy||chosen==null)return;
+        if(destination==EXPORT_PHONE&&WallpaperUploadPanel.lanAddress(ui)==null){error="未连接局域网，请连接 Wi-Fi 或网线";render();return;}
+        int version=++generation;busy=true;error=message="";exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),UUID.randomUUID()+(media?".zip":".json"));
+        boolean direct=destination==EXPORT_DOWNLOAD||destination==EXPORT_USB;
+        if(direct)ui.progress("正在保存备份…");else render();
+        manager.export(chosen,media,exported,()->!destroyed&&version==generation,(file,failure)->{
+            if(!open()||version!=generation)return;busy=false;
+            if(!failure.isEmpty()){error=failure;if(direct)ui.error(failure);else render();return;}
+            exported=file;importSession=false;
+            if(destination==EXPORT_PICKER)saveFile();else if(destination==EXPORT_PHONE)startServer();else writeExport(destination);
+        });
     }
     private String exportName(){return chosen.record.exportName(media);}
-    private void saveFile(){if(Build.VERSION.SDK_INT<19){error="此系统未提供文件保存器，可通过手机或电脑下载";render();return;}try{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(media?"application/zip":"application/json").putExtra(Intent.EXTRA_TITLE,exportName()).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);external=true;sheet.dialog.hide();ui.startActivityForResult(intent,SAVE);}catch(ActivityNotFoundException|SecurityException failure){external=false;sheet.dialog.show();error="系统文件保存器不可用，可通过手机或电脑下载";render();}}
+    private void saveFile(){
+        Intent intent=DesktopBackupFileExport.createDocument(ui,media?"application/zip":"application/json",exportName());
+        if(intent==null){focus="backup-export-download";error="系统文件保存器不可用，请重新选择保存位置";render();return;}
+        try{external=true;sheet.dialog.hide();ui.startActivityForResult(intent,SAVE);}
+        catch(ActivityNotFoundException|SecurityException failure){external=false;sheet.dialog.show();focus="backup-export-download";error="系统文件保存器不可用，请重新选择保存位置";render();}
+    }
+    private void writeExport(int destination){
+        if(busy)return;File source=exported;if(source==null||!source.isFile()){error="导出文件已不可用，请重新导出";ui.error(error);return;}
+        busy=true;error=message="";int version=++generation;
+        String name=exportName(),mime=media?"application/zip":"application/json";
+        worker.execute(()->{String failure="",location="";try{location=destination==EXPORT_USB?DesktopBackupFileExport.saveUsb(ui,source,name,mime):DesktopBackupFileExport.saveDownload(ui,source,name,mime);}catch(IOException|RuntimeException unavailable){failure=unavailable.getMessage()==null?"备份文件未保存，请检查保存位置后重试":unavailable.getMessage();}String saved=location,problem=failure;main.post(()->{if(!open()||version!=generation)return;busy=false;if(problem.isEmpty()){message="已保存到 "+saved;error="";ui.success(message);}else{error=problem;message="";ui.error(problem);}});});
+    }
     private void imports(){LinearLayout sources=group("导入方式");row(sources,"手机或电脑传入","同一局域网","backup-phone-import",this::startImport);row(sources,"系统选择文件","JSON 或 ZIP","backup-system-import",this::pick);row(sources,"本机文件","浏览存储","backup-local-import",()->source(0));row(sources,"U 盘文件","浏览 U 盘","backup-usb-import",()->source(1));row(sources,"已接收文件","文件传输记录","backup-received-import",()->source(2));note("接收后可在电视上查看并保存备份。导入不会立即恢复桌面。");}
     private void startImport(){if(busy)return;chosen=null;draftId="";importSession=true;startServer();}
     private void startServer(){
@@ -403,7 +437,14 @@ final class DesktopBackupSheet {
     void activityResult(int request,int result,Intent data){
         if(request!=PICK&&request!=TREE&&request!=SAVE||!open())return;external=false;sheet.dialog.show();if(result!=android.app.Activity.RESULT_OK||data==null||data.getData()==null){message="已取消，当前桌面保持不变";render();ui.feedback(message);return;}Uri uri=data.getData();if(request==SAVE){File file=exported;if(file==null||!file.isFile()){error="导出文件已不可用，请重新导出";render();return;}busy=true;render();int version=++generation;worker.execute(()->{String problem="";try(InputStream input=new FileInputStream(file);OutputStream output=ui.getContentResolver().openOutputStream(uri,"w")){if(output==null)throw new IOException("保存位置不可写");byte[] buffer=new byte[64*1024];int count;while((count=input.read(buffer))!=-1){DesktopBackupRecord.require(!destroyed&&version==generation,"保存已中断");output.write(buffer,0,count);}output.flush();}catch(IOException|RuntimeException failure){problem="备份文件未完整保存，请检查保存位置后重试";}String failure=problem;main.post(()->{if(open()&&version==generation){busy=false;error=failure;message=failure.isEmpty()?"备份文件已保存":"";render();if(failure.isEmpty())ui.success(message);else ui.error("备份文件未完整保存");}});});}else if(request==TREE){if(!FileTransferSource.Documents.validTree(uri)){error="目录授权无效，请重新选择";render();return;}tree=uri;current=FileTransferSource.Documents.root(uri);folder=boundary=null;parents.clear();try{FileTransferSource.Documents.remember(ui,source==1,uri,data.getFlags());}catch(IOException unavailable){message=unavailable.getMessage();}phase="files";focus="backup-file-up";readFiles();}else{int version=++generation;worker.execute(()->{try{FileTransferSource.Item item=FileTransferSource.selected(ui,uri);main.post(()->{if(open()&&version==generation)importFile(item);});}catch(IOException|RuntimeException failure){main.post(()->{if(open()&&version==generation){error="所选文件无法读取，请检查授权后重试";render();}});}});}
     }
-    void permissionResult(int request){if(request==PERMISSION&&open()){phase="files";readFiles();}}
+    void permissionResult(int request){
+        if(request==PERMISSION&&open()){phase="files";readFiles();return;}
+        if(request==SAVE_PERMISSION&&open()){
+            int destination=pendingSave;pendingSave=-1;
+            if(Build.VERSION.SDK_INT<23||ui.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED){if(destination>=0)prepareExport(destination);}
+            else{error="未获得存储权限，无法保存到所选位置";render();}
+        }
+    }
     private void back(){
         if(busy||showsEntries()&&manager.captureStatus().saving())return;
         switch(phase){
@@ -432,7 +473,7 @@ final class DesktopBackupSheet {
         else if(phase.equals("file-options"))fileOptions();
         else render();
     }
-    void pause(){active=false;if(server!=null||starting){expire();}else if(phase.equals("session")||phase.equals("receiving")){stopSession();busy=false;phase="expired";focus="backup-restart";}else if(!external&&phase.equals("formats")&&busy){++generation;busy=false;exported=null;error="导出已停止，请重新选择保存位置";}}
+    void pause(){active=false;if(server!=null||starting){expire();}else if(phase.equals("session")||phase.equals("receiving")){stopSession();busy=false;phase="expired";focus="backup-restart";}else if(!external&&phase.equals("formats")&&busy){++generation;busy=false;exported=null;error="导出已停止，请重新选择保存位置";OperationFeedback.get(ui).hide();}}
     void save(Bundle state){if(!open())return;Bundle value=new Bundle();String scene=phase.equals("session")||phase.equals("receiving")?"expired":phase;value.putString("phase",scene);value.putString("focus",scene.equals("expired")?"backup-restart":focus);value.putString("error",error);value.putString("message",message);value.putString("record",recordId);value.putString("draft",draftId);value.putString("held",heldId);value.putBoolean("media",media);value.putBoolean("importing",importSession);value.putBoolean("external",external);value.putInt("source",source);if(exported!=null)value.putString("export",exported.getName());if(folder!=null)value.putString("folder",folder.getAbsolutePath());if(boundary!=null)value.putString("boundary",boundary.getAbsolutePath());if(tree!=null){value.putString("tree",tree.toString());value.putString("location",current.toString());ArrayList<String> links=new ArrayList<>();for(Uri parent:parents)links.add(parent.toString());value.putStringArrayList("parents",links);}state.putBundle("desktop-backup",value);}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("desktop-backup");if(value==null)return;phase=value.getString("phase","list");focus=value.getString("focus","backup-save");if(phase.equals("history")||phase.equals("actions")){phase="list";focus="backup-save";}error=value.getString("error","");message=value.getString("message","");recordId=value.getString("record","");draftId=value.getString("draft","");heldId=value.getString("held","");media=value.getBoolean("media");importSession=value.getBoolean("importing");external=value.getBoolean("external");source=value.getInt("source");String name=value.getString("export");if(name!=null&&name.matches("[a-f0-9-]{36}\\.(json|zip)"))exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),name);if(value.containsKey("folder"))folder=new File(value.getString("folder"));if(value.containsKey("boundary"))boundary=new File(value.getString("boundary"));if(value.containsKey("tree")){tree=Uri.parse(value.getString("tree"));current=Uri.parse(value.getString("location"));ArrayList<String> links=value.getStringArrayList("parents");if(links!=null)for(String link:links)parents.addLast(Uri.parse(link));}create();
         ManagementUi.Sheet restored=sheet;
