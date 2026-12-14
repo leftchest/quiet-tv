@@ -191,6 +191,7 @@ final class HomeHeaderView extends FrameLayout {
         for(TextView pill:pills){
             DockBackdropDrawable surface=new DockBackdropDrawable(frosted,pill,origin,unit,true,true);
             surface.headerGlass(rowGlass);
+            surface.persistentFocus();
             pill.setBackgroundDrawable(surface);
         }
     }
@@ -363,7 +364,12 @@ final class HomeHeaderView extends FrameLayout {
     }
     float previewInformationAlpha(){return information.getAlpha();}
     void previewInformationAlpha(float value){information.setAlpha(value);}
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);for(TextView pill:pills)SettingsFocusMotion.update(pill,focused&&(pill.isFocused()||pill.isActivated()));controlVisibility();}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused)return;
+        for(TextView pill:pills)SettingsFocusMotion.update(pill,pill.isFocused()||pill.isActivated());
+        controlVisibility();
+    }
     private final ViewTreeObserver.OnTouchModeChangeListener controlTouchMode=touch->controlVisibility();
     private String controlPreview;
     void previewControlVisibility(String value){controlPreview=value;controlVisibility();}

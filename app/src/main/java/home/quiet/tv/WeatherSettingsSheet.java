@@ -25,7 +25,7 @@ final class WeatherSettingsSheet {
     private final WeatherStore store;
     private final WeatherClient sources;
     private final WeatherController controller;
-    private final WeatherCityPicker cities;
+    private WeatherCityPicker cities;
     private final Runnable changed,closed;
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
@@ -36,7 +36,11 @@ final class WeatherSettingsSheet {
     private View origin;
     private int renderGeneration;
     WeatherSettingsSheet(AppManagementActivity ui,Runnable changed){this(ui,changed,()->{});}
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});}
+    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);}
+    private WeatherCityPicker cityPicker(){
+        if(cities==null)cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});
+        return cities;
+    }
     private void weatherChanged(WeatherData data,String message,boolean loading){
         boolean completed=manualRefresh&&weatherLoading&&!loading;
         weatherLoading=loading;
@@ -87,7 +91,7 @@ final class WeatherSettingsSheet {
         sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();sheet.show(null);updateDemand();
     }
     void showCity(){
-        boolean restore=sheet!=null;if(restore)sheet.dialog.hide();cities.show(()->{if(destroyed)return;if(restore&&sheet!=null&&active){sheet.dialog.show();render();}changed.run();});
+        boolean restore=sheet!=null;if(restore)sheet.dialog.hide();cityPicker().show(()->{if(destroyed)return;if(restore&&sheet!=null&&active){sheet.dialog.show();render();}changed.run();});
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
@@ -279,9 +283,9 @@ final class WeatherSettingsSheet {
     }
     void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}
-    void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();cities.pause();if(sheet!=null)sheet.dialog.hide();}
+    void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();if(cities!=null)cities.pause();if(sheet!=null)sheet.dialog.hide();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}
     void save(Bundle state){if(sheet!=null){Bundle value=new Bundle();value.putString("root",root);value.putBoolean("service-expanded",serviceExpanded);value.putString("error",error);View focus=sheet.dialog.getCurrentFocus();if(focus!=null&&focus.getTag() instanceof String)value.putString("focus",(String)focus.getTag());value.putFloat("scroll",sheet.scroll.getScrollY()/ui.unit);state.putBundle("wall-weather-sheet",value);}}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("wall-weather-sheet");if(value==null)return;root=value.getString("root","sources");if(!root.equals("location")&&!root.equals("details"))root="sources";serviceExpanded=value.getBoolean("service-expanded");error=value.getString("error","");create();sheet.body.post(()->{if(sheet==null)return;View focus=sheet.box.findViewWithTag(value.getString("focus",""));if(focus!=null)focus.requestFocusFromTouch();sheet.scroll.scrollTo(0,Math.round(value.getFloat("scroll")*ui.unit));});}
-    void destroy(){destroyed=true;pause();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}cities.destroy();controller.destroy();}
+    void destroy(){destroyed=true;pause();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}if(cities!=null)cities.destroy();controller.destroy();}
 }

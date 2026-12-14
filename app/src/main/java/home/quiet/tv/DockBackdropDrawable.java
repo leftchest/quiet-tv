@@ -34,6 +34,7 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         return result;
     }
     private boolean capsule;
+    private boolean persistentFocus;
     private boolean personalized;
     private final boolean card;
     private int frostedCardTint=0x1fffffff;
@@ -98,6 +99,7 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         if(capsule&&focused&&host.getBackground()==this)SettingsFocusMotion.update(host,true);
     }
     boolean capsule(){return capsule;}
+    void persistentFocus(){persistentFocus=true;}
     private void updateOutline(){
         outlineWidth=card?unit:capsule?(focused?.75f*unit:Math.max(.5f,.5f*unit)):Math.max(1,.5f*unit);
         RectF edge=new RectF(rect);edge.inset(outlineWidth/2,outlineWidth/2);SurfaceCorners.path(outline,edge,radius-outlineWidth/2);
@@ -106,7 +108,7 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
     @Override protected boolean onStateChange(int[] states){
         if(!capsule)return false;boolean enabled=false,window=false,active=false,chosen=false;
         for(int state:states){if(state==android.R.attr.state_enabled)enabled=true;if(state==android.R.attr.state_selected)chosen=true;if(state==android.R.attr.state_window_focused)window=true;if(state==android.R.attr.state_focused||state==android.R.attr.state_activated)active=true;}
-        boolean next=enabled&&window&&active,selection=enabled&&chosen;if(next==focused&&selection==selected)return false;focused=next;selected=selection;updateOutline();invalidateSelf();return true;
+        boolean next=enabled&&(window||persistentFocus)&&active,selection=enabled&&chosen;if(next==focused&&selection==selected)return false;focused=next;selected=selection;updateOutline();invalidateSelf();return true;
     }
     @Override public void draw(Canvas canvas){
         GlassStyle.Mode mode=mode();
