@@ -89,18 +89,8 @@ final class DesktopSettingsStore {
         return DesktopKeyActions.valid(action)?action:DesktopKeyActions.NONE;
     }
     String doubleOkAction(){
-        ScreensaverStore saver=ScreensaverStore.get(app);
-        ScreensaverSettings legacy=saver.current();
-        if(legacy==null){
-            try{legacy=saver.snapshot(WallpaperStore.get(app).snapshot());}
-            catch(IOException|IllegalStateException unavailable){}
-        }
-        return doubleOkAction(legacy);
-    }
-    String doubleOkAction(ScreensaverSettings legacy){
         String action=preferences.getString(DOUBLE_OK_ACTION,null);
-        if(DesktopKeyActions.valid(action))return action;
-        return legacy!=null&&legacy.doubleOk?DesktopKeyActions.SCREENSAVER:DesktopKeyActions.NONE;
+        return DesktopKeyActions.valid(action)?action:DesktopKeyActions.NONE;
     }
     KeySoundTheme keySoundTheme(){return KeySoundTheme.from(preferences.getString("key-sound-theme",KeySoundTheme.WOOD.id));}
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}

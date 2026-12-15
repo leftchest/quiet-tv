@@ -1830,7 +1830,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 pressDock(false);if(row<0)visiblePills.get(topColumn).setPressed(false);
                 if(confirmLong){confirmLong=false;cancelConfirm();return true;}
                 if(event.isCanceled()){cancelConfirm();return true;}
-                String doubleOkAction=desktopSettings==null?DesktopKeyActions.NONE:desktopSettings.doubleOkAction(screensaver==null?null:screensaver.currentSettings());
+                String doubleOkAction=desktopSettings==null?DesktopKeyActions.NONE:desktopSettings.doubleOkAction();
                 boolean doubleOk=desktopKeyActionAllowed(doubleOkAction);
                 if(!doubleOk){
                     cancelConfirm();
