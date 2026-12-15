@@ -44,7 +44,15 @@ final class ScreensaverDisplayControls {
         }
         DisplayAppearanceChoice.Preview bridge=new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(key.equals("saver-content"))draftMode=String.valueOf(value);if(key.equals("saver-clock-position"))draftTimePosition=String.valueOf(value);if(key.equals("saver-weather-position"))draftWeatherPosition=String.valueOf(value);if(key.equals("saver-analog-style"))draftAnalogStyle=String.valueOf(value);if(key.equals("saver-digital-layout"))draftDigitalLayout=String.valueOf(value);scene();}public void clear(String key){if(key.equals("saver-content"))draftMode="";if(key.equals("saver-clock-position"))draftTimePosition="";if(key.equals("saver-weather-position"))draftWeatherPosition="";if(key.equals("saver-analog-style"))draftAnalogStyle="";if(key.equals("saver-digital-layout"))draftDigitalLayout="";scene();}};
         waiting=new DisplayAppearanceChoice(ui,"saver-wait",tr("闲置等待时间","Idle timeout"),waitValues,waitNames,new DisplayAppearanceChoice.Access(){public String read(){return String.valueOf(settings.idleSeconds);}public void save(String value)throws IOException{saveSettings(current->current.waitSeconds(Integer.parseInt(value)));}},false,bridge,rewired).twoColumns();group.addView(waiting);
-        doubleOk=toggle(tr("双击 OK 进屏保","Double-press OK for screensaver"),"saver-double-ok",current->current.doubleOk(!current.doubleOk));
+        doubleOk=row(tr("桌面长按返回键进屏保","Long-press Back on Home for screensaver"),"saver-double-ok");
+        doubleOk.setOnClickListener(v->{
+            try{
+                boolean enabled=!doubleOk.checked();
+                new DesktopSettingsStore(ui).savePhoneValue(DesktopSettingsStore.LONG_BACK_ACTION,enabled?DesktopKeyActions.SCREENSAVER:DesktopKeyActions.NONE);
+                refresh();scene();PhoneSettingsSession.get(ui).configurationChanged();
+            }catch(IOException failure){ui.error(failure.getMessage());}
+        });
+        group.addView(doubleOk,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保内容","Screensaver content"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.CUSTOM,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{tr("跟随桌面","Follow desktop"),tr("数字时间","Digital time"),tr("翻页时钟","Flip clock"),tr("自定义","Custom"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
         flipSeconds=toggle(tr("显示秒","Show seconds"),"saver-flip-seconds",current->current.flipSeconds(!current.flipShowSeconds));
         flipSound=toggle(tr("翻页声音","Flip sound"),"saver-flip-sound",current->current.flipSound(!current.flipSound));
@@ -150,7 +158,7 @@ final class ScreensaverDisplayControls {
     private void saveSettings(Edit edit)throws IOException{writeSettings(edit);draftMode="";refresh();scene();}
     void refresh(){
         if(settings==null||choose==null)return;ScreensaverSettings current=store.current();if(current!=null)settings=current;
-        boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(settings.doubleOk);choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);if(custom&&expanded&&materials!=null)materials.syncCatalog();time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);
+        boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(ui).longBackAction()));choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);if(custom&&expanded&&materials!=null)materials.syncCatalog();time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);
         movieMedia.setVisibility(settings.movieWall()?View.VISIBLE:View.GONE);
         movieMedia.value(moviePanel.summary());
         boolean wall=settings.wall();

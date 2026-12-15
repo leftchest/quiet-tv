@@ -10,8 +10,8 @@ export const fieldPresentation:Record<string,{title:string;icon?:string}>={
   dockScale:{title:'Dock 栏大小'},dockMagnification:{title:'放大幅度'},dockLimit:{title:'Dock 应用数量'},dockMagnify:{title:'聚焦放大'},glassStyle:{title:'全局玻璃效果'},globalGlass:{title:'全局玻璃效果'},dockBackground:{title:'首屏 Dock 背景'},
   showGreeting:{title:'显示问候语'},showAvatar:{title:'显示头像'},showTime:{title:'时间'},clockStyle:{title:'时钟样式'},showDate:{title:'日期'},showSeconds:{title:'显示秒数'},showLunarDate:{title:'显示农历'},homeApps:{title:'首屏应用区域'},appNames:{title:'首屏应用名称'},appFocusStyle:{title:'首屏应用焦点样式'},secondAppFocusStyle:{title:'应用焦点样式'},
   weatherEnabled:{title:'天气',icon:'SunIcon'},autoLocation:{title:'自动定位',icon:'TargetIcon'},provider:{title:'天气来源',icon:'LayersIcon'},
-  keySounds:{title:'按键音',icon:'SpeakerLoudIcon'},keySoundTheme:{title:'按键音色'},wallSound:{title:'背景声音'},wallVolume:{title:'壁纸音量'},wallMode:{title:'切换方式'},rotation:{title:'轮换间隔'},dayNight:{title:'随昼夜变化'},weatherQuality:{title:'天气画质上限'},
-  idle:{title:'闲置等待时间'},saverDoubleOk:{title:'双击 OK 进屏保'},saverContent:{title:'屏保内容'},saverSound:{title:'屏保声音'},saverVolume:{title:'屏保音量'},quickControlVisibility:{title:'显示方式'},saverClock:{title:'显示时钟'},saverWeather:{title:'显示天气'},
+  keySounds:{title:'按键音',icon:'SpeakerLoudIcon'},keySoundTheme:{title:'按键音色'},longBackAction:{title:'桌面长按返回键',icon:'KeyboardIcon'},doubleOkAction:{title:'双击 OK 键'},wallSound:{title:'背景声音'},wallVolume:{title:'壁纸音量'},wallMode:{title:'切换方式'},rotation:{title:'轮换间隔'},dayNight:{title:'随昼夜变化'},weatherQuality:{title:'天气画质上限'},
+  idle:{title:'闲置等待时间'},saverDoubleOk:{title:'桌面长按返回键进屏保'},saverContent:{title:'屏保内容'},saverSound:{title:'屏保声音'},saverVolume:{title:'屏保音量'},quickControlVisibility:{title:'显示方式'},saverClock:{title:'显示时钟'},saverWeather:{title:'显示天气'},
   quizInterval:{title:'答题间隔'},quizGrade:{title:'年级'},restTheme:{title:'休息屏保'},boot:{title:'开机去向'},bootWakeEnabled:{title:'待机唤醒后也打开应用'},volume:{title:'音量'},
 };
 
@@ -26,7 +26,7 @@ export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
   dockLimit:'GridCheckIcon',secondFollowHome:'HomeIcon',secondGridLimit:'PanelsTopLeftIcon',secondShape:'CircleIcon',dockScale:'MoveHorizontalIcon',dockMagnify:'PlusIcon',
   dockMagnification:'MaximizeIcon',dockBackground:'RectangleHorizontalIcon',
   secondNames:'CaptionsIcon',secondHideHomeApps:'DashboardIcon',recentApps:'ClockIcon',autoOpenUsb:'FolderIcon',
-  idle:'AlarmClockIcon',saverDoubleOk:'KeyboardIcon',saverContent:'MonitorPlayIcon',saverSound:'SpeakerLoudIcon',
+  idle:'AlarmClockIcon',saverDoubleOk:'KeyboardIcon',doubleOkAction:'KeyboardIcon',longBackAction:'KeyboardIcon',saverContent:'MonitorPlayIcon',saverSound:'SpeakerLoudIcon',
   saverClock:'ClockIcon',saverClockPosition:'TargetIcon',saverWeather:'SunIcon',saverWeatherPosition:'MapPinIcon',
   saverFlipSeconds:'TimerIcon',saverFlipSound:'WallpaperSoundIcon',saverSeconds:'TimerIcon',
   saverAnalogClock:'WatchIcon',saverAnalogStyle:'CircleIcon',saverDigitalLayout:'DashboardIcon',

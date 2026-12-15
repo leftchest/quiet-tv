@@ -88,7 +88,7 @@
         <activity android:name=".WatchTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".UpdateReminderActivity" android:exported="false" android:screenOrientation="behind" android:theme="@style/HomeActionsTheme" />
         <activity android:name=".DesktopSetupPromptActivity" android:exported="false" android:screenOrientation="behind" android:theme="@style/HomeActionsTheme" />
-        <activity android:name=".DesktopSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" />
+        <activity android:name=".DesktopSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" android:enableOnBackInvokedCallback="false" />
         <activity android:name=".HomeProxyEntryActivity" android:exported="true" android:enabled="${homeGuardAvailable}"
             android:launchMode="singleTask" android:taskAffinity="${applicationId}.proxyEntry"
             android:permission="${applicationId}.permission.HOME_PROXY" android:noHistory="true"
@@ -165,7 +165,7 @@
         </service>
         <activity android:name=".AppManagementActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" />
         <!-- The native HOME manifest adds Direct Boot. HomeActivity waits for unlock before loading the desktop. -->
-        <activity android:name=".HomeActivity" android:theme="@style/HomeTheme" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:screenOrientation="sensorLandscape">
+        <activity android:name=".HomeActivity" android:theme="@style/HomeTheme" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:screenOrientation="sensorLandscape" android:enableOnBackInvokedCallback="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

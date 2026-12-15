@@ -11,6 +11,8 @@ final class DesktopSettingsStore {
     static final String MOVIE_INFO="show-movie-info";
     static final String SECOND_FOLLOW_HOME="second-follow-home";
     static final String FORECAST="show-weather-forecast";
+    static final String LONG_BACK_ACTION="long-back-action";
+    static final String DOUBLE_OK_ACTION="double-ok-action";
     private final Context app;
     private final SharedPreferences preferences;
     private final SharedPreferences dock;
@@ -82,6 +84,24 @@ final class DesktopSettingsStore {
         DiagnosticLog.info("desktop.greeting.saved","enabled="+enabled+" avatar="+(avatarEnabled&&!file.isEmpty()));
     }}
     boolean keySounds(){return preferences.getBoolean("key-sounds",false);}
+    String longBackAction(){
+        String action=preferences.getString(LONG_BACK_ACTION,null);
+        return DesktopKeyActions.valid(action)?action:DesktopKeyActions.NONE;
+    }
+    String doubleOkAction(){
+        ScreensaverStore saver=ScreensaverStore.get(app);
+        ScreensaverSettings legacy=saver.current();
+        if(legacy==null){
+            try{legacy=saver.snapshot(WallpaperStore.get(app).snapshot());}
+            catch(IOException|IllegalStateException unavailable){}
+        }
+        return doubleOkAction(legacy);
+    }
+    String doubleOkAction(ScreensaverSettings legacy){
+        String action=preferences.getString(DOUBLE_OK_ACTION,null);
+        if(DesktopKeyActions.valid(action))return action;
+        return legacy!=null&&legacy.doubleOk?DesktopKeyActions.SCREENSAVER:DesktopKeyActions.NONE;
+    }
     KeySoundTheme keySoundTheme(){return KeySoundTheme.from(preferences.getString("key-sound-theme",KeySoundTheme.WOOD.id));}
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}
     void keySounds(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("key-sounds",enabled).apply();}if(enabled)KeySounds.prepare(app);else KeySounds.stop();}
@@ -163,7 +183,8 @@ final class DesktopSettingsStore {
             ||"home-wallpaper-brightness".equals(key)&&value instanceof Integer&&(Integer)value>=20&&(Integer)value<=100
             ||"greeting-text".equals(key)&&value instanceof String&&((String)value).length()<=GreetingInputServer.MAX_TEXT
             ||"home-layout".equals(key)&&java.util.Arrays.asList("classic","gallery").contains(value)
-            ||"key-sound-theme".equals(key)&&KeySoundTheme.valid(value);
+            ||"key-sound-theme".equals(key)&&KeySoundTheme.valid(value)
+            ||(LONG_BACK_ACTION.equals(key)||DOUBLE_OK_ACTION.equals(key))&&value instanceof String&&DesktopKeyActions.valid((String)value);
         if(!valid)throw new IOException("设置内容无效");
         synchronized(MUTATIONS){
             if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key)||FORECAST.equals(key))saveHomeContent(key,(Boolean)value);

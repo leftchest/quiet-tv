@@ -138,6 +138,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private WeatherController weather;
     private ScreensaverController screensaver;
     private final HomeConfirmGesture confirmGesture=new HomeConfirmGesture();
+    private static final long LONG_BACK_MS=600L, LONG_BACK_CLEANUP_MS=1500L;
+    private final Runnable longBackFire=this::fireLongBack;
+    private final Runnable longBackCleanup=this::clearLongBackState;
+    private boolean longBackTracking,longBackFired;
+    private String longBackAction="";
+    private long longBackDownTime=-1L;
     private Runnable pendingConfirm;
     private String pendingConfirmFocus="";
     private int saverRow,saverColumn,saverRestoreColumn;
@@ -454,6 +460,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(ready && !homeReadyDrawn){homeReadyDrawn=true;QuietApplication.notifyHomeFirstDraw(this);scheduleHomeUpdate();scheduleUpdateReminder();scheduleFirstDesktopPrompt();finishHomeEvidence();checkBootApp();if(holiday!=null)holiday.check();}
         });
         setContentView(root);
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((before,after)->{
+            if(before!=after&&longBackTracking&&!longBackFired)cancelLongBackWaiting();
+        });
         wallpapers = new WallpaperController(this, root, unit, chinese);
         topShelf=new TopShelfController(main,new TopShelfContent(this,chinese),this::showTopShelf);
         wallpapers.observeBackdrop(()->{
@@ -835,7 +844,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         homeResumeEvent("home.window_focus","focused="+focused+" "+InputDiagnostics.focus(this));
         try{
-            super.onWindowFocusChanged(focused);if(!focused){cancelInputWork(true);bootLauncher.clear(true);}if(wallpapers!=null)wallpapers.windowFocusChanged(focused);if(screensaver!=null){if(!focused)cancelConfirm();screensaver.availabilityChanged();}systemEntryLifecycle("window_focus="+focused);if(focused && resumed && systemEntryDispatched)systemEntryPending="";if(focused && resumed){runPendingHomeAction();new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);bootLauncher.launch();}}
+            super.onWindowFocusChanged(focused);if(!focused){cancelInputWork(true);cancelLongBackWaiting();bootLauncher.clear(true);}if(wallpapers!=null)wallpapers.windowFocusChanged(focused);if(screensaver!=null){if(!focused)cancelConfirm();screensaver.availabilityChanged();}systemEntryLifecycle("window_focus="+focused);if(focused && resumed && systemEntryDispatched)systemEntryPending="";if(focused && resumed){runPendingHomeAction();new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);bootLauncher.launch();}}
         }finally{homeResumeEvent("home.window_focus.end","focused="+focused+" callbackMs="+(SystemClock.uptimeMillis()-started));}
         updateTopShelf();
         if(holiday!=null)holiday.check();
@@ -921,6 +930,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onPause() {
         if(holiday!=null)holiday.leave();
+        cancelLongBackWaiting();
         clearHomeEvidence();
         bootLauncher.clear(false);
         if(operationFeedback!=null)operationFeedback.hide();
@@ -967,6 +977,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onDestroy(){
         if(holiday!=null)holiday.close();
+        clearLongBackState();
         legacyIconsDestroyed=true;
         clearHomeEvidence();
         bootLauncher.clear(false);
@@ -1697,6 +1708,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private boolean dispatchObservedKey(KeyEvent event){
         if(!waitingForUnlock)updateReminderInteraction();
+        if(!waitingForUnlock&&handleLongBackKey(event)){cancelConfirm();pressDock(false);return true;}
         if(!waitingForUnlock&&screensaver!=null){
             if(screensaver.key(event)){cancelConfirm();pressDock(false);return true;}
             screensaver.interaction();
@@ -1818,7 +1830,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 pressDock(false);if(row<0)visiblePills.get(topColumn).setPressed(false);
                 if(confirmLong){confirmLong=false;cancelConfirm();return true;}
                 if(event.isCanceled()){cancelConfirm();return true;}
-                boolean doubleOk=screensaver!=null&&screensaver.doubleOkEnabled()&&screensaverAllowed();
+                String doubleOkAction=desktopSettings==null?DesktopKeyActions.NONE:desktopSettings.doubleOkAction(screensaver==null?null:screensaver.currentSettings());
+                boolean doubleOk=desktopKeyActionAllowed(doubleOkAction);
                 if(!doubleOk){
                     cancelConfirm();
                     if(row<0)visiblePills.get(topColumn).performClick();
@@ -1828,7 +1841,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 HomeConfirmGesture.Result result=confirmGesture.up(key,event.getDownTime(),event.getEventTime(),false);
                 if(pendingConfirm!=null)main.removeCallbacks(pendingConfirm);pendingConfirm=null;
                 if(result==HomeConfirmGesture.Result.WAIT&&row<0&&"control".equals(topEntry())){cancelConfirm();visiblePills.get(topColumn).performClick();}
-                else if(result==HomeConfirmGesture.Result.DOUBLE){cancelConfirm();screensaver.enter();KeyFeedback.confirm(this);}
+                else if(result==HomeConfirmGesture.Result.DOUBLE){
+                    cancelConfirm();
+                    if(desktopKeyActionAllowed(doubleOkAction))performDesktopKeyAction(doubleOkAction);
+                    KeyFeedback.confirm(this);
+                }
                 else if(result==HomeConfirmGesture.Result.WAIT){
                     KeyEvent confirmation=new KeyEvent(event);pendingConfirmFocus=confirmFocus();pendingConfirm=()->{
                         boolean valid=confirmGesture.pending()&&confirmAllowed()&&pendingConfirmFocus.equals(confirmFocus());cancelConfirm();
@@ -2149,6 +2166,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(holiday!=null&&event.getActionMasked()==MotionEvent.ACTION_DOWN)holiday.input();
+        if(event.getActionMasked()==MotionEvent.ACTION_DOWN)cancelLongBackWaiting();
         InputDiagnostics.pointer(this,event);
         if(!waitingForUnlock)updateReminderInteraction();
         if(!waitingForUnlock&&screensaver!=null){cancelConfirm();if(screensaver.touch(event))return true;screensaver.interaction();}
@@ -2159,6 +2177,108 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         InputDiagnostics.motion(event);
         if(!waitingForUnlock)updateReminderInteraction();
         if(!waitingForUnlock&&screensaver!=null){if(event.getActionMasked()==MotionEvent.ACTION_SCROLL)cancelConfirm();if(screensaver.pointer(event))return true;screensaver.interaction();}return super.dispatchGenericMotionEvent(event);
+    }
+    @android.annotation.SuppressLint("GestureBackNavigation") // TV remotes send physical Back key events; short Back continues through the existing dispatcher.
+    private boolean handleLongBackKey(KeyEvent event){
+        if(event.getKeyCode()!=KeyEvent.KEYCODE_BACK){
+            if(event.getAction()==KeyEvent.ACTION_DOWN)cancelLongBackWaiting();
+            return false;
+        }
+        int action=event.getAction();
+        long down=event.getDownTime();
+        if(event.isCanceled()){
+            if((longBackTracking||longBackFired)&&down==longBackDownTime){boolean fired=longBackFired;clearLongBackState();return fired;}
+            cancelLongBackWaiting();
+            return false;
+        }
+        if(action==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+            if(longBackFired)clearLongBackState();
+            cancelLongBackWaiting();
+            String configured=desktopSettings==null?DesktopKeyActions.NONE:desktopSettings.longBackAction();
+            if(!desktopKeyActionAllowed(configured))return false;
+            longBackTracking=true;longBackAction=configured;longBackDownTime=down;
+            main.postDelayed(longBackFire,LONG_BACK_MS);
+            return false;
+        }
+        if(action==KeyEvent.ACTION_DOWN){
+            if(longBackFired&&down==longBackDownTime)return true;
+            if(longBackTracking&&down==longBackDownTime){
+                if(SystemClock.uptimeMillis()-down>=LONG_BACK_MS)fireLongBack();
+                return true;
+            }
+            if(longBackTracking||longBackFired)clearLongBackState();
+            return false;
+        }
+        if(action==KeyEvent.ACTION_UP){
+            if(longBackFired&&down==longBackDownTime){clearLongBackState();return true;}
+            if(longBackTracking&&down==longBackDownTime){cancelLongBackWaiting();return false;}
+            if(longBackTracking||longBackFired)clearLongBackState();
+            return false;
+        }
+        return false;
+    }
+    private boolean desktopKeyActionAllowed(String action){
+        if(!DesktopKeyActions.valid(action)||DesktopKeyActions.NONE.equals(action))return false;
+        if(!confirmAllowed()||!hasWindowFocus()||screensaver==null||screensaver.showing()||bootLauncher.scheduled())return false;
+        if(DesktopKeyActions.SCREENSAVER.equals(action))return true;
+        return restoredQuickControls==null&&!quickDesktopSwitching&&!quickSettingsOpening&&!quickControlsOpening
+            &&!externalLaunchDispatched&&systemEntryPending.isEmpty()&&!automaticInputPending&&!inputDiscoveryPending;
+    }
+    private void fireLongBack(){
+        main.removeCallbacks(longBackFire);
+        if(!longBackTracking)return;
+        longBackTracking=false;
+        if(!desktopKeyActionAllowed(longBackAction)){longBackAction="";longBackDownTime=-1L;return;}
+        String action=longBackAction;
+        longBackFired=true;
+        main.postDelayed(longBackCleanup,LONG_BACK_CLEANUP_MS);
+        cancelConfirm();pressDock(false);
+        performDesktopKeyAction(action);
+    }
+    private void cancelLongBackWaiting(){
+        if(longBackFired)return;
+        main.removeCallbacks(longBackFire);
+        longBackTracking=false;longBackAction="";longBackDownTime=-1L;
+    }
+    private void clearLongBackState(){
+        main.removeCallbacks(longBackFire);
+        main.removeCallbacks(longBackCleanup);
+        longBackTracking=false;longBackFired=false;longBackAction="";longBackDownTime=-1L;
+    }
+    private void performDesktopKeyAction(String action){
+        if(!DesktopKeyActions.valid(action)||DesktopKeyActions.NONE.equals(action))return;
+        if(DesktopKeyActions.SCREENSAVER.equals(action)){if(screensaverAllowed())screensaver.enter();return;}
+        if(action.startsWith(DesktopKeyActions.QUICK_PREFIX)){executeQuickAction(action.substring(DesktopKeyActions.QUICK_PREFIX.length()),false);return;}
+        if(action.startsWith(DesktopKeyActions.APP_PREFIX)){launchDesktopKeyApp(action.substring(DesktopKeyActions.APP_PREFIX.length()));return;}
+        if(action.startsWith(DesktopKeyActions.HDMI_PREFIX)){
+            HdmiTarget target=HdmiTarget.decode(action.substring(DesktopKeyActions.HDMI_PREFIX.length()));
+            if(target!=null)launchDesktopKeyHdmi(target);
+        }
+    }
+    private void launchDesktopKeyApp(String pkg){
+        Intent launch=new BootAppStore(this).launchIntent(pkg);
+        if(launch==null||new HomeVisibilityStore(this).hidden(pkg)){
+            OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("应用暂不可用，请重新配置按键动作","App unavailable. Choose another key action."));
+            return;
+        }
+        leaveHome(()->{
+            if(wallpapers!=null)wallpapers.prepareExternalLaunch();
+            if(ChildBlockActivity.gate(this,pkg))return;
+            if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();
+            if(ExternalActivityLauncher.open(this,"desktop.key.app",launch)){
+                RecentApps.opened(this,pkg);externalLaunchDispatched=true;
+            }else{
+                wallpapers.resume();
+                OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("应用暂时无法打开","Unable to open app"));
+            }
+        });
+    }
+    private void launchDesktopKeyHdmi(HdmiTarget target){
+        Context app=getApplicationContext();
+        leaveSystemEntry("input.key_action",()->inputWork.submit(()->target.prepare(app),(launch,failure)->{
+            if(!inputActive())return;
+            dispatchSavedHdmi(launch,failure,false);
+        }));
     }
     private void leaveHome(Runnable launch){cancelInputWork();leaveHomePrepared(launch);}
     private void leaveHomePrepared(Runnable launch){if(holiday!=null)holiday.leave();topShelf.show(null);prepareWallpaperForLeave(launch);}
@@ -2747,17 +2867,30 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         int index=homeButtonIndex("control");row=!dock&&index>=0?-1:0;if(row<0)topColumn=index;else column=Math.min(restoreColumn,maxColumn(0));focusCurrent(false);screensaver.availabilityChanged();
     }
     void activateQuickHeader(String id){closeQuickControls(false);if(!"control".equals(id))executeHomeButton(id);}
-    void executeQuickControl(String id){
-        if(quickControls==null||quickSettingsOpening||(!QuickControlStore.PANEL_ITEMS.contains(id)&&!ShortcutFolder.bound(id)))return;
-        if("original".equals(id)){switchQuickDesktop();return;}
+    void executeQuickControl(String id){executeQuickAction(id,true);}
+    private void executeQuickAction(String id,boolean fromQuickPanel){
+        if(fromQuickPanel){
+            if(quickControls==null||quickSettingsOpening||(!QuickControlStore.PANEL_ITEMS.contains(id)&&!ShortcutFolder.bound(id)))return;
+        }else if(quickSettingsOpening||!DesktopKeyActions.validQuickId(id))return;
+        if("original".equals(id)){switchQuickDesktop(fromQuickPanel);return;}
         if("keySounds".equals(id)||"mute".equals(id)){
             try{if("keySounds".equals(id))desktopSettings.savePhoneValue("key-sounds",!desktopSettings.keySounds());else{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.weather||state.rotating){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,state.weather?"天气联动保持静音":"轮换背景保持静音");return;}store.sound(!state.sound);}PhoneSettingsSession.get(this).configurationChanged();KeyFeedback.confirm(this);}catch(IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}return;
         }
-        if(QuickControlStore.SETTINGS.equals(id)){quickSettingsOpening=true;leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));KeyFeedback.confirm(this);return;}
-        closeQuickControls(false);
+        if(QuickControlStore.SCREENSAVER_SOUND.equals(id)){
+            try{
+                if(!WallpaperStore.get(this).toggleScreensaverSound()){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,tr("选择视频屏保后可开启","Select a video screensaver to enable sound"));return;}
+                PhoneSettingsSession.get(this).configurationChanged();KeyFeedback.confirm(this);
+            }catch(IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}
+            return;
+        }
+        if(QuickControlStore.SETTINGS.equals(id)){if(fromQuickPanel)quickSettingsOpening=true;leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));KeyFeedback.confirm(this);return;}
+        if(fromQuickPanel)closeQuickControls(false);
         KeyFeedback.confirm(this);
-        if(ShortcutFolder.bound(id)){openFolderShortcut(id,true);return;}
-        if(QuickControlStore.GUARD.equals(id)){openHomeTools(false,id,true);return;}
+        if(ShortcutFolder.bound(id)){
+            if(!fromQuickPanel&&!ShortcutFolder.available(this,id)){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("文件夹已不可用，请重新配置按键动作","Folder unavailable. Choose another key action."));return;}
+            openFolderShortcut(id,fromQuickPanel);return;
+        }
+        if(QuickControlStore.GUARD.equals(id)){openHomeTools(false,id,fromQuickPanel);return;}
         if("source".equals(id)){showInputs();return;}
         if("screensaver".equals(id)){screensaver.enter();return;}
         if("child".equals(id)||"apps".equals(id)||"wallpaper".equals(id)){
@@ -2765,9 +2898,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class).putExtra("management-page",page).putExtra("quick-selected",id).putExtra("desktop-background-entry","wallpaper".equals(id))));return;
         }
         if("network".equals(id)||"bluetooth".equals(id)||"systemSettings".equals(id)){leaveHome(()->{if(!new SystemSettingsRouter(this).open("network".equals(id)?Settings.ACTION_WIFI_SETTINGS:"bluetooth".equals(id)?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_SETTINGS)){wallpapers.resume();OperationFeedback.error(this,"设置未能打开，可前往桌面设置「通用」配对入口或使用遥控器");}});return;}
-        leaveHome(()->startActivity(settingsIntent(HomeToolsActivity.class).putExtra("mode","control").putExtra("home-button",id).putExtra("inline-quick-origin",true).putExtra("chinese",chinese)));
+        Intent next=settingsIntent(HomeToolsActivity.class).putExtra("mode","control").putExtra("home-button",id).putExtra("chinese",chinese);
+        if(fromQuickPanel)next.putExtra("inline-quick-origin",true);
+        leaveHome(()->startActivity(next));
     }
-    private void switchQuickDesktop(){
+    private void switchQuickDesktop(boolean fromQuickPanel){
         if(quickDesktopSwitching){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,"正在切换原桌面，请稍候");return;}
         HomeQuickControlOverlay quick=quickControls;DesktopSwitch engine=DesktopSwitch.get(this);quickDesktopSwitching=true;
         KeyFeedback.confirm(this);
@@ -2775,11 +2910,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             String problem=null;
             try{
                 JSONObject state=engine.state();String error=state.optString("problem");if(!error.isEmpty())throw new IOException(error);
-                engine.execute("stock",state.optString("revision"),()->quickControls==quick&&!isFinishing()&&!UiCompat.destroyed(this));
+                engine.execute("stock",state.optString("revision"),()->fromQuickPanel?quickControls==quick&&!isFinishing()&&!UiCompat.destroyed(this):quickControls==null&&!isFinishing()&&!UiCompat.destroyed(this)&&!screensaver.showing());
             }catch(Exception failure){problem=DesktopSwitch.message(failure);}
             String error=problem;main.post(()->{
-                quickDesktopSwitching=false;if(quickControls!=quick||isFinishing()||UiCompat.destroyed(this))return;
-                if(error==null)closeQuickControls(false);else OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error);
+                quickDesktopSwitching=false;
+                if(fromQuickPanel?quickControls!=quick:quickControls!=null||isFinishing()||UiCompat.destroyed(this)||screensaver.showing())return;
+                if(error==null){if(fromQuickPanel)closeQuickControls(false);}else OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error);
             });
         });
     }

@@ -32,7 +32,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "audio":return actions.audio();
                 case "holiday":return holidayState(new HolidaySettings(context).read());
                 case "power":return PhonePowerReceiver.state(context);
-                case "feedback":return new JSONObject().put("keySounds",desktop.keySounds()).put("keySoundTheme",desktop.keySoundTheme().id);
+                case "feedback":return new JSONObject().put("keySounds",desktop.keySounds()).put("keySoundTheme",desktop.keySoundTheme().id)
+                    .put("longBackAction",desktop.longBackAction()).put("doubleOkAction",desktop.doubleOkAction());
                 case "greeting":return new JSONObject().put("greeting",desktop.greetingText(fallback)).put("automaticGreeting",DesktopSettingsStore.automaticGreeting(chinese,Calendar.getInstance().get(Calendar.HOUR_OF_DAY))).put("showGreeting",desktop.greetingEnabled()).put("showAvatar",desktop.avatarEnabled()).put("avatar",desktop.avatarFile().isEmpty()?"":"api/resources/avatar/"+desktop.avatarFile());
                 case "wallpaper":{
                     WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WeatherWallpaperMode.supported(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
@@ -57,7 +58,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "catalog":return preview.signature().put("media",PhoneSettingsState.revision(library()));
                 case "quick":return new JSONObject().put("quickControls",new JSONArray(quick().read().ids));
                 case "movieWall":return new JSONObject().put("movieWall",FeiniuMovieWall.get(context).state());
-                case "screensaver":{WallpaperCatalog screensaverCatalog=WallpaperStore.get(context).snapshot();return saverValues(ScreensaverStore.get(context).snapshot(screensaverCatalog),screensaverCatalog);}
+                case "screensaver":{WallpaperCatalog screensaverCatalog=WallpaperStore.get(context).snapshot();return saverValues(ScreensaverStore.get(context).snapshot(screensaverCatalog),screensaverCatalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()));}
                 case "uploads":return new JSONObject().put("policyVersion",1);
                 case "tasks":return tasks.snapshot(scope);
                 default:throw new IllegalArgumentException();
@@ -77,7 +78,10 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             for(String id:QuickControlStore.PANEL_ITEMS){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(context,id,true)).put("glyph",glyph));}
             for(String id:HomeButtonStore.EDITABLE){glyphs.add(HomeButtonStore.glyph(id));buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));}
             java.util.Collections.addAll(glyphs,"range-sun-low","range-sun-high","range-speaker-low","range-speaker-high","speaker-off","device-mobile","header-control");for(String glyph:glyphs)quickIcons.put(glyph,QuickControlIcon.description(glyph));
-            mediaFields(fields);childFields(fields);generalFields(fields);JSONObject audio=actions.audio();range(fields,"volume","audio","音量",0,audio.getInt("maximum"),1,"",1);if(!audio.getBoolean("available"))fields.getJSONObject("volume").put("disabledReason","此电视音量由外部设备或系统控制");
+            mediaFields(fields);childFields(fields);generalFields(fields);DesktopSettingsStore desktop=new DesktopSettingsStore(context);JSONArray keyActions=keyActionOptions();
+            fields.put("longBackAction",field("feedback","桌面长按返回键","select").put("options",actionOptions(keyActions,desktop.longBackAction())));
+            fields.put("doubleOkAction",field("feedback","双击 OK 键","select").put("options",actionOptions(keyActions,desktop.doubleOkAction())));
+            JSONObject audio=actions.audio();range(fields,"volume","audio","音量",0,audio.getInt("maximum"),1,"",1);if(!audio.getBoolean("available"))fields.getJSONObject("volume").put("disabledReason","此电视音量由外部设备或系统控制");
             JSONObject metadata=new JSONObject().put("device",new JSONObject().put("name",android.os.Build.MODEL).put("version",BuildConfig.VERSION_NAME).put("build",BuildConfig.VERSION_CODE).put("sdk",android.os.Build.VERSION.SDK_INT).put("channel",BuildConfig.UPDATE_CHANNEL))
                 .put("fields",fields).put("wallpapers",library()).put("uploadLimits",media.limits()).put("homeApps",preview.entries()).put("folderApps",preview.folderApps()).put("apps",applications.entries()).put("childApps",children.apps()).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
                 .put("iconLibrary",icons.metadata()).put("dailyWallpaper",dailyInfo()).put("actions",new JSONObject().put("backup.list",true).put("diagnostics.export",true).put("guard.open",true).put("bootAds.open",true).put("inputs.open",true).put("quick.run",true).put("quick.reset",true).put("quick.add",true).put("wallpaper.daily",true).put("files.preview",true)).put("pollIntervalMs",2500);
@@ -178,6 +182,51 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         List<Object> ids=new ArrayList<>();List<String> labels=new ArrayList<>();ids.add("");labels.add("QuietTV 首页");BootAppStore boot=new BootAppStore(context);for(android.content.pm.ResolveInfo app:new HomeAppCatalog(context).launchable().values()){String pkg=app.activityInfo.packageName;if(boot.launchIntent(pkg)!=null){ids.add(pkg);labels.add(new AppNameStore(context).display(pkg,app.loadLabel(context.getPackageManager()).toString()));}}if(boot.tested()){ids.add(BootAppStore.HDMI);labels.add(boot.watchLabel());}choice(fields,"boot","boot","开机去向",ids.toArray(),labels.toArray(new String[0]));
         fields.put("bootWakeEnabled",field("boot","待机唤醒后也打开应用","toggle"));
     }
+    private JSONArray keyActionOptions()throws JSONException{
+        JSONArray result=new JSONArray();
+        result.put(actionOption(DesktopKeyActions.NONE,DesktopKeyActions.title(context,DesktopKeyActions.NONE,true)));
+        result.put(actionOption(DesktopKeyActions.SCREENSAVER,DesktopKeyActions.title(context,DesktopKeyActions.SCREENSAVER,true)));
+        for(String id:QuickControlStore.PANEL_ITEMS)if(DesktopKeyActions.validQuickId(id))
+            result.put(actionOption(DesktopKeyActions.quick(id),QuickControlStore.title(context,id,true)));
+        try{
+            AppFolderStore.State state=new AppFolderStore(context).read();
+            if(state.enabled)for(AppFolderStore.Folder folder:state.folders.values())
+                result.put(actionOption(DesktopKeyActions.quick(folder.id),folder.name));
+        }catch(IllegalStateException ignored){}
+        try{
+            BootAppStore boot=new BootAppStore(context);
+            for(HomeAppCatalog.Entry entry:new HomeAppCatalog(context).load(Collections.emptyList()))
+                if(DesktopKeyActions.eligible(entry,boot))
+                    result.put(actionOption(DesktopKeyActions.app(entry.id),entry.label));
+        }catch(RuntimeException ignored){}
+        try{
+            for(HdmiTarget target:HdmiTarget.available(context))
+                result.put(actionOption(DesktopKeyActions.hdmi(target),target.label));
+        }catch(RuntimeException ignored){}
+        return result;
+    }
+    private static JSONObject actionOption(String value,String title)throws JSONException{
+        return new JSONObject().put("value",value).put("title",title);
+    }
+    private JSONArray actionOptions(JSONArray all,String current)throws JSONException{
+        JSONArray result=new JSONArray();boolean found=false;
+        for(int i=0;i<all.length();i++){
+            JSONObject option=all.getJSONObject(i);
+            if(option.optString("value").equals(current))found=true;
+            result.put(option);
+        }
+        if(!found&&DesktopKeyActions.valid(current))
+            result.put(actionOption(current,DesktopKeyActions.title(context,current,true)+"（当前不可用）"));
+        return result;
+    }
+    private void saveKeyAction(DesktopSettingsStore desktop,String preference,String current,Object value)throws IOException{
+        if(!(value instanceof String))throw new IllegalArgumentException();
+        String action=(String)value;
+        if(!DesktopKeyActions.valid(action))throw new IllegalArgumentException();
+        if(!action.equals(current)&&!DesktopKeyActions.available(context,action))
+            throw new PhoneSettingsServer.Rejected("按键动作当前不可用，请重新选择");
+        desktop.savePhoneValue(preference,action);
+    }
     private QuickControlStore quick(){return new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));}
     private void mediaFields(JSONObject fields)throws JSONException,IOException{
         boolean weather=WeatherWallpaperMode.supported(context);choice(fields,"wallMode","wallpaper","切换方式",weather?new Object[]{"fixed","rotation","daily","weather"}:new Object[]{"fixed","rotation","daily"},weather?new String[]{"固定一张","自动轮换","每日更新","随天气变化"}:new String[]{"固定一张","自动轮换","每日更新"});
@@ -204,7 +253,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             waits[i]=saverIdleValue(seconds);
             labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
         }
-        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","双击 OK 进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保内容",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.CUSTOM,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","数字时间","翻页时钟","自定义","壁纸墙","影视墙"});
+        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","桌面长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保内容",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.CUSTOM,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","数字时间","翻页时钟","自定义","壁纸墙","影视墙"});
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.hasVideo(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         range(fields,"saverVolume","screensaver","屏保音量",0,100,1,"%",1);
         fields.put("saverFlipSeconds",field("screensaver","显示秒","toggle")).put("saverFlipSound",field("screensaver","翻页声音","toggle"));
@@ -217,8 +266,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         fields.put("saverClock",field("screensaver","显示时钟","toggle")).put("saverWeather",field("screensaver","显示天气","toggle")).put("saverMedia",field("screensaver","屏保素材","select"));
         choice(fields,"saverClockPosition","screensaver","时钟位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});choice(fields,"saverWeatherPosition","screensaver","天气位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});
     }
-    static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog)throws JSONException{
-        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",saver.doubleOk).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
+    static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog,boolean longBack)throws JSONException{
+        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverRotationIds",new JSONArray(saver.selection.ids)).put("saverRotating",saver.rotating())
             .put("saverImageSeconds",saver.imageSeconds).put("saverImageInterval",saver.rotating()&&saver.selection.has(catalog,false))
             .put("saverHasVideo",saver.hasVideo(catalog)).put("saverVolume",saver.volume)
@@ -395,6 +444,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         if("appearance".equals(domain)&&"homeBrightness".equals(field))desktop.savePhoneValue("home-wallpaper-brightness",integer(value,20,100));
         else if("feedback".equals(domain)&&"keySounds".equals(field)&&value instanceof Boolean)desktop.savePhoneValue("key-sounds",value);
         else if("feedback".equals(domain)&&"keySoundTheme".equals(field)){desktop.keySoundTheme(value instanceof String?(String)value:"");KeySounds.play(context,KeySoundPolicy.CONFIRM);}
+        else if("feedback".equals(domain)&&"longBackAction".equals(field))saveKeyAction(desktop,DesktopSettingsStore.LONG_BACK_ACTION,desktop.longBackAction(),value);
+        else if("feedback".equals(domain)&&"doubleOkAction".equals(field))saveKeyAction(desktop,DesktopSettingsStore.DOUBLE_OK_ACTION,desktop.doubleOkAction(),value);
         else if("greeting".equals(domain)&&"greeting".equals(field))desktop.savePhoneValue("greeting-text",greeting(value));
         else if("wallpaper".equals(domain))return writeWallpaper(field,value,active);
         else if("appearance".equals(domain)){
@@ -502,12 +553,19 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         ScreensaverStore store=ScreensaverStore.get(context);
         synchronized(store){
             ScreensaverSettings current=store.snapshot(catalog);
+            DesktopSettingsStore desktop=new DesktopSettingsStore(context);
             try{
-                if(!PhoneSettingsState.revision(saverValues(current,catalog)).equals(expected))throw new PhoneSettingsServer.Conflict();
+                if(!PhoneSettingsState.revision(saverValues(current,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()))).equals(expected))throw new PhoneSettingsServer.Conflict();
                 ScreensaverSettings next;
                 switch(field){
                     case "idle":next=current.waitSeconds(IDLE_HALF_MINUTE.equals(value)?ScreensaverSettings.HALF_MINUTE:integer(value,0,30)*60);break;
-                    case "saverDoubleOk":next=current.doubleOk((Boolean)value);break;
+                    case "saverDoubleOk":{
+                        boolean enabled=(Boolean)value;
+                        if(!active.valid())throw new PhoneSettingsServer.Ended();
+                        desktop.savePhoneValue(DesktopSettingsStore.LONG_BACK_ACTION,enabled?DesktopKeyActions.SCREENSAVER:DesktopKeyActions.NONE);
+                        changed.run();
+                        return new PhoneSettingsState.Result(saverValues(current,catalog,enabled));
+                    }
                     case "saverContent":if(!(value instanceof String))throw new IllegalArgumentException();next=current.content((String)value);break;
                     case "saverClock":next=current.time((Boolean)value);break;
                     case "saverFlipSeconds":next=current.flipSeconds((Boolean)value);break;
@@ -532,7 +590,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                         if(!active.valid())throw new PhoneSettingsServer.Ended();
                         WallpaperStore.get(context).selectedRotation(chosen,true);
                         changed.run();
-                        return new PhoneSettingsState.Result(saverValues(store.current(),catalog));
+                        return new PhoneSettingsState.Result(saverValues(store.current(),catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction())));
                     }
                     case "saverImageSeconds":
                         if(!current.rotating()||!current.selection.has(catalog,false))throw new PhoneSettingsServer.Conflict();
@@ -540,7 +598,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                     case "saverMedia":if(!(value instanceof String)||WallpaperCatalog.DEFAULT.equals(value)||catalog.builtinHidden((String)value,true)||catalog.find((String)value)==null)throw new IllegalArgumentException();next=current.media((String)value);break;
                     default:throw new IllegalArgumentException();
                 }
-                if(!active.valid())throw new PhoneSettingsServer.Ended();store.save(next);changed.run();return new PhoneSettingsState.Result(saverValues(next,catalog));
+                if(!active.valid())throw new PhoneSettingsServer.Ended();store.save(next);changed.run();return new PhoneSettingsState.Result(saverValues(next,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction())));
             }catch(JSONException e){throw new IOException(e);}
         }
     }

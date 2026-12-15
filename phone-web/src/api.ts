@@ -70,7 +70,7 @@ export class PhoneClient {
     if(this.frame&&frame.domains.tasks){const old=this.tasks();const next=(frame.domains.tasks.jobs||[]) as unknown as Task[];if(next.some(task=>task.state==='completed'&&old.find(previous=>previous.id===task.id)?.state!=='completed'))this.needsMetadata=true;}
     if(this.frame&&frame.revisions.apps!==this.frame.revisions.apps)this.needsMetadata=true;
     if(this.frame&&['catalog','icons'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
-    if(this.frame&&['inputs','boot'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
+    if(this.frame&&['inputs','boot','appFolders'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
     if(this.frame&&frame.domains.wallpaper&&['wallMode','wallVideo','dailySource','previewKey'].some(key=>frame.domains.wallpaper[key]!==this.frame!.domains.wallpaper?.[key]))this.needsMetadata=true;
     if(this.frame&&frame.domains.screensaver&&['saverContent','saverMedia','saverHasVideo'].some(key=>frame.domains.screensaver[key]!==this.frame!.domains.screensaver?.[key]))this.needsMetadata=true;
     if(this.frame&&frame.domains.greeting&&frame.domains.greeting.avatar!==this.frame.domains.greeting?.avatar)this.needsMetadata=true;

@@ -9,7 +9,8 @@ import org.json.JSONObject;
 /** Lifecycle adapter for the existing weather editor and its permission callbacks. */
 final class WeatherSettingsPanel extends ManagementPanel {
     private DesktopWeatherPanel weather;
-    private DesktopSettingsRow autoUsb, bootAds, keySounds, keySoundTheme;
+    private DesktopSettingsRow autoUsb, bootAds, keySounds, keySoundTheme, doubleOk, longBack;
+    private DesktopKeyActionSheet doubleOkSheet, longBackSheet;
     private ScrollView pageScroll;
     private LinearLayout pageBody;
     private DesktopSettingsRow firstRow;
@@ -59,6 +60,16 @@ final class WeatherSettingsPanel extends ManagementPanel {
             keySoundTheme.value(keySoundThemeLabel(soundSettings.keySoundTheme()));keySoundTheme.tail("arrow");
             keySoundTheme.setOnClickListener(v->showKeySoundTheme());
             activity.addSetting(feedback,keySoundTheme);
+            doubleOk=activity.setting(activity.tr("双击 OK 键","Double OK key"),"","double-ok-action");
+            refreshDoubleOk();
+            doubleOk.tail("arrow");
+            doubleOk.setOnClickListener(v->showDoubleOkAction());
+            activity.addSetting(feedback,doubleOk);
+            longBack=activity.setting(activity.tr("桌面长按返回键","Desktop long-press Back"),"","long-back-action");
+            refreshLongBack();
+            longBack.tail("arrow");
+            longBack.setOnClickListener(v->showLongBackAction());
+            activity.addSetting(feedback,longBack);
             gap(pageBody,12);pageBody.addView(activity.section(activity.tr("桌面与启动","Desktop and startup")));
             LinearLayout desktop=activity.group();pageBody.addView(desktop);
             autoUsb=desktopToggle(desktop,activity.tr("在桌面插入 U 盘时自动打开","Open USB drives when connected on Home"),"auto-open-usb","auto-open-usb");
@@ -78,7 +89,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
             DesktopSettingsRow source=activity.setting(activity.tr("信号源配置","Input configuration"),"tools","input-configuration");source.tail("arrow");source.setOnClickListener(v->activity.sourceTool());activity.addSetting(inputs,source);refreshSource();
             DesktopSettingsRow network=setupEntryRow(inputs,activity.tr("网络设置","Network settings"),"general-network-settings",networkSettingsTrial);
             DesktopSettingsRow system=setupEntryRow(inputs,activity.tr("电视系统设置","TV system settings"),"general-system-settings",systemSettingsTrial);
-            Collections.addAll(rows,keySounds,keySoundTheme,autoUsb,guard,backup,startup,bootAds,timer,adb,source,network,system);
+            Collections.addAll(rows,keySounds,keySoundTheme,doubleOk,longBack,autoUsb,guard,backup,startup,bootAds,timer,adb,source,network,system);
             firstRow=keySounds;
         }
         activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
@@ -93,11 +104,11 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private void remember(){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();scrollY=pageScroll.getScrollY();}
     private final Runnable phoneChanged=this::phoneChanged;
     private String phoneWeatherKey="",phoneGeneralKey="";
-    private void phoneChanged(){if(!showing)return;refreshBootAds();refreshDesktopSwitch();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(weather!=null&&!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(general&&!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
-    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);if(weather!=null)weather.resume();refreshDesktopSwitch();if(general){PhonePowerReceiver.prefs(this).registerOnSharedPreferenceChangeListener(timerChanged);refreshTimer();ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();DesktopBackups.get(activity).listen(backupChanged);refreshBackup();DesktopSwitch.get(activity).listen(guardChanged);refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}pageScroll.post(()->{if(showing)pageScroll.scrollTo(0,scrollY);});}
+    private void phoneChanged(){if(!showing)return;refreshDoubleOk();refreshLongBack();refreshBootAds();refreshDesktopSwitch();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(weather!=null&&!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(general&&!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
+    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);if(weather!=null)weather.resume();refreshDesktopSwitch();if(general){PhonePowerReceiver.prefs(this).registerOnSharedPreferenceChangeListener(timerChanged);refreshDoubleOk();refreshLongBack();refreshTimer();ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();DesktopBackups.get(activity).listen(backupChanged);refreshBackup();DesktopSwitch.get(activity).listen(guardChanged);refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}pageScroll.post(()->{if(showing)pageScroll.scrollTo(0,scrollY);});}
     @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);if(general){PhonePowerReceiver.prefs(this).unregisterOnSharedPreferenceChangeListener(timerChanged);DesktopBackups.get(activity).unlisten(backupChanged);DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);}remember();if(weather!=null)weather.pause();super.onPause();}
-    @Override protected void onStop(){if(timerSheet!=null)timerSheet.dismiss();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(keySoundSheet!=null)keySoundSheet.dialog.dismiss();super.onStop();}
-    @Override protected void onDestroy(){destroyed=true;if(general){PhonePowerReceiver.prefs(this).unregisterOnSharedPreferenceChangeListener(timerChanged);DesktopBackups.get(activity).unlisten(backupChanged);DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);}if(weather!=null)weather.destroy();super.onDestroy();}
+    @Override protected void onStop(){if(timerSheet!=null)timerSheet.dismiss();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(keySoundSheet!=null)keySoundSheet.dialog.dismiss();if(doubleOkSheet!=null)doubleOkSheet.close();if(longBackSheet!=null)longBackSheet.close();super.onStop();}
+    @Override protected void onDestroy(){destroyed=true;if(doubleOkSheet!=null){doubleOkSheet.destroy();doubleOkSheet=null;}if(longBackSheet!=null){longBackSheet.destroy();longBackSheet=null;}if(general){PhonePowerReceiver.prefs(this).unregisterOnSharedPreferenceChangeListener(timerChanged);DesktopBackups.get(activity).unlisten(backupChanged);DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);}if(weather!=null)weather.destroy();super.onDestroy();}
     @Override void permissionResult(int request,int[] results){if(weather!=null)weather.permissionResult(request);}
     @Override void resetTabEntry(){focusTag=null;scrollY=0;}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=weather!=null?weather.firstRow():firstRow;target.requestFocus();}
@@ -232,6 +243,26 @@ final class WeatherSettingsPanel extends ManagementPanel {
         if(keySoundTheme!=null)keySoundTheme.value(keySoundThemeLabel(settings.keySoundTheme()));
     }
     private String keySoundThemeLabel(KeySoundTheme theme){return activity.chinese()?theme.zh:theme.en;}
+    private void refreshLongBack(){
+        if(longBack!=null)longBack.value(DesktopKeyActions.title(this,new DesktopSettingsStore(this).longBackAction(),activity.chinese()));
+    }
+    private void refreshDoubleOk(){
+        if(doubleOk!=null)doubleOk.value(DesktopKeyActions.title(this,new DesktopSettingsStore(this).doubleOkAction(),activity.chinese()));
+    }
+    private void showDoubleOkAction(){
+        if(doubleOkSheet==null)doubleOkSheet=new DesktopKeyActionSheet(activity,DesktopSettingsStore.DOUBLE_OK_ACTION,activity.tr("双击 OK 键","Double OK key"));
+        doubleOkSheet.show(new DesktopSettingsStore(this).doubleOkAction(),()->{
+            refreshDoubleOk();
+            PhoneSettingsSession.get(activity).configurationChanged();
+        });
+    }
+    private void showLongBackAction(){
+        if(longBackSheet==null)longBackSheet=new DesktopKeyActionSheet(activity,DesktopSettingsStore.LONG_BACK_ACTION,activity.tr("桌面长按返回键","Desktop long-press Back"));
+        longBackSheet.show(new DesktopSettingsStore(this).longBackAction(),()->{
+            refreshLongBack();
+            PhoneSettingsSession.get(activity).configurationChanged();
+        });
+    }
     private void showKeySoundTheme(){
         if(keySoundSheet!=null)return;
         ManagementUi.Sheet sheet=activity.new Sheet(activity.tr("按键音色","Key sound style"));
