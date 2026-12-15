@@ -55,7 +55,7 @@ final class DailyWallpaperController {
                 return tr("暂用本地壁纸，获取成功后自动切换","Using a local wallpaper until the daily image is ready");
             return tr("启用后每天自动更新，断网保留上一张","Updates daily; keeps the previous image offline");
         }
-        String date=includeDate?image.dateLabel():"";return date.isEmpty()?tr("壁纸已保存到本地  断网可用","Wallpaper cached  Available offline"):tr("图片日期 "+date+"  断网可用","Image date "+date+"  Available offline");
+        String date=includeDate?image.dateLabel():"";return date.isEmpty()?tr("壁纸可保存到本地，持久化使用","Can be saved locally for persistent use"):tr("图片日期 "+date+"  断网可用","Image date "+date+"  Available offline");
     }
     void resume(){active=true;if(automatic){environmentChanged();scheduleDay();}}
     private void scheduleDay(){if(!automatic)return;main.removeCallbacks(dayCheck);WallpaperCatalog state=store.snapshot();String source=DailyWallpaperLoader.source(state);long now=System.currentTimeMillis();Calendar next=Calendar.getInstance(WallpaperCatalog.MOVIE.equals(source)?TimeZone.getTimeZone("Asia/Shanghai"):TimeZone.getDefault());next.add(Calendar.DAY_OF_YEAR,1);next.set(Calendar.HOUR_OF_DAY,0);next.set(Calendar.MINUTE,0);next.set(Calendar.SECOND,1);next.set(Calendar.MILLISECOND,0);long delay=next.getTimeInMillis()-now;
@@ -114,7 +114,7 @@ final class DailyWallpaperController {
                         DiagnosticLog.info("wallpaper.daily.context","attempt="+trace.id+" contentDay="+(contentDay.matches("[0-9-]{8,10}")?contentDay:"unknown"));
                         trace.finish("COMPLETED",result.offline?"offline_cache":"committed");
                         store.dailyRetry(source,0);store.finishDaily(lease);busy=false;task=null;
-                        finish(source,result.offline?tr("电视离线，正在使用缓存","TV offline. Using cached wallpaper"):!apply&&WallpaperCatalog.MOVIE.equals(source)&&!DailyWallpaperLoader.current(source,today(source),result.image)?tr("暂未获取到今日电影，沿用上一张","Today's movie is not available yet. Keeping the previous image"):force&&result.unchanged?tr("暂无新图片，保留当前背景","No new image. Current background kept"):tr("壁纸已保存到本地  断网可用","Wallpaper cached  Available offline"),true,completed);
+                        finish(source,result.offline?tr("电视离线，正在使用缓存","TV offline. Using cached wallpaper"):!apply&&WallpaperCatalog.MOVIE.equals(source)&&!DailyWallpaperLoader.current(source,today(source),result.image)?tr("暂未获取到今日电影，沿用上一张","Today's movie is not available yet. Keeping the previous image"):force&&result.unchanged?tr("暂无新图片，保留当前背景","No new image. Current background kept"):tr("壁纸可保存到本地，持久化使用","Can be saved locally for persistent use"),true,completed);
                         if(WallpaperCatalog.MOVIE.equals(source))prefetch(today(source));
                         if(apply&&!force)environmentChanged();
                     });
