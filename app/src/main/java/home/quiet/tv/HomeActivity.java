@@ -2231,6 +2231,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!desktopKeyActionAllowed(longBackAction)){longBackAction="";longBackDownTime=-1L;return;}
         String action=longBackAction;
         longBackFired=true;
+        KeyFeedback.clearBack(getWindow().getDecorView());
         main.postDelayed(longBackCleanup,LONG_BACK_CLEANUP_MS);
         cancelConfirm();pressDock(false);
         performDesktopKeyAction(action);

@@ -40,7 +40,7 @@ final class MemoPanel {
         if(sheet!=null)return;sheet=ui.new Sheet(tr("备忘录","My notes"));close=sheet.settingsLayout(tr("关闭","Close"),this::back);sheet.contentSize(320,360);sheet.actions.setVisibility(View.GONE);
         error=ui.muted("",12);error.setTextColor(UiPalette.TEXT);error.setTextSize(TypedValue.COMPLEX_UNIT_PX,11.52f*ui.unit);error.setPadding(px(13.44f),px(9.6f),px(13.44f),px(9.6f));error.setMinimumHeight(px(40.608f));error.setBackgroundDrawable(ui.surface(0x1affffff,0x1affffff,UiPalette.EDGE_STRONG,6.72f));error.setVisibility(View.GONE);error.setMaxLines(2);androidx.core.view.ViewCompat.setAccessibilityLiveRegion(error,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);LinearLayout.LayoutParams errorParams=new LinearLayout.LayoutParams(-1,-2);errorParams.topMargin=px(11.52f);errorParams.bottomMargin=px(11.52f);sheet.box.addView(error,sheet.box.indexOfChild(sheet.actions),errorParams);
         sheet.dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        sheet.dialog.setOnKeyListener((d,key,event)->{if(key!=KeyEvent.KEYCODE_BACK&&key!=KeyEvent.KEYCODE_ESCAPE)return false;if(event.getAction()==KeyEvent.ACTION_UP&&!busy){back();KeyFeedback.back(ui);}return true;});
+        sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,!busy,this::back));
         sheet.dialog.setOnDismissListener(d->{hideKeyboard();sheet=null;edit=null;closed.run();});
         sheet.show(close);load();
     }

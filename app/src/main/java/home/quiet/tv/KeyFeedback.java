@@ -14,10 +14,12 @@ final class KeyFeedback {
     private static final class Input {
         final KeyEvent key;
         boolean action;
+        boolean backPair;
         Input(KeyEvent key){this.key=key;}
     }
     private static final class Navigation {
         boolean pending;
+        boolean backDown;
     }
     static void attach(View root){
         if(roots.containsKey(root))return;
@@ -40,8 +42,17 @@ final class KeyFeedback {
             // Native ViewRoot focus navigation can run after Activity.dispatchKeyEvent returns.
             root.post(()->navigation.pending=false);
         }else navigation.pending=false;
-        Input previous=input;input=new Input(key);
+        boolean back=key.getKeyCode()==KeyEvent.KEYCODE_BACK||key.getKeyCode()==KeyEvent.KEYCODE_ESCAPE;
+        if(back&&key.getAction()==KeyEvent.ACTION_DOWN&&key.getRepeatCount()==0)navigation.backDown=true;
+        boolean backPair=back&&key.getAction()==KeyEvent.ACTION_UP&&navigation.backDown;
+        if(back&&key.getAction()==KeyEvent.ACTION_UP)navigation.backDown=false;
+        if(back&&key.getAction()==KeyEvent.ACTION_UP&&!backPair)return true;
+        Input previous=input;input=new Input(key);input.backPair=backPair;
         try{return next.run();}finally{input=previous;}
+    }
+    static void clearBack(View root){
+        Navigation navigation=roots.get(root);
+        if(navigation!=null)navigation.backDown=false;
     }
     // Use this when a consumed direction key schedules its own focus change.
     static void ownMove(View view){
@@ -55,7 +66,8 @@ final class KeyFeedback {
     static boolean backKey(Context context,KeyEvent event,boolean available,Runnable action){
         int key=event.getKeyCode();
         if(key!=KeyEvent.KEYCODE_BACK&&key!=KeyEvent.KEYCODE_ESCAPE)return false;
-        if(available&&event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){
+        boolean paired=input==null||input.backPair;
+        if(available&&paired&&event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){
             action.run();
             returned(context);
         }

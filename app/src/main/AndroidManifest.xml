@@ -82,7 +82,7 @@
         <activity android:name=".AboutActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".WeatherSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".DockEditorActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
-        <activity android:name=".HomeToolsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" />
+        <activity android:name=".HomeToolsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" android:enableOnBackInvokedCallback="false" />
         <activity android:name=".HomeAppActionsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" />
         <activity android:name=".HomeSortActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".WatchTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
@@ -163,7 +163,7 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/child_usage" />
         </service>
-        <activity android:name=".AppManagementActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" />
+        <activity android:name=".AppManagementActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" android:enableOnBackInvokedCallback="false" />
         <!-- The native HOME manifest adds Direct Boot. HomeActivity waits for unlock before loading the desktop. -->
         <activity android:name=".HomeActivity" android:theme="@style/HomeTheme" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:screenOrientation="sensorLandscape" android:enableOnBackInvokedCallback="false">
             <intent-filter>
