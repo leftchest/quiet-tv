@@ -13,6 +13,7 @@ final class WallpaperFrameReadback {
     private int buffer;
     private long fence;
     private ByteBuffer direct;
+    private int[] colors;
 
     WallpaperFrameReadback(WallpaperGl gl){this.gl=gl;}
 
@@ -64,12 +65,12 @@ final class WallpaperFrameReadback {
                 if(pixels==null)throw new IllegalStateException("Capture buffer unavailable");
                 mapped=true;
             }
-            int[] colors=new int[target.w*target.h];pixels.position(0);
+            if(colors==null||colors.length<target.w*target.h)colors=new int[target.w*target.h];pixels.position(0);
             for(int y=0;y<target.h;y++)for(int x=0;x<target.w;x++){
                 int red=pixels.get()&255,green=pixels.get()&255,blue=pixels.get()&255;
                 pixels.get();colors[(target.h-1-y)*target.w+x]=0xff000000|(red<<16)|(green<<8)|blue;
             }
-            result=Bitmap.createBitmap(colors,target.w,target.h,Bitmap.Config.ARGB_8888);
+            result=Bitmap.createBitmap(colors,0,target.w,target.w,target.h,Bitmap.Config.ARGB_8888);
         }finally{
             if(mapped)valid=glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
             glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
@@ -81,7 +82,7 @@ final class WallpaperFrameReadback {
 
     void cancel(){if(fence!=0){glDeleteSync(fence);fence=0;}direct=null;}
     void destroy(){
-        cancel();if(buffer!=0){glDeleteBuffers(1,new int[]{buffer},0);buffer=0;}
+        cancel();if(buffer!=0){glDeleteBuffers(1,new int[]{buffer},0);buffer=0;}colors=null;
         if(target!=null){target.destroy();target=null;}
     }
     @androidx.annotation.RequiresApi(24)

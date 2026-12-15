@@ -37,7 +37,7 @@ final class HomePreviewCache implements ComponentCallbacks2 {
         if(identity!=null&&identity.equals(menuIdentity)&&menuImage!=null&&!menuImage.isRecycled())return menuId;
         menuIdentity=identity;menuImage=image;menuPreblurred=preblurred;
         menuGlass=null;menuGlassId=-1;menuGlassPending=false;
-        menuBlur=null;menuBlurId=-1;
+        menuBlur=null;menuBlurId=-1;menuBlurPending=false;
         return menuId=++settingsBackdropId;
     }
     synchronized long menuBackdropId(String identity){return identity!=null&&identity.equals(menuIdentity)&&menuImage!=null&&!menuImage.isRecycled()?menuId:-1;}

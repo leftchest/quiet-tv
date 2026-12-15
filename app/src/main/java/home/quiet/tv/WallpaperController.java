@@ -818,7 +818,7 @@ final class WallpaperController implements GlassStyle.Listener {
                     if(dissolve)image=WallpaperBlur.still(w,h,incoming);
                     else if(current.getDrawable()!=null)image=WallpaperBlur.snapshot(w,h,null,current,incoming);
                     else{w=Math.min(960,background.getWidth());h=Math.max(1,Math.round(w*background.getHeight()/(float)background.getWidth()));image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.scale(w/(float)Math.max(1,ambient.getWidth()),h/(float)Math.max(1,ambient.getHeight()));ambient.draw(canvas);}
-                    gpu.image(image,dissolve);gpuImageKey=key;
+                    gpu.image(image,dissolve);image=null;gpuImageKey=key;
                 }catch(RuntimeException|OutOfMemoryError error){DiagnosticLog.error("wallpaper.gpu.image_failed",error);previewGpuFailure=kind;gpuRequested=false;hideGpu();}
                 finally{if(image!=null)image.recycle();}
             }
@@ -1729,6 +1729,7 @@ final class WallpaperController implements GlassStyle.Listener {
     synchronized void releaseEntry(){entry=null;}
     void trimMemory(int level){
         if(destroyed)return;
+        if(gpu!=null)gpu.trimMemory();
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW){
             thumbnails.evictAll();
             releaseDesktopGlass();
