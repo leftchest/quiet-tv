@@ -253,7 +253,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             waits[i]=saverIdleValue(seconds);
             labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
         }
-        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","桌面长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保内容",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.CUSTOM,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","数字时间","翻页时钟","自定义","壁纸墙","影视墙"});
+        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","桌面长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保内容",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙"});
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.hasVideo(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         range(fields,"saverVolume","screensaver","屏保音量",0,100,1,"%",1);
         fields.put("saverFlipSeconds",field("screensaver","显示秒","toggle")).put("saverFlipSound",field("screensaver","翻页声音","toggle"));
