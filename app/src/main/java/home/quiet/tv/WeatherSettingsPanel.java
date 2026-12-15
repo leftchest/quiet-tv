@@ -65,7 +65,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
             doubleOk.tail("arrow");
             doubleOk.setOnClickListener(v->showDoubleOkAction());
             activity.addSetting(feedback,doubleOk);
-            longBack=activity.setting(activity.tr("桌面长按返回键","Desktop long-press Back"),"","long-back-action");
+            longBack=activity.setting(activity.tr("长按返回键","Long-press Back"),"","long-back-action");
             refreshLongBack();
             longBack.tail("arrow");
             longBack.setOnClickListener(v->showLongBackAction());
@@ -257,7 +257,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
         });
     }
     private void showLongBackAction(){
-        if(longBackSheet==null)longBackSheet=new DesktopKeyActionSheet(activity,DesktopSettingsStore.LONG_BACK_ACTION,activity.tr("桌面长按返回键","Desktop long-press Back"));
+        if(longBackSheet==null)longBackSheet=new DesktopKeyActionSheet(activity,DesktopSettingsStore.LONG_BACK_ACTION,activity.tr("长按返回键","Long-press Back"));
         longBackSheet.show(new DesktopSettingsStore(this).longBackAction(),()->{
             refreshLongBack();
             PhoneSettingsSession.get(activity).configurationChanged();

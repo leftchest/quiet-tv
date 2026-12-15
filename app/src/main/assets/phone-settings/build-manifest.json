@@ -71,7 +71,7 @@
     "src/motion.ts": "9ce52e86ba9c34adf3512bf5af8d7bbb9374bce1af1dc4891bc40af3c84eef00",
     "src/operationResults.ts": "02287005a5f7f86af374ce63d5b7acaa65ceff48cb6e6b39b479831766ae8fd8",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
-    "src/presentation.ts": "a9c88b2ed4957ab0ac6f975f299e10ab8f8d38f66c6bb99c5d63b9809cfdc078",
+    "src/presentation.ts": "89196c4a07abf5fcfcc89672fdab87aea70c08a5062804d60eb59493fc3d457f",
     "src/preview.tsx": "34e75e67bd401daf802f44ef9c7614a24d74105f2e29a5128c448bc5dc8e2760",
     "src/quickRules.ts": "40031e0c55d33f39b5025e533a23d831dc0ba67c6971457716c95c44b7e30075",
     "src/settingsNavigation.ts": "1a32af81ebe8b1c7c3c37645ddd85a70aa1faeea4be2a55835301eb52b6b965a",
@@ -87,7 +87,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "5b52fef8f62796d992ee1fd4b3070514cc7e3f57e6c51aec4a307e5c03238df7",
+    "app.js": "b68878e065548fe5abd9d8b55ff01fcee2136afd8838c369e61cf14691f06806",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-bridge.webp": "9893765d97db6e3cefaa9a58da4fd3ab47239b2f57912abb37c5023b902ba72c",
     "assets/holiday-cake.webp": "e8650c2a177e1dd3c7f86794ba41ad55325bb501ed6d3bb667fa9bcbc31b6352",

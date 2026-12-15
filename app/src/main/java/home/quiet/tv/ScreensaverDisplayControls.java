@@ -44,7 +44,7 @@ final class ScreensaverDisplayControls {
         }
         DisplayAppearanceChoice.Preview bridge=new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(key.equals("saver-content"))draftMode=String.valueOf(value);if(key.equals("saver-clock-position"))draftTimePosition=String.valueOf(value);if(key.equals("saver-weather-position"))draftWeatherPosition=String.valueOf(value);if(key.equals("saver-analog-style"))draftAnalogStyle=String.valueOf(value);if(key.equals("saver-digital-layout"))draftDigitalLayout=String.valueOf(value);scene();}public void clear(String key){if(key.equals("saver-content"))draftMode="";if(key.equals("saver-clock-position"))draftTimePosition="";if(key.equals("saver-weather-position"))draftWeatherPosition="";if(key.equals("saver-analog-style"))draftAnalogStyle="";if(key.equals("saver-digital-layout"))draftDigitalLayout="";scene();}};
         waiting=new DisplayAppearanceChoice(ui,"saver-wait",tr("闲置等待时间","Idle timeout"),waitValues,waitNames,new DisplayAppearanceChoice.Access(){public String read(){return String.valueOf(settings.idleSeconds);}public void save(String value)throws IOException{saveSettings(current->current.waitSeconds(Integer.parseInt(value)));}},false,bridge,rewired).twoColumns();group.addView(waiting);
-        doubleOk=row(tr("桌面长按返回键进屏保","Long-press Back on Home for screensaver"),"saver-double-ok");
+        doubleOk=row(tr("长按返回键进屏保","Long-press Back for screensaver"),"saver-double-ok");
         doubleOk.setOnClickListener(v->{
             try{
                 boolean enabled=!doubleOk.checked();
