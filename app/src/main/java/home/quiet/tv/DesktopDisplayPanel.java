@@ -73,6 +73,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private TextView moreLeft,moreRight;
     private ScrollView desktopScroll;
     private DesktopSettingsRow greeting,weatherRow;
+    private SeekBar homeFade;
+    private View homeFadeRow,secondFadeRow;
     private SeekBar secondBlur,secondBrightness,secondFade,dockScale,dockMagnification;
     private DisplayAppearanceChoice secondGridLimitChoice,secondIconShapeChoice;
     private String focusTag;
@@ -211,9 +213,10 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         secondIconShapeChoice=appearanceChoice(secondBackground,"second-icon-shape",tr("图标外形","Icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         appearanceChoice(secondBackground,DesktopSettingsStore.SECOND_APP_FOCUS_STYLE,tr("应用焦点样式","App focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
             chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
+        secondFade=wallpaperControl(secondBackground,true,"fade");
+        secondFadeRow=(View)secondFade.getParent();
         secondBlur=wallpaperControl(secondBackground,true,"blur");
         secondBrightness=wallpaperControl(secondBackground,true,"brightness");
-        secondFade=wallpaperControl(secondBackground,true,"fade");
 
         saverGroup=group(controls,Section.SAVER);
 
@@ -244,7 +247,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private void buildWallpaper(){
         LinearLayout wallpaper=column();
         wallpaperGroup.addView(wallpaper,new LinearLayout.LayoutParams(-1,-2));
-        wallControls=new DesktopWallpaperControls(activity,wallpaper,mediaImport,weatherEditor,this::showWallpaperPreview,this::wireDesktop);
+        wallControls=new DesktopWallpaperControls(activity,wallpaper,mediaImport,weatherEditor,this::showWallpaperPreview,this::wallpaperControlsChanged);
         wallControls.library().onMulti(()->openRotation(false));
         choice(wallpaperGroup,DesktopSettingsStore.TOP_SHELF,tr("顶部内容预览","Top Shelf"));
         DisplayAppearanceChoice blurMode=new DisplayAppearanceChoice(activity,"home-blur-mode",tr("首页模糊方式","Home blur mode"),new String[]{"uniform","progressive"},new String[]{tr("均匀模糊","Uniform blur"),tr("渐进模糊","Progressive blur")},new DisplayAppearanceChoice.Access(){public String read(){return WallpaperGpuSupport.available(activity)?desktopStore.homeBlurMode():"uniform";}public void save(String value)throws java.io.IOException{desktopStore.homeBlurMode(value);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(preview!=null)preview.previewAppearance(key,value);}public void clear(String key){if(preview!=null)preview.clearAppearancePreview(key);}},this::wireDesktop).twoColumns();
@@ -254,7 +257,10 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(!WallpaperGpuSupport.available(activity)){TextView unsupported=muted(tr("此设备不支持渐进模糊，保留均匀模糊","Progressive blur is unavailable; uniform blur remains available"),11);unsupported.setPadding(px(9.6f),px(5.76f),px(9.6f),px(5.76f));wallpaperGroup.addView(unsupported);}
         wallpaperControl(wallpaperGroup,false,"blur");
         wallpaperControl(wallpaperGroup,false,"brightness");
-        wallpaperControl(wallpaperGroup,false,"fade");
+        homeFade=wallpaperControl(wallpaperGroup,false,"fade");
+        homeFadeRow=(View)homeFade.getParent();
+        wallControls.insertBeforeWeatherComponent(homeFadeRow);
+        wallControls.moveIntervalAbove(homeFadeRow);
     }
     private void buildSaver(){
         saverControls=new ScreensaverDisplayControls(activity,saverGroup,mediaImport,this::showSaverPreview,this::wireDesktop);
@@ -507,7 +513,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     };
     private SeekBar wallpaperControl(LinearLayout parent,boolean second,String property){
         boolean fade="fade".equals(property),brightness="brightness".equals(property);
-        return rangeControl(parent,second,property,fade?tr("淡入时间","Fade in"):brightness?tr("亮度","Brightness"):tr("模糊度","Blur"),brightness?20:0,fade?1200:100,fade?100:5,fade?100:1,false);
+        return rangeControl(parent,second,property,fade?tr("淡入时间","Fade in"):brightness?tr("亮度","Brightness"):tr("模糊度","Blur"),brightness?20:0,fade?1600:100,fade?100:5,fade?100:1,false);
     }
     private SeekBar appearanceControl(LinearLayout parent,String key,String caption,int minimum,int maximum,int step){return rangeControl(parent,false,key,caption,minimum,maximum,step,1,true);}
     private SeekBar rangeControl(LinearLayout parent,boolean second,String property,String caption,int minimum,int maximum,int step,int scale,boolean appearance){
@@ -550,7 +556,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         GradientDrawable thumb=new GradientDrawable();thumb.setColor(Color.WHITE);thumb.setCornerRadius(px(9));thumb.setSize(px(18),px(18));slider.setThumb(thumb);slider.setThumbOffset(inset);slider.setPadding(padding,0,padding,0);if(android.os.Build.VERSION.SDK_INT>=21)slider.setSplitTrack(false);
         LinearLayout.LayoutParams sliderSize=new LinearLayout.LayoutParams(px(86.4f)+2*extra,-1);
         sliderSize.leftMargin=sliderSize.rightMargin=-extra;
-        line.addView(slider,sliderSize);TextView value=muted(fade?"0.0s":minimum+"%",13);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*unit);value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(px(30.72f),-1);vp.leftMargin=px(6.24f);line.addView(value,vp);
+        line.addView(slider,sliderSize);TextView value=muted(fade?"1.0s":minimum+"%",13);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*unit);value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(px(30.72f),-1);vp.leftMargin=px(6.24f);line.addView(value,vp);
         line.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,Color.TRANSPARENT,true));slider.setBackgroundColor(Color.TRANSPARENT);
         WallpaperAdjustment adjustment=new WallpaperAdjustment(slider,line,name,value,track,progress,thumb,second,property,caption,minimum,maximum,scale,step,appearance);
         adjustments.put(slider,adjustment);
@@ -638,6 +644,26 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(desktopScroll==null||desktopNavigation!=null)return;
         desktopNavigation=androidx.core.view.OneShotPreDrawListener.add(desktopScroll,()->{desktopNavigation=null;updateDesktopNavigation();});
     }
+    private void wallpaperControlsChanged(){
+        wireDesktop();
+        syncHomeFade();
+    }
+    private void syncHomeFade(){
+        if(homeFadeRow==null&&secondFadeRow==null)return;
+        boolean visible=wallControls!=null?wallControls.fadeVisible():storedWallpaperFadeVisible();
+        if(homeFadeRow!=null)homeFadeRow.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(secondFadeRow!=null)secondFadeRow.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(!visible&&homeFade!=null&&homeFade.hasFocus()&&wallControls!=null)wallControls.focusModeChoice();
+        if(!visible&&secondFade!=null&&secondFade.hasFocus()){
+            View target=choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME);
+            if(target!=null&&target.isShown())target.requestFocusFromTouch();
+        }
+    }
+    private boolean storedWallpaperFadeVisible(){
+        WallpaperCatalog state=WallpaperStore.get(activity).snapshot();
+        boolean weather=state.weather&&WeatherWallpaperMode.supported(activity);
+        return !weather&&(WallpaperCatalog.DAILY.equals(state.current)||state.rotating);
+    }
     private void updateDesktopNavigation(){
         ArrayList<View[]> rows=new ArrayList<>();collectControls(groups.get(section),rows);
         for(View[] row:rows)for(View view:row)if(view.getId()==View.NO_ID)view.setId(androidx.core.view.ViewCompat.generateViewId());
@@ -712,6 +738,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.equals("wall-daily-details"))return tr("查看图片信息，也可手动刷新今日壁纸。","View image details or manually refresh today's wallpaper.");
         if(tag.startsWith("appearance-saver-wait"))return tr("无操作达到此时间后进入屏保。","Starts the screensaver after this idle time.");
         if(tag.equals("saver-double-ok"))return tr("长按返回键进入屏保。","Long-press Back to start the screensaver.");
+        if(tag.equals("saver-fade"))return tr("调整屏保图片切换时的淡入时间。","Adjust the fade-in duration when screensaver images change.");
         if(tag.startsWith("saver-")||tag.startsWith("appearance-saver-content"))return tr("设置闲置时显示的画面。","Choose what appears while the TV is idle.");
         if(tag.contains("wallpaper-blur"))return tr("调整背景模糊程度，预览随之更新。","Adjust background blur and view the result.");
         if(tag.contains("wallpaper-brightness"))return tr("调整背景亮度，文字与应用保持清晰。","Adjust background brightness while keeping text and apps clear.");
@@ -762,7 +789,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(dockMagnification!=null)((View)dockMagnification.getParent()).setVisibility(desktopStore.dockMagnify()?View.VISIBLE:View.GONE);
         try{homeButtonRow.value((new HomeButtonStore(this).read().ids.size()+1)+tr(" 个按钮"," buttons"));}catch(java.io.IOException error){homeButtonRow.value(tr("读取失败","Read failed"));}
         refreshPinnedCount();
-        if(wallControls!=null)wallControls.refresh();wireDesktop();
+        if(wallControls!=null)wallControls.refresh();
+        syncHomeFade();
+        wireDesktop();
         String text=desktopStore.greetingText(fixedGreeting?tr("欢迎回家","Welcome home"):"");greeting.value(!desktopStore.greetingEnabled()?(desktopStore.avatarEnabled()?tr("仅头像","Avatar only"):tr("已关闭","Off")):text.isEmpty()?tr("跟随时间","By time"):text);
         if(showing){if(rotationPicker!=null)rotationPicker.restorePreview();else if(wallScene)wallControls.showPreview();else if(saverScene)saverControls.showPreview();else if(preview!=null)preview.refresh();}renderPreviewFeedback();
     }

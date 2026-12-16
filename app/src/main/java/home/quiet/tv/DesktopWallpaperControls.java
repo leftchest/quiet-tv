@@ -192,6 +192,24 @@ final class DesktopWallpaperControls {
     }
     private void scene(){String shownMode=focusedMode.isEmpty()?mode:focusedMode;if(shownMode.equals("weather")&&!WeatherWallpaperMode.ready(ui))shownMode="fixed";String id=shownMode.equals("daily")?WallpaperCatalog.DAILY:shownMode.equals("weather")?staticFallback(store.snapshot(),candidate):candidate;boolean rotating=shownMode.equals("rotation");preview.show(id,shownMode.equals("weather"),followDayNight,!store.snapshot().sound||rotating||shownMode.equals("weather"),error);}
     DesktopMediaLibrary library(){return media;}
+    boolean fadeVisible(){return "rotation".equals(mode)||"daily".equals(mode);}
+    void insertBeforeWeatherComponent(View view){
+        if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+        View anchor=component!=null?component:staticComponent!=null?staticComponent:choose;
+        int index=anchor==null?group.getChildCount():Math.max(0,group.indexOfChild(anchor));
+        group.addView(view,index,new LinearLayout.LayoutParams(-1,ui.px(42)));
+    }
+    void moveIntervalAbove(View view){
+        int index=group.indexOfChild(view);
+        if(index<0)return;
+        for(View row:new View[]{intervalRow,intervalEditor}){
+            if(row==null)continue;
+            ViewGroup.LayoutParams params=row.getLayoutParams();
+            group.removeView(row);
+            if(params==null)group.addView(row,index++);else group.addView(row,index++,params);
+        }
+    }
+    void focusModeChoice(){if(modeChoice!=null)modeChoice.focusTrigger();}
     void rotationApplied(){
         expanded=false;intervalOpen=false;focusedMode="";reset();refresh();scene();
         ui.refreshBackdrop();choose.requestFocusFromTouch();

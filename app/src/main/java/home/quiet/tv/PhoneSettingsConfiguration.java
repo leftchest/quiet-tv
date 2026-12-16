@@ -142,7 +142,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         for(String prefix:new String[]{"home","second"}){
             range(fields,prefix+"Blur","appearance","模糊度",0,100,5,"%",1);
             range(fields,prefix+"Brightness","appearance","亮度",20,100,5,"%",1);
-            range(fields,prefix+"Fade","appearance","淡入时间",0,1200,100,"秒",1000);
+            range(fields,prefix+"Fade","appearance","淡入时间",0,1600,100,"秒",1000);
         }
         choice(fields,"homeBlurMode","appearance","首页模糊方式",new Object[]{"uniform","progressive"},new String[]{"均匀模糊","渐进模糊"});
         if(!WallpaperGpuSupport.available(context))fields.getJSONObject("homeBlurMode").put("disabledReason","此设备不支持渐进模糊，保留均匀模糊");
@@ -237,8 +237,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             intervals.put(new JSONObject().put("value",seconds).put("title",WallpaperRotation.label(seconds,minutes,true)));
         fields.put("wallRotationIds",field("wallpaper","多选轮播","order"));
         fields.put("saverRotationIds",field("screensaver","多选轮播","order"));
-        fields.put("saverImageSeconds",field("screensaver","图片轮换间隔","select").put("options",intervals)
+        fields.put("saverImageSeconds",field("screensaver","轮换间隔","select").put("options",intervals)
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
+        range(fields,"saverFadeMillis","screensaver","淡入时间",0,1600,100,"秒",1000);
         fields.put("rotationSeconds",field("wallpaper","轮换间隔","select").put("options",intervals)
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));
@@ -270,6 +271,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverRotationIds",new JSONArray(saver.selection.ids)).put("saverRotating",saver.rotating())
             .put("saverImageSeconds",saver.imageSeconds).put("saverImageInterval",saver.rotating()&&saver.selection.has(catalog,false))
+            .put("saverFadeMillis",saver.fadeMillis)
             .put("saverHasVideo",saver.hasVideo(catalog)).put("saverVolume",saver.volume)
             .put("saverAnalogClock",saver.clock.analog).put("saverAnalogStyle",saver.clock.style)
             .put("saverDigitalLayout",saver.clock.layout).put("saverCalendar",saver.clock.calendar)
@@ -450,7 +452,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         else if("wallpaper".equals(domain))return writeWallpaper(field,value,active);
         else if("appearance".equals(domain)){
             switch(field){
-                case "homeBlur":case "homeBrightness":case "homeFade":case "secondBlur":case "secondBrightness":case "secondFade":boolean second=field.startsWith("second");String property=field.endsWith("Blur")?"blur":field.endsWith("Fade")?"fade":"brightness";desktop.saveWallpaperEffect(second,property,integer(value,property.equals("brightness")?20:0,property.equals("fade")?1200:100));break;
+                case "homeBlur":case "homeBrightness":case "homeFade":case "secondBlur":case "secondBrightness":case "secondFade":boolean second=field.startsWith("second");String property=field.endsWith("Blur")?"blur":field.endsWith("Fade")?"fade":"brightness";desktop.saveWallpaperEffect(second,property,integer(value,property.equals("brightness")?20:0,property.equals("fade")?1600:100));break;
                 case "homeBlurMode":if(!(value instanceof String)||"progressive".equals(value)&&!WallpaperGpuSupport.available(context))throw new IllegalArgumentException();desktop.homeBlurMode((String)value);break;
                 case "clockStyle":if(!desktop.galleryLayout())throw new PhoneSettingsServer.Rejected("时钟样式仅在艺术画廊布局中可设置");desktop.saveAppearance("clock-style",value);break;
                 case "topShelf":desktop.savePhoneValue(DesktopSettingsStore.TOP_SHELF,value);break;
@@ -595,6 +597,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                     case "saverImageSeconds":
                         if(!current.rotating()||!current.selection.has(catalog,false))throw new PhoneSettingsServer.Conflict();
                         next=current.interval(integer(value,WallpaperRotation.MIN_SECONDS,WallpaperRotation.MAX_SECONDS));break;
+                    case "saverFadeMillis":
+                        if(!current.rotating()||!current.selection.has(catalog,false))throw new PhoneSettingsServer.Conflict();
+                        next=current.fadeMillis(integer(value,0,1600));break;
                     case "saverMedia":if(!(value instanceof String)||WallpaperCatalog.DEFAULT.equals(value)||catalog.builtinHidden((String)value,true)||catalog.find((String)value)==null)throw new IllegalArgumentException();next=current.media((String)value);break;
                     default:throw new IllegalArgumentException();
                 }

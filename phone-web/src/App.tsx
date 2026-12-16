@@ -511,8 +511,9 @@ export function App(){
       {clock.digital&&inlineControls(clockFields)}
       {v.saverContent==='flip-clock'&&inlineControls(['saverFlipSeconds','saverFlipSound'])}
       {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia==='blank'?'空白背景':metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
-      {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="图片轮换间隔" icon="ReloadIcon"
+      {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
         value={rotationLabel(v.saverImageSeconds)} navigate onClick={()=>choose('saverImageSeconds')}/>}
+      {v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
       {v.saverContent==='movie-wall'&&<Row title="电影海报来源" icon="ImageIcon"
         value={movies.busy?'正在同步':movies.ids.length?`已缓存 ${movies.ids.length} 张`:movies.connected?'选择媒体库':'选择来源'}
         navigate onClick={()=>open({kind:'movie-wall-source',title:'电影海报来源'},true)}/>}
@@ -1043,7 +1044,7 @@ export function App(){
     case 'memo-edit':
     case 'text':return textEditor(view);
     case 'desktop-fields':return <div className="desktop-background-controls">
-      {controls(view.keys||[],true,{homeBlurMode:'模糊方式'})}
+      {controls((view.keys||[]).filter(key=>['rotation','daily'].includes(String(v.wallMode))||key!=='homeFade'&&key!=='secondFade'),true,{homeBlurMode:'模糊方式'})}
     </div>;
     case 'fields':return controls(view.keys||[],true);
     case 'choice':{

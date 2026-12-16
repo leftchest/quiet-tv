@@ -243,17 +243,17 @@ final class DesktopSettingsStore {
     int secondWallpaperBrightness(){return Math.max(20,Math.min(100,preferences.getInt("second-wallpaper-brightness",100)));}
     void homeWallpaperBrightness(int value){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-brightness",Math.max(20,Math.min(100,value))).apply();}}
     void secondWallpaperBrightness(int value){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-brightness",Math.max(20,Math.min(100,value))).apply();}}
-    int homeWallpaperFade(){return Math.max(0,Math.min(1200,preferences.getInt("home-wallpaper-fade",600)))/100*100;}
-    int secondWallpaperFade(){return Math.max(0,Math.min(1200,preferences.getInt("second-wallpaper-fade",600)))/100*100;}
-    void homeWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-fade",Math.max(0,Math.min(1200,millis))/100*100).apply();}}
-    void secondWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-fade",Math.max(0,Math.min(1200,millis))/100*100).apply();}}
+    int homeWallpaperFade(){return Math.max(0,Math.min(1600,preferences.getInt("home-wallpaper-fade",1000)))/100*100;}
+    int secondWallpaperFade(){return Math.max(0,Math.min(1600,preferences.getInt("second-wallpaper-fade",1000)))/100*100;}
+    void homeWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-fade",Math.max(0,Math.min(1600,millis))/100*100).apply();}}
+    void secondWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-fade",Math.max(0,Math.min(1600,millis))/100*100).apply();}}
     void saveWallpaperEffect(boolean second,String property,int value) throws IOException {saveWallpaperEffect(second,property,value,null);}
     void saveWallpaperEffect(boolean second,String property,int value,Integer expected) throws IOException {synchronized(MUTATIONS){
         if(!"blur".equals(property)&&!"brightness".equals(property)&&!"fade".equals(property))throw new IllegalArgumentException("Unknown wallpaper effect");
-        int minimum="brightness".equals(property)?20:0,maximum="fade".equals(property)?1200:100;
+        int minimum="brightness".equals(property)?20:0,maximum="fade".equals(property)?1600:100;
         if(value<minimum||value>maximum||"fade".equals(property)&&value%100!=0)throw new IllegalArgumentException("Wallpaper effect outside range");
         String key=(second?"second":"home")+"-wallpaper-"+property;
-        boolean existed=preferences.contains(key);int previous=preferences.getInt(key,"brightness".equals(property)?100:"fade".equals(property)?600:0);if(expected!=null&&expected!=previous)throw new IOException("背景参数已变化，请返回后重新调整");
+        boolean existed=preferences.contains(key);int previous=preferences.getInt(key,"brightness".equals(property)?100:"fade".equals(property)?1000:0);if(expected!=null&&expected!=previous)throw new IOException("背景参数已变化，请返回后重新调整");
         if(!preferences.edit().putInt(key,value).commit()){
             SharedPreferences.Editor rollback=preferences.edit();if(existed)rollback.putInt(key,previous);else rollback.remove(key);rollback.commit();
             throw new IOException("保存失败，请检查电视存储空间后重试 / Unable to save settings");

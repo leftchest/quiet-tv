@@ -108,7 +108,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private int desktopBlur,firstBlur,secondBlur;
     private String diagnosticBlurContext="";
     private float desktopProgress;
-    private int desktopBrightness=100,desktopFade=600;
+    private int desktopBrightness=100,desktopFade=1000;
     private boolean fadePending,desktopRevealed;
     private volatile String playingVideo="";
     private String failedVideo="";
@@ -183,7 +183,7 @@ final class WallpaperController implements GlassStyle.Listener {
             if(next==null)return;
             WallpaperCatalog.Entry item=store.entry(next);
             if(item!=null&&item.video())startVideo(next,false);
-            else display(next,true,null,WallpaperRotation.dissolveMillis(state.rotationSeconds));
+            else display(next,true,null,desktopFade);
             schedule();
             return;
         }
@@ -194,7 +194,7 @@ final class WallpaperController implements GlassStyle.Listener {
             return;
         }
         String next=store.advanceImageAsync(expected);
-        if(next!=null)display(next,true,null,WallpaperRotation.dissolveMillis(state.rotationSeconds));
+        if(next!=null)display(next,true,null,desktopFade);
         schedule();
     }
 
@@ -1397,7 +1397,8 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     private void showDecodedImage(String id,String key,Bitmap image,Bitmap blur,boolean animate,Runnable prepared,int rotationMillis){
         boolean dissolve=rotationMillis>0&&hasBackdropBitmap(current);
-        int duration=dissolve?rotationMillis:fadeDuration(900);
+        boolean deferPrepared=rotationMillis>0&&prepared!=null;
+        int duration=rotationMillis>0?rotationMillis:fadeDuration(900);
         if(!dissolve)wallpaperBlur.sourceChanged();
         ambient.setVisibility(View.INVISIBLE);
         if(!animate||shown==null||WallpaperCatalog.DEFAULT.equals(shown)||duration==0){
@@ -1407,6 +1408,7 @@ final class WallpaperController implements GlassStyle.Listener {
             invalidateDock();revealDesktop(animate);backdropReady();
         }else{
             incoming.setImageBitmap(image);incomingBlur=renderingGlass()?blur:null;incoming.setAlpha(0f);
+            incoming.setScaleX(current.getScaleX());incoming.setScaleY(current.getScaleY());
             transition=ValueAnimator.ofFloat(0,1);transition.setDuration(duration);
             if(dissolve){
                 transition.setInterpolator(WallpaperRotation::dissolveProgress);
@@ -1438,13 +1440,15 @@ final class WallpaperController implements GlassStyle.Listener {
                 transition=null;rotatingTo=null;
                 current.setImageBitmap(image);currentBlur=renderingGlass()?blur:null;
                 incomingBlur=null;incoming.setImageDrawable(null);incoming.setAlpha(0f);
+                incoming.setScaleX(1f);incoming.setScaleY(1f);
                 shown=id;shownKey=key;invalidateDock();backdropReady();
                 if(currentBlur==null)ensureCurrentBlur(id);
+                if(deferPrepared&&prepared!=null)prepared.run();
             });
             transition.start();
         }
         cacheBackdrop(id,image,blur);
-        stopVideo(prepared);
+        if(deferPrepared)stopVideo(null);else stopVideo(prepared);
     }
     private void imageDecodeFailed(WallpaperCatalog.Entry wallpaper,Throwable error,Runnable prepared){
         String id=wallpaper.id;
@@ -1674,8 +1678,11 @@ final class WallpaperController implements GlassStyle.Listener {
     void showTemporary(String id,boolean weather,boolean dayNight,Runnable prepared){showTemporary(id,weather,dayNight,0,prepared);}
 
     void showTemporary(String id,boolean weather,boolean dayNight,int volume,Runnable prepared){
+        showTemporary(id,weather,dayNight,volume,0,prepared);
+    }
+    void showTemporary(String id,boolean weather,boolean dayNight,int volume,int rotationMillis,Runnable prepared){
         temporaryWeather=weather;temporaryDayNight=dayNight;temporaryMedia=id;temporaryVolume=volume;updateDesktopEffects();main.removeCallbacks(rotate);if(WallpaperCatalog.DAILY.equals(store.currentId()))daily.resume();else daily.pause();video.setVolume(0);
-        present(id,()->{updateVideoVolume();if(prepared!=null)prepared.run();});
+        present(id,()->{updateVideoVolume();if(prepared!=null)prepared.run();},rotationMillis);
     }
     void restoreDesktop(Runnable prepared){
         setScreensaverDrift(false);cancelTemporary();restoreDesktopPending=false;fadePending=false;
@@ -1686,6 +1693,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(!enable||previewOnly||SettingsFocusMotion.reduced()||video.visible()||gpuShowing||staticWeather.showing()){
             if(screensaverDrift!=null){screensaverDrift.cancel();screensaverDrift=null;}
             current.setScaleX(1f);current.setScaleY(1f);
+            incoming.setScaleX(1f);incoming.setScaleY(1f);
             return;
         }
         if(screensaverDrift!=null&&screensaverDrift.isRunning())return;
@@ -1699,16 +1707,18 @@ final class WallpaperController implements GlassStyle.Listener {
             float s=(float)a.getAnimatedValue();
             if(current.getWidth()>0){current.setPivotX(current.getWidth()/2f);current.setPivotY(current.getHeight()/2f);}
             current.setScaleX(s);current.setScaleY(s);
+            if(incoming.getAlpha()>0f){incoming.setScaleX(s);incoming.setScaleY(s);}
         });
         screensaverDrift.start();
     }
     void temporaryVolume(int volume){temporaryVolume=volume;updateVideoVolume();}
     void cancelTemporary(){temporaryRotation=null;setScreensaverDrift(false);restoreDesktopPending|=temporaryMedia!=null;temporaryMedia=null;temporaryWeather=false;temporaryVolume=0;updateDesktopEffects();video.setVolume(0);}
-    private void present(String id,Runnable prepared){
+    private void present(String id,Runnable prepared){present(id,prepared,0);}
+    private void present(String id,Runnable prepared,int rotationMillis){
         if(refreshStaticWeather()&&active){if(prepared!=null)prepared.run();return;}
         leaveStaticWeather();
         WallpaperCatalog.Entry entry=store.snapshot().find(id);
-        if(entry!=null&&entry.video())startVideo(id,false,prepared);else display(id,false,prepared);
+        if(entry!=null&&entry.video())startVideo(id,false,prepared);else display(id,rotationMillis>0,prepared,rotationMillis);
     }
     private void dailyChanged(){
         if(temporaryMedia!=null)return;

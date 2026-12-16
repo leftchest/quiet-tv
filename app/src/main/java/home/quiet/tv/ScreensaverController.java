@@ -132,7 +132,7 @@ final class ScreensaverController {
         if(settings.rotating()){
             rotationPrepared=prepared;
             wallpapers.temporaryRotation(this::advance);
-            showRotationItem(settings.selection.ids.get(0));
+            showRotationItem(settings.selection.ids.get(0),false);
             return;
         }
         if(ids.isEmpty()){prepareBackground(catalog,prepared);return;}
@@ -159,21 +159,22 @@ final class ScreensaverController {
             Runnable prepared=rotationPrepared;
             stopRotation();
             wallpapers.showTemporary(WallpaperCatalog.DEFAULT,prepared);
-        }else if(!next.equals(id))showRotationItem(next);
+        }else if(!next.equals(id))showRotationItem(next,true);
     }
-    private void showRotationItem(String id){
+    private void showRotationItem(String id,boolean animate){
         main.removeCallbacks(nextImage);
         rotationId=id;
         WallpaperCatalog.Entry entry=media.entry(id);
         if(entry==null){advance(id,true);return;}
         int version=generation;
-        wallpapers.setScreensaverDrift(false);
-        wallpapers.showTemporary(id,false,true,entry.video()&&settings.sound?settings.volume:0,()->{
+        wallpapers.showTemporary(id,false,true,entry.video()&&settings.sound?settings.volume:0,animate?settings.fadeMillis:0,()->{
             if(version!=generation||!id.equals(rotationId))return;
             if(rotationPrepared!=null){
                 Runnable ready=rotationPrepared;rotationPrepared=null;ready.run();
             }
-            if(!entry.video()){
+            if(entry.video()){
+                wallpapers.setScreensaverDrift(false);
+            }else{
                 wallpapers.setScreensaverDrift(true);
                 main.postDelayed(nextImage,settings.imageSeconds*1000L);
             }

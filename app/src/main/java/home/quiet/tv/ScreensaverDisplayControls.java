@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.graphics.*;
+import android.graphics.drawable.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -23,6 +24,9 @@ final class ScreensaverDisplayControls {
     private DisplayAppearanceChoice waiting,content,timePosition,weatherPosition,analogStyle,digitalLayout;
     private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound;
     private DesktopSettingsRow wallMedia,movieMedia,interval;
+    private LinearLayout fadeRow;
+    private SeekBar fadeSlider;
+    private TextView fadeLabel,fadeValue;
     private WallpaperIntervalEditor intervalEditor;
     private FeiniuMovieWallPanel moviePanel;
     private LinearLayout library;
@@ -66,7 +70,7 @@ final class ScreensaverDisplayControls {
         seconds=toggle(tr("显示秒","Show seconds"),"saver-seconds",current->current.clock(current.clock.seconds(!current.clock.seconds)));
         choose=row(tr("选择屏保素材","Screensaver media"),"saver-media");choose.tail("arrow");choose.setOnClickListener(v->{expanded=!expanded;renderLibrary();refresh();scene();});group.addView(choose,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         materials=new DesktopMediaLibrary(ui,"screensaver",importer,new DesktopMediaLibrary.Actions(){public String selected(){return ScreensaverDisplayControls.this.selected();}public boolean select(String id){candidate=id;return apply();}public void imported(String id,boolean apply)throws IOException{ScreensaverDisplayControls.this.imported(id,apply);}public void removed(){candidate="";settings=store.current();refresh();scene();choose.requestFocusFromTouch();}},rewired);library=materials.library;group.addView(library);
-        interval=row(tr("图片轮换间隔","Image interval"),"saver-rotation-interval");
+        interval=row(tr("轮换间隔","Rotation interval"),"saver-rotation-interval");
         group.addView(interval,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         intervalEditor=new WallpaperIntervalEditor(ui,ui.unit,ui.chinese(),settings.imageSeconds,seconds->{
             try{
@@ -76,6 +80,48 @@ final class ScreensaverDisplayControls {
         },rewired);
         intervalEditor.setVisibility(View.GONE);
         group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
+        fadeRow=new LinearLayout(ui);
+        fadeRow.setGravity(Gravity.CENTER_VERTICAL);
+        fadeRow.setClipChildren(false);
+        fadeRow.setClipToPadding(false);
+        fadeRow.setPadding(ui.px(9.6f),0,ui.px(9.6f),0);
+        fadeRow.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,12,Color.TRANSPARENT,true));
+        fadeLabel=label(tr("淡入时间","Fade in"),16.64f);
+        fadeLabel.setTextColor(UiPalette.TEXT);
+        fadeLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.48f*ui.unit);
+        fadeRow.addView(fadeLabel,new LinearLayout.LayoutParams(0,-1,1));
+        fadeSlider=new SeekBar(ui){
+            @Override public void onWindowFocusChanged(boolean hasWindowFocus){
+                super.onWindowFocusChanged(hasWindowFocus);
+                styleFade();
+            }
+        };
+        fadeSlider.setId(androidx.core.view.ViewCompat.generateViewId());
+        fadeSlider.setTag("saver-fade");
+        fadeSlider.setMax(16);
+        fadeSlider.setKeyProgressIncrement(1);
+        fadeSlider.setFocusable(true);
+        fadeSlider.setFocusableInTouchMode(true);
+        fadeSlider.setBackgroundColor(Color.TRANSPARENT);
+        int inset=ui.px(9),padding=QuickControlSliderGlass.paddingForThumb(inset),extra=padding-inset;
+        GradientDrawable track=new GradientDrawable();track.setColor(0x33ffffff);track.setCornerRadius(ui.px(2));track.setSize(ui.px(1),ui.px(4));
+        GradientDrawable progress=new GradientDrawable();progress.setColor(UiPalette.SLIDER_PROGRESS);progress.setCornerRadius(ui.px(2));progress.setSize(ui.px(1),ui.px(4));
+        LayerDrawable rail=new LayerDrawable(new Drawable[]{track,new ClipDrawable(progress,Gravity.START,ClipDrawable.HORIZONTAL)}){
+            @Override protected void onBoundsChange(Rect bounds){int top=bounds.centerY()-ui.px(2);super.onBoundsChange(new Rect(bounds.left,top,bounds.right,top+ui.px(4)));}
+        };
+        rail.setId(0,android.R.id.background);rail.setId(1,android.R.id.progress);fadeSlider.setProgressDrawable(rail);
+        GradientDrawable thumb=new GradientDrawable();thumb.setColor(Color.WHITE);thumb.setCornerRadius(ui.px(9));thumb.setSize(ui.px(18),ui.px(18));fadeSlider.setThumb(thumb);fadeSlider.setThumbOffset(inset);fadeSlider.setPadding(padding,0,padding,0);if(Build.VERSION.SDK_INT>=21)fadeSlider.setSplitTrack(false);
+        LinearLayout.LayoutParams sliderSize=new LinearLayout.LayoutParams(ui.px(86.4f)+2*extra,-1);sliderSize.leftMargin=sliderSize.rightMargin=-extra;
+        fadeRow.addView(fadeSlider,sliderSize);
+        fadeValue=ui.muted("1.0s",13);fadeValue.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*ui.unit);fadeValue.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams valueSize=new LinearLayout.LayoutParams(ui.px(30.72f),-1);valueSize.leftMargin=ui.px(6.24f);fadeRow.addView(fadeValue,valueSize);
+        fadeSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int amount,boolean fromUser){renderFade(amount*100);if(fromUser)saveFade(amount*100);}
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        fadeSlider.setOnFocusChangeListener((view,focused)->styleFade());
+        group.addView(fadeRow,new LinearLayout.LayoutParams(-1,ui.px(42)));
         interval.setOnClickListener(v->{
             boolean open=intervalEditor.getVisibility()!=View.VISIBLE;
             if(open)intervalEditor.reset(settings.imageSeconds);
@@ -186,6 +232,13 @@ final class ScreensaverDisplayControls {
         boolean images=settings.rotating()&&settings.selection.has(catalog,false);
         interval.setVisibility(images?View.VISIBLE:View.GONE);
         if(!images)intervalEditor.setVisibility(View.GONE);
+        fadeRow.setVisibility(images?View.VISIBLE:View.GONE);
+        if(images){
+            fadeSlider.setProgress(settings.fadeMillis/100);
+            renderFade(settings.fadeMillis);
+        }else if(fadeSlider.hasFocus()){
+            if(choose.getVisibility()==View.VISIBLE)choose.requestFocusFromTouch();else content.requestFocusFromTouch();
+        }
         interval.tail(intervalEditor.getVisibility()==View.VISIBLE?"settings-up":"arrow");
         interval.value(WallpaperRotation.label(settings.imageSeconds,ui.chinese()));
         boolean video=settings.hasVideo(catalog);
@@ -196,6 +249,25 @@ final class ScreensaverDisplayControls {
         boolean positionFocused=timePosition.hasFocus();if(settings.flipping()&&timePosition.getVisibility()==View.VISIBLE){timePosition.cancel(false);draftTimePosition="";}
         timePosition.setVisibility(!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(settings.showWeather?View.VISIBLE:View.GONE);
         WallpaperCatalog.Entry entry=media.snapshot().find(selected());choose.value(settings.rotating()?tr("已选 "+settings.selection.ids.size()+" 项",settings.selection.ids.size()+" selected"):ScreensaverSettings.NO_MEDIA.equals(selected())?tr("空白背景","Blank background"):entry==null?tr("素材不可用","Unavailable"):entry.label(ui.chinese()));waiting.refresh();content.refresh();timePosition.refresh();weatherPosition.refresh();analogStyle.refresh();digitalLayout.refresh();rewired.run();if(positionFocused&&settings.flipping())flipSeconds.requestFocus();
+    }
+    private void renderFade(int millis){
+        String text=String.format(Locale.ROOT,"%.1fs",millis/1000f);
+        fadeValue.setText(text);
+        fadeSlider.setContentDescription(tr("屏保图片淡入时间","Screensaver image fade")+"  "+text);
+    }
+    private void styleFade(){
+        if(fadeSlider==null||fadeRow==null||fadeLabel==null||fadeValue==null)return;
+        boolean focused=fadeSlider.hasFocus()&&fadeSlider.hasWindowFocus();
+        fadeRow.setActivated(focused);
+        fadeLabel.setTextColor(focused?UiPalette.INK:UiPalette.TEXT);
+        fadeValue.setTextColor(focused?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);
+        SettingsFocusMotion.row(fadeRow,focused);
+    }
+    private void saveFade(int millis){
+        try{
+            saveSettings(current->current.fadeMillis(millis));
+            PhoneSettingsSession.get(ui).configurationChanged();
+        }catch(IOException failure){ui.error(failure.getMessage());}
     }
     private void scene(){if(settings==null)return;ScreensaverSettings shown=draftMode.isEmpty()?settings:settings.content(draftMode);if(!draftTimePosition.isEmpty())shown=shown.timePosition(draftTimePosition);if(!draftWeatherPosition.isEmpty())shown=shown.weatherPosition(draftWeatherPosition);if(!draftAnalogStyle.isEmpty())shown=shown.clock(shown.clock.style(draftAnalogStyle));if(!draftDigitalLayout.isEmpty())shown=shown.clock(shown.clock.layout(draftDigitalLayout));preview.show(shown,candidate);}
     DesktopMediaLibrary library(){return materials;}
