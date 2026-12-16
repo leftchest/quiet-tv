@@ -85,7 +85,8 @@ final class PhoneSettingsServer extends NanoHTTPD {
     String address(){return origin()+"/";}
     synchronized String qrAddress(){
         if(closed)return "";
-        return pairing.paired()?address():address()+"#pair="+pairingCode();
+        state();
+        return address()+"#pair="+pairingCode();
     }
     String host(){return host;}
     boolean isClosed(){return closed||(wasStarted()&&!isAlive());}

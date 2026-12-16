@@ -762,6 +762,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
         void contentWidth(float minimum,float maximum){if(fixedSize)return;contentSized=true;contentMinimum=minimum;contentMaximum=maximum;box.requestLayout();}
         void lightSurface(){backdrop.light();}
+        void useCachedBackdrop(long key){
+            if(key<0)return;
+            HomePreviewCache cache=HomePreviewCache.get(ManagementUi.this);
+            backdrop.preparedGlass(cache.menuGlass(key)).preparedBlur(cache.menuBlur(key)).preparedKey(key);
+        }
         // Keep the panel and its chrome anchored; only the content viewport scrolls.
         void fixedSize(float width,float height){
             fixedSize=true;contentSized=false;heightMaximum=0;

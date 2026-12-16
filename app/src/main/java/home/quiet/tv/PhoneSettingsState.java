@@ -34,19 +34,9 @@ final class PhoneSettingsState {
     synchronized JSONObject bootstrap()throws IOException {
         try{return snapshot().put("metadata",source.metadata());}catch(JSONException e){throw new IOException(e);}
     }
-    synchronized JSONObject changes(String since)throws IOException {
-        JSONObject snapshot=snapshot();if(snapshot.optString("revision").equals(since))return null;
-        JSONObject previous=knownRevisions.get(since);
-        if(previous!=null)try{
-            JSONObject values=snapshot.getJSONObject("domains"),revisions=snapshot.getJSONObject("revisions");
-            for(String name:source.domains())if(revisions.optString(name).equals(previous.optString(name)))values.remove(name);
-            snapshot.put("complete",false);
-        }catch(JSONException e){throw new IOException(e);}
-        return snapshot;
-    }
-    private JSONObject snapshot()throws IOException {
+    private JSONObject currentSnapshot()throws IOException {
         long now=System.nanoTime();
-        if(cachedSnapshot!=null&&(now-cachedSnapshotAt)<1_500_000_000L)return copy(cachedSnapshot);
+        if(cachedSnapshot!=null&&(now-cachedSnapshotAt)<1_500_000_000L)return cachedSnapshot;
         try{
             JSONObject domains=new JSONObject(),revisions=new JSONObject();
             for(String name:source.domains()){
@@ -58,8 +48,21 @@ final class PhoneSettingsState {
             JSONObject result=new JSONObject().put("protocolVersion",2).put("generation",generation).put("lastSequence",sequence).put("complete",true)
                 .put("domains",domains).put("revisions",revisions).put("revision",revision);
             cachedSnapshot=result;cachedSnapshotAt=now;
-            return copy(result);
+            return result;
         }catch(JSONException e){throw new IOException(e);}
+    }
+    private JSONObject snapshot()throws IOException {return copy(currentSnapshot());}
+    synchronized JSONObject changes(String since)throws IOException {
+        JSONObject current=currentSnapshot();
+        if(current.optString("revision").equals(since))return null;
+        JSONObject snapshot=copy(current);
+        JSONObject previous=knownRevisions.get(since);
+        if(previous!=null)try{
+            JSONObject values=snapshot.getJSONObject("domains"),revisions=snapshot.getJSONObject("revisions");
+            for(String name:source.domains())if(revisions.optString(name).equals(previous.optString(name)))values.remove(name);
+            snapshot.put("complete",false);
+        }catch(JSONException e){throw new IOException(e);}
+        return snapshot;
     }
     synchronized JSONObject apply(JSONObject request,PhoneSettingsServer.Active active)throws IOException {
         try{

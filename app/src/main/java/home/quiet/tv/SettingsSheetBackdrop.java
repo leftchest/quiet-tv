@@ -128,8 +128,9 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         prepare(false,()->{firstFrameReady=null;complete.run();});
     }
     boolean ready(){return prepared||!sampling();}
+    private int snapshotWidth(){return glassStyle.mode()==GlassStyle.Mode.LIQUID?960:320;}
     private Bitmap snapshot(){
-        int width=glassStyle.mode()==GlassStyle.Mode.LIQUID?960:320,height=Math.max(1,Math.round(width*screenHeight/screenWidth));
+        int width=snapshotWidth(),height=Math.max(1,Math.round(width*screenHeight/screenWidth));
         Bitmap snapshot=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         try{
             Canvas canvas=new Canvas(snapshot);
@@ -170,6 +171,23 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             Runnable notify=pendingReady;pendingReady=null;
             if(notify!=null)notify.run();
             return;
+        }
+        if(!refractingSample&&!liquidPanel&&preparedBlur!=null&&!preparedBlur.isRecycled()){
+            int width=snapshotWidth(),height=Math.max(1,Math.round(width*screenHeight/screenWidth));
+            if(preparedBlur.getWidth()==width&&preparedBlur.getHeight()==height){
+                Bitmap blurred=preparedBlur.copy(Bitmap.Config.ARGB_8888,false);
+                if(blurred!=null){
+                    ++generation;
+                    Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=blurred;
+                    if(previous!=null)previous.recycle();
+                    refreshOnHostBlur=hostFocused;
+                    prepared=true;
+                    invalidateSelf();
+                    Runnable notify=pendingReady;pendingReady=null;
+                    if(notify!=null)notify.run();
+                    return;
+                }
+            }
         }
         Bitmap page=null;
         if(glassStyle.mode()==GlassStyle.Mode.LIQUID&&settingsPage!=null&&!light){

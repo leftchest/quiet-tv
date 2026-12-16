@@ -47,6 +47,13 @@ final class FileToolsSheet {
     private TextView fileCount;
     private TextView progressText;
     private ProgressBar progress;
+    private Bitmap uploadQr;
+    private ImageView uploadQrView;
+    private LinearLayout uploadCard;
+    private TextView uploadStatusText,uploadAddressText;
+    private String uploadAddress="";
+    private int uploadQrVersion;
+    private boolean uploadEncoding;
     private View origin;
     private long lastProgress,receivedBytes,expectedBytes;
     private List<?> entries=Collections.emptyList();
@@ -74,7 +81,7 @@ final class FileToolsSheet {
         error=notice="";receivedChanged=false;
         directUsb=usb;mountedVolume=mounted;
         selectSource(usb?2:0);
-        create();phone.start();
+        create();if(source==0)ensurePhoneConnection();
     }
     void authorizeFromPhone(String id){
         PhoneSettingsTasks.Job request=phone.filePermission(id);
@@ -106,10 +113,10 @@ final class FileToolsSheet {
     }
     private void phonePermissionFailed(String failure){error=failure;finishPhonePermission(failure);render();}
     private void create(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet("文件传输助手");ManagementUi.Sheet own=sheet;closeButton=sheet.settingsLayout("关闭",this::back);closeButton.setOnFocusChangeListener((v,on)->{if(on)focus="sheet-close";});sheet.settingsActions(false);
+        origin=ui.getCurrentFocus();sheet=ui.new Sheet("文件传输助手");if(ui instanceof HomeToolsActivity)((HomeToolsActivity)ui).useCachedBackdrop(sheet);ManagementUi.Sheet own=sheet;closeButton=sheet.settingsLayout("关闭",this::back);closeButton.setOnFocusChangeListener((v,on)->{if(on)focus="sheet-close";});sheet.settingsActions(false);
         LinearLayout title=(LinearLayout)closeButton.getParent();
         sheet.heading.getLayoutParams().height=-1;sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,22*ui.unit);title.getLayoutParams().height=ui.px(36);
-        sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,open()&&!applying&&(confirmation==null||!busy),this::back));sheet.dialog.setOnDismissListener(d->{if(sheet==own){finishPhonePermission("已关闭电视授权");dismissConfirmation();sheet=null;listPanel=null;storageGrid=null;sourceTabs=null;fileCount=null;++jobVersion;++listVersion;busy=false;closeMediaViewer();stopPreview();if(!retaining)discard();if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();}});
+        sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,open()&&!applying&&(confirmation==null||!busy),this::back));sheet.dialog.setOnDismissListener(d->{if(sheet==own){clearUploadQr();finishPhonePermission("已关闭电视授权");dismissConfirmation();sheet=null;listPanel=null;storageGrid=null;sourceTabs=null;fileCount=null;uploadCard=null;uploadStatusText=null;uploadAddressText=null;uploadQrView=null;++jobVersion;++listVersion;busy=false;closeMediaViewer();stopPreview();if(!retaining)discard();if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();}});
         String target=focus;render();sheet.show(null);focus=target;restoreFocus();if(store==null)worker.execute(()->{FileTransferStore ready=null;try{ready=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));}catch(IOException ignored){}FileTransferStore result=ready;main.post(()->{if(!open())return;store=result;if(result==null){error="文件接收目录不可用，已有文件已保留";render();}else readList();});});else if(phase.equals("list"))readList();
     }
     private void remember(){if(sheet==null||confirmation!=null)return;View view=sheet.dialog.getCurrentFocus();if(view!=null&&view.getTag() instanceof String)focus=(String)view.getTag();}
@@ -225,6 +232,7 @@ final class FileToolsSheet {
     private void fileName(String text){note(text);TextView name=(TextView)sheet.body.getChildAt(sheet.body.getChildCount()-1);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);}
     private void render(){
         if(!open())return;
+        if(!phase.equals("list")||source!=0){uploadCard=null;uploadStatusText=null;uploadAddressText=null;uploadQrView=null;clearUploadQr();}
         boolean listing=phase.equals("list");
         String storageFocus=listing&&source>0&&UsbFileGrid.focusTag(focus)?focus:null;
         storageGrid=null;
@@ -281,9 +289,12 @@ final class FileToolsSheet {
         if(listPanel==null)createListPanel();
         LinearLayout content=listPanel;
         if(content.getChildCount()>2)content.removeViews(2,content.getChildCount()-2);
+        uploadCard=null;uploadStatusText=null;uploadAddressText=null;uploadQrView=null;
         for(int i=0;i<sourceTabs.getChildCount();i++){
             View tab=sourceTabs.getChildAt(i);tab.setSelected(source==i);tab.setEnabled(!busy);
         }
+        if(source==0){View received=sourceTabs.getChildAt(0);received.setNextFocusDownId(received.getId());}
+        if(source>=0&&source<sourceTabs.getChildCount())closeButton.setNextFocusDownId(sourceTabs.getChildAt(source).getId());
         fileCount.setText(loading?"读取中":entries.size()+(source==0?" 个文件":" 项"));
         Button up=null,directoryOptions=null;
         if(source>0){
@@ -302,6 +313,7 @@ final class FileToolsSheet {
             location.addView(directoryOptions,optionSize);
             content.addView(location,new LinearLayout.LayoutParams(-1,ui.px(40)));
         }
+        if(source==0)addUploadCard(content);
         if(loading||entries.isEmpty())addListStatus(content);
         else if(source>0)addStorageGrid(content,up,directoryOptions);
         else addRows(content);
@@ -309,6 +321,93 @@ final class FileToolsSheet {
         TextView hint=copy(directions,12.8f,19.2f,UiPalette.SECONDARY);
         hint.setPadding(0,ui.px(8),0,0);
         content.addView(hint);
+    }
+    private static String fileTransferAddress(String address){
+        if(address==null||address.isEmpty())return "";
+        int hash=address.indexOf('#');
+        String base=hash<0?address:address.substring(0,hash),suffix=hash<0?"":address.substring(hash);
+        return base+(base.contains("?")?"&":"?")+"tool=files"+suffix;
+    }
+    private String uploadStatus(){
+        String state=phone.state();
+        if(state.equals("starting")||state.equals("closed"))return "正在开启手机设置连接…";
+        if(state.equals("error"))return phone.failure().isEmpty()?"手机设置连接不可用":phone.failure();
+        if(state.equals("waiting")||state.equals("connected")){
+            String code=phone.pairingCode();
+            return code.isEmpty()?"扫码自动配对并打开文件传输":"扫码自动配对  配对码  "+code;
+        }
+        return "手机设置连接已结束，请稍后重试";
+    }
+    private void ensurePhoneConnection(){
+        String state=phone.state();
+        if(state.equals("closed")||state.equals("ended")||state.equals("qr-expired"))phone.start();
+    }
+    private void clearUploadQr(){
+        ++uploadQrVersion;uploadEncoding=false;uploadAddress="";
+        if(uploadQrView!=null){uploadQrView.setImageDrawable(null);uploadQrView.setVisibility(View.INVISIBLE);}
+        if(uploadQr!=null){uploadQr.recycle();uploadQr=null;}
+    }
+    private void renderUploadCard(){
+        if(uploadCard==null)return;
+        String address=fileTransferAddress(phone.qrAddress());
+        if(!address.equals(uploadAddress)){
+            clearUploadQr();uploadAddress=address;
+            if(!address.isEmpty()){
+                uploadEncoding=true;int version=uploadQrVersion;
+                worker.execute(()->{
+                    Bitmap picture=null;
+                    try{picture=QrCodeView.encode(address);}catch(com.google.zxing.WriterException ignored){}
+                    Bitmap ready=picture;
+                    main.post(()->{
+                        if(version!=uploadQrVersion||!address.equals(uploadAddress)){if(ready!=null)ready.recycle();return;}
+                        uploadEncoding=false;
+                        if(ready==null){if(uploadStatusText!=null)uploadStatusText.setText("二维码生成失败，请在手机输入地址");return;}
+                        uploadQr=ready;
+                        if(uploadQrView!=null){uploadQrView.setImageBitmap(ready);uploadQrView.setVisibility(View.VISIBLE);}
+                    });
+                });
+            }
+        }
+        if(uploadStatusText!=null)uploadStatusText.setText(uploadStatus());
+        if(uploadAddressText!=null){
+            String plain=fileTransferAddress(phone.address());
+            uploadAddressText.setText(plain.isEmpty()?"连接后可扫码或输入地址":plain);
+            uploadAddressText.setContentDescription(plain);
+        }
+        if(uploadQrView!=null){
+            uploadQrView.setContentDescription("手机文件传输二维码");
+            if(uploadQr!=null){uploadQrView.setImageBitmap(uploadQr);uploadQrView.setVisibility(View.VISIBLE);}
+        }
+    }
+    private void addUploadCard(LinearLayout content){
+        LinearLayout card=ui.row();
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(ui.px(9),ui.px(8),ui.px(12),ui.px(8));
+        card.setBackgroundDrawable(ui.surface(0x16ffffff,0x0bffffff,UiPalette.EDGE,10));
+        FrameLayout codeHost=new FrameLayout(ui);
+        codeHost.setBackgroundDrawable(ui.surface(0x14ffffff,0x14ffffff,UiPalette.EDGE,8));
+        uploadQrView=new QrCodeView(ui,ui.unit);
+        uploadQrView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        uploadQrView.setPadding(ui.px(3),ui.px(3),ui.px(3),ui.px(3));
+        if(uploadQr!=null){uploadQrView.setImageBitmap(uploadQr);uploadQrView.setVisibility(View.VISIBLE);}else uploadQrView.setVisibility(View.INVISIBLE);
+        codeHost.addView(uploadQrView,new FrameLayout.LayoutParams(-1,-1));
+        card.addView(codeHost,new LinearLayout.LayoutParams(ui.px(92),ui.px(92)));
+        LinearLayout details=ui.column();
+        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(0,-2,1);
+        dp.leftMargin=ui.px(12);
+        card.addView(details,dp);
+        details.addView(copy("手机上传",16,22,UiPalette.TEXT));
+        uploadStatusText=copy("",13.12f,19,UiPalette.SECONDARY);
+        details.addView(uploadStatusText);
+        uploadAddressText=copy("",12.48f,18,UiPalette.SECONDARY);
+        uploadAddressText.setSingleLine(true);
+        uploadAddressText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        details.addView(uploadAddressText);
+        uploadCard=card;
+        renderUploadCard();
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,ui.px(108));
+        cp.bottomMargin=ui.px(6);
+        content.addView(card,cp);
     }
     private void addStorageGrid(LinearLayout content,Button up,Button directoryOptions){
         ArrayList<FileTransferSource.Item> files=new ArrayList<>(entries.size());
@@ -346,7 +445,7 @@ final class FileToolsSheet {
         if(!open()||store==null||!phase.equals("list")||confirmation!=null)return;receivedChanged=false;int version=++listVersion;
         String gridFocus=source>0&&UsbFileGrid.focusTag(focus)?focus:null;
         loading=true;render();int at=source;File path=folder;Uri root=tree,location=current;
-        worker.execute(()->{List<?> entries;String problem="";try{entries=at==0?store.list():root!=null?FileTransferSource.Documents.children(ui,root,location):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(ui,at==2);}catch(IOException|RuntimeException failure){entries=Collections.emptyList();problem="目录无法读取，请检查连接或重新授权";}List<?> values=entries;String message=problem;main.post(()->{if(!open()||version!=listVersion||!phase.equals("list"))return;loading=false;if(enterUsbRoot(values))return;this.entries=values;if(gridFocus!=null)focus=gridFocus;if(!message.isEmpty())error=message;notice=values.isEmpty()?(source==1&&tree==null&&FileTransferSource.partialMediaAccess(ui)?"当前没有已授权的照片和视频，可在读取选项中重新选择":source==0?"还没有接收文件":folder!=null||tree!=null?"目录为空":source==2?"未发现可读取的 U 盘，请检查连接或授权目录":"没有可读取的文件，可通过读取选项选择文件或授权目录"):"";render();if(reopenDeleteAfterLoad){reopenDeleteAfterLoad=false;showDeleteConfirmation();}});});
+        worker.execute(()->{List<?> entries;String problem="";try{entries=at==0?store.list():root!=null?FileTransferSource.Documents.children(ui,root,location):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(ui,at==2);}catch(IOException|RuntimeException failure){entries=Collections.emptyList();problem="目录无法读取，请检查连接或重新授权";}List<?> values=entries;String message=problem;main.post(()->{if(!open()||version!=listVersion||!phase.equals("list"))return;loading=false;if(enterUsbRoot(values))return;this.entries=values;if(gridFocus!=null)focus=gridFocus;if(!message.isEmpty())error=message;notice=values.isEmpty()?(source==1&&tree==null&&FileTransferSource.partialMediaAccess(ui)?"当前没有已授权的照片和视频，可在读取选项中重新选择":source==0?"还没有接收文件，手机扫码后上传":folder!=null||tree!=null?"目录为空":source==2?"未发现可读取的 U 盘，请检查连接或授权目录":"没有可读取的文件，可通过读取选项选择文件或授权目录"):"";render();if(reopenDeleteAfterLoad){reopenDeleteAfterLoad=false;showDeleteConfirmation();}});});
     }
     private void addFile(LinearLayout parent,Object item){
         FileTransferStore.Entry entry=item instanceof FileTransferStore.Entry?(FileTransferStore.Entry)item:null;
@@ -423,6 +522,11 @@ final class FileToolsSheet {
         }
         if(previous!=null)previous.setNextFocusRightId(previous.getId());
         file.setNextFocusLeftId(file.getId());
+        if(previousRow==null&&sourceTabs!=null&&sourceTabs.getChildCount()>0){
+            View firstAction=null;
+            for(int i=1;i<line.controls.length;i++)if(line.controls[i]!=null){firstAction=line.controls[i];break;}
+            if(firstAction!=null)sourceTabs.getChildAt(0).setNextFocusDownId(firstAction.getId());
+        }
         if(previousRow!=null)for(View action:previousRow.controls){
             if(action!=null)action.setNextFocusDownId(file.getId());
         }
@@ -501,7 +605,7 @@ final class FileToolsSheet {
     private void source(int at){
         if(busy)return;
         directUsb=false;mountedVolume=null;
-        selectSource(at);readList();
+        selectSource(at);if(at==0)ensurePhoneConnection();readList();
     }
     private void selectSource(int at){
         source=at;folder=boundary=null;tree=current=null;parents.clear();error="";temporaryDirectory=false;focus="file-source-"+at;
@@ -651,7 +755,7 @@ final class FileToolsSheet {
         if(!state.equals("waiting")&&!state.equals("connected")){ui.error("请在快捷控制中连接手机后重试");return;}
         if(receipt!=null)download();else copyToReceived("download");
     }
-    private void download(){if(receipt==null||busy)return;FileTransferStore.Entry entry=receipt;busy=true;render();int version=++jobVersion;worker.execute(()->{String failure="";try{phone.offerFile(entry.id);}catch(IOException problem){failure=problem.getMessage();}String message=failure;main.post(()->{if(!open()||version!=jobVersion)return;busy=false;if(message.isEmpty()){phase="list";focus="file-"+entry.id;readList();ui.success("已发送到手机设置网页");}else{error=message;render();}});});}
+    private void download(){if(receipt==null||busy)return;FileTransferStore.Entry entry=receipt;busy=true;render();int version=++jobVersion;worker.execute(()->{String failure="";try{phone.offerFile(entry.id);}catch(IOException problem){failure=problem.getMessage();}String message=failure;main.post(()->{if(!open()||version!=jobVersion)return;busy=false;if(message.isEmpty()){phase="list";focus="file-"+entry.id;readList();ui.success("文件已发送到手机网页，可在网页下载");}else{error=message;render();}});});}
     private void install(){
         if(receipt!=null){launchInstall(receipt.id,null,null);return;}
         if(selected==null||busy)return;
@@ -746,8 +850,10 @@ final class FileToolsSheet {
     private String phoneFilesKey="";
     private final Runnable phoneChanged=this::phoneChanged;
     private void phoneChanged(){String[] names=new File(ui.getFilesDir(),"received-files").list();if(names==null)return;java.util.Arrays.sort(names);String key=java.util.Arrays.toString(names);if(key.equals(phoneFilesKey))return;phoneFilesKey=key;if(open()&&active&&source==0&&phase.equals("list")){if(busy||confirmation!=null)receivedChanged=true;else readList();}}
-    void resume(){active=true;phone.observeConfiguration(phoneChanged);retaining=false;if(open()&&!external){sheet.dialog.show();if(phone.state().equals("closed"))phone.start();if(phase.equals("list"))readList();else if(phase.equals("preview")){if((mediaEntry==null||!mediaEntry.video()&&photo==null)&&!busy)preparePreview();else render();}else render();}}
-    void pause(){closeMediaViewer();active=false;phone.forgetConfiguration(phoneChanged);if(!busy||confirmation==null){++jobVersion;busy=applying=false;}stopPreview();if(phase.equals("receiving")){phase="list";focus="file-source-"+source;}}
+    private final Runnable phoneSessionChanged=this::phoneSessionChanged;
+    private void phoneSessionChanged(){if(open()&&phone.state().equals("qr-expired"))phone.start();renderUploadCard();}
+    void resume(){active=true;phone.observe(phoneSessionChanged);phone.observeConfiguration(phoneChanged);retaining=false;if(open()&&!external){sheet.dialog.show();if(source==0)ensurePhoneConnection();if(phase.equals("list"))readList();else if(phase.equals("preview")){if((mediaEntry==null||!mediaEntry.video()&&photo==null)&&!busy)preparePreview();else render();}else render();}}
+    void pause(){clearUploadQr();closeMediaViewer();active=false;phone.forget(phoneSessionChanged);phone.forgetConfiguration(phoneChanged);if(!busy||confirmation==null){++jobVersion;busy=applying=false;}stopPreview();if(phase.equals("receiving")){phase="list";focus="file-source-"+source;}}
     void save(Bundle state){if(!open())return;retaining=true;remember();Bundle value=new Bundle();value.putString("phase",phase.equals("receiving")?"expired":phase);value.putBoolean("confirm-delete",confirmation!=null&&!busy);value.putInt("source",source);value.putInt("tree-source",treeSource);value.putString("delete-return-focus",deleteReturnFocus);value.putBoolean("installer-opened",installerOpened);value.putString("focus",phase.equals("receiving")||phase.equals("expired")?"file-restart":focus);value.putString("error",error);value.putBoolean("external",external);value.putBoolean("temporary-directory",temporaryDirectory);if(folder!=null)value.putString("folder",folder.getAbsolutePath());if(boundary!=null)value.putString("boundary",boundary.getAbsolutePath());if(tree!=null){value.putString("tree",tree.toString());value.putString("current",current.toString());ArrayList<String> links=new ArrayList<>();for(Uri uri:parents)links.add(uri.toString());value.putStringArrayList("parents",links);}if(receipt!=null)value.putString("receipt",receipt.id);if(selected!=null){value.putString("selected-uri",selected.uri.toString());value.putString("selected-name",selected.name);value.putLong("selected-bytes",selected.bytes);if(selected.file!=null)value.putString("selected-file",selected.file.getAbsolutePath());}if(prepared!=null)prepared.saveState(value);if(installSource!=null)value.putString("install-source",installSource.getAbsolutePath());state.putBundle("file-tools",value);}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("file-tools");if(value==null)return;phase=value.getString("phase","list");source=value.getInt("source");treeSource=value.getInt("tree-source",1);installerOpened=value.getBoolean("installer-opened");boolean confirm=value.getBoolean("confirm-delete")||phase.equals("delete");if(phase.equals("delete"))phase=value.getString("delete-return-phase","list");if(phase.equals("download"))phase="list";deleteReturnFocus=value.getString("delete-return-focus","file-source-0");focus=confirm?deleteReturnFocus:phase.equals("expired")?"file-restart":value.getString("focus","file-source-"+source);error=value.getString("error","");external=value.getBoolean("external");temporaryDirectory=value.getBoolean("temporary-directory");String path=value.getString("folder"),edge=value.getString("boundary");if(path!=null)folder=new File(path);if(edge!=null)boundary=new File(edge);if(value.containsKey("tree")){tree=Uri.parse(value.getString("tree"));current=Uri.parse(value.getString("current"));ArrayList<String> links=value.getStringArrayList("parents");if(links!=null)for(String uri:links)parents.addLast(Uri.parse(uri));}try{store=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));if(value.containsKey("receipt"))receipt=store.entry(value.getString("receipt"));if(value.containsKey("selected-uri"))selected=new FileTransferSource.Item(value.getString("selected-name"),value.getLong("selected-bytes"),false,Uri.parse(value.getString("selected-uri")),value.containsKey("selected-file")?new File(value.getString("selected-file")):null);if(value.containsKey("draft-id")){prepared=WallpaperImport.Prepared.restore(ui,value);mediaEntry=entry(prepared);}}catch(IOException|RuntimeException failure){phase="list";error="原文件或预览已不可用，请重新选择";}if(value.containsKey("install-source"))installSource=new File(value.getString("install-source"));create();if(phase.equals("preview")&&prepared!=null&&prepared.video==null){busy=true;WallpaperImport.Prepared draft=prepared;int version=++jobVersion;render();worker.execute(()->{BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;while(draft.width/options.inSampleSize>1280||draft.height/options.inSampleSize>720)options.inSampleSize*=2;Bitmap image=BitmapFactory.decodeFile(draft.existing().getPath(),options);main.post(()->{if(!open()||version!=jobVersion)return;busy=false;photo=image;if(image==null){error="原预览无法读取，请返回后重试";mediaEntry=null;phase="detail";}render();});});}if(external)sheet.dialog.hide();else if(confirm&&receipt!=null){
         if(phase.equals("list")&&loading)reopenDeleteAfterLoad=true;
@@ -760,5 +866,5 @@ final class FileToolsSheet {
     void close(){if(applying||confirmation!=null&&busy)return;dismissConfirmation();if(sheet!=null)sheet.dialog.dismiss();}
     void savePhonePermission(Bundle state){state.putString(PhoneSettingsFiles.PERMISSION_JOB,phonePermission);}
     void restorePhonePermission(Bundle state){phonePermission=state.getString(PhoneSettingsFiles.PERMISSION_JOB);}
-    void destroy(){closeMediaViewer();phone.forgetConfiguration(phoneChanged);dismissConfirmation();destroyed=true;if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}++jobVersion;++listVersion;stopPreview();if(!retaining||ui.isFinishing())finishPhonePermission("已关闭电视授权");if(!retaining)discard();main.removeCallbacksAndMessages(null);thumbnails.shutdownNow();worker.shutdown();}
+    void destroy(){clearUploadQr();closeMediaViewer();phone.forget(phoneSessionChanged);phone.forgetConfiguration(phoneChanged);dismissConfirmation();destroyed=true;if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}++jobVersion;++listVersion;stopPreview();if(!retaining||ui.isFinishing())finishPhonePermission("已关闭电视授权");if(!retaining)discard();main.removeCallbacksAndMessages(null);thumbnails.shutdownNow();worker.shutdown();}
 }
