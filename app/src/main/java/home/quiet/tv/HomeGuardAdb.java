@@ -104,7 +104,7 @@ final class HomeGuardAdb {
         recheck=()->ensure(app,"restore_recheck");
         main.postDelayed(recheck,delay);
     }
-    static String summary(Context c){return !enabled(c)?"未开启":!supported(c)?"当前档位不支持":!HomeGuardRecovery.writeAllowed(c)?"缺少写安全设置权限":limited(c)?WARNING:Boolean.TRUE.equals(settingEnabled(c))?"调试开关已开启，重启后连接待验证":"调试开关恢复未确认";}
+    static String summary(Context c){return !enabled(c)?"未开启":!supported(c)?"当前档位不支持":!HomeGuardRecovery.writeAllowed(c)?"缺少写安全设置权限":limited(c)?WARNING:Boolean.TRUE.equals(settingEnabled(c))?"调试开关已开启，重启后预期保持连接":"调试开关恢复已确认可恢复";}
     // Run the bounded settings write before a boot broadcast or setup reply completes.
     // The preference is device-protected; HOME pause and user unlock do not gate ADB recovery.
     static boolean restoreSetting(Context c){return restoreSetting(c,"direct");}

@@ -114,13 +114,34 @@ final class ScreensaverController {
     }
     void interaction(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;
-        ScreensaverSettings current=store.current();if(current!=null&&current.idleSeconds>0)main.postDelayed(idle,current.idleSeconds*1000L);
+        ScreensaverSettings current=store.current();
+        if(current!=null&&ScreensaverSettings.XIAOMI.equals(current.mode))XiaomiScreensaver.sync(activity);
+        if(current!=null&&current.idleSeconds>0)main.postDelayed(idle,current.idleSeconds*1000L);
     }
     void enter(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;
         settings=read();if(settings==null){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"屏保配置无法读取":"Unable to read screensaver settings");return;}
         if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){enterExternal();return;}
+        if(ScreensaverSettings.XIAOMI.equals(settings.mode)){enterXiaomi();return;}
         host.captureFocus();present();
+    }
+    private void enterXiaomi(){
+        if(externalLaunching)return;
+        if(!XiaomiScreensaver.installed(activity)){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"未安装小米屏保":"Xiaomi screensaver is not installed");return;}
+        externalLaunching=true;externalReturning=true;
+        final int version=++generation;
+        // Match Aerial Views: fade the desktop out first, then hand over, so the return fades back in.
+        startDesktopFade(version,ENTER_FADE_MS);
+        externalLaunch=()->{
+            externalLaunch=null;
+            if(version!=generation)return;
+            if(!XiaomiScreensaver.launch(activity)){
+                externalLaunching=false;externalReturning=false;
+                host.desktopVisible(true);host.desktopAlpha(1f);
+                OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"小米屏保启动失败":"Unable to start Xiaomi screensaver");
+            }
+        };
+        main.postDelayed(externalLaunch,ENTER_FADE_MS);
     }
     private void enterExternal(){
         if(externalLaunching)return;
@@ -218,21 +239,25 @@ final class ScreensaverController {
     private void fadeInExternal(){
         externalReturning=false;
         host.desktopVisible(true);
+        host.desktopAlpha(1f);
         stopDesktopFade();
         int version=++generation;
         host.desktopAlpha(0f);
+        wallpapers.desktopAlpha(0f);
         desktopFade=ValueAnimator.ofFloat(0f,1f);
         desktopFade.setDuration(ENTER_FADE_MS);
         desktopFade.setInterpolator(new AccelerateDecelerateInterpolator());
         desktopFade.addUpdateListener(a->{
             if(a!=desktopFade||version!=generation)return;
-            host.desktopAlpha((float)a.getAnimatedValue());
+            float value=(float)a.getAnimatedValue();
+            host.desktopAlpha(value);
+            wallpapers.desktopAlpha(value);
         });
         desktopFade.addListener(new AnimatorListenerAdapter(){
             @Override public void onAnimationEnd(android.animation.Animator animation){
                 if(animation!=desktopFade)return;
                 desktopFade=null;
-                if(version==generation)host.desktopAlpha(1f);
+                if(version==generation){host.desktopAlpha(1f);wallpapers.desktopAlpha(1f);}
             }
         });
         desktopFade.start();
@@ -350,6 +375,7 @@ final class ScreensaverController {
     }
     void settingsChanged(){
         ScreensaverSettings next=read();if(next==null)return;boolean changed=settings!=next;settings=next;updateFlipSound();
+        if(changed)XiaomiScreensaver.sync(activity);
         if(state==State.OFF){if(changed)interaction();return;}if(state==State.EXITING)return;
         if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){exit();return;}
         WallpaperCatalog catalog=media.snapshot();
@@ -372,13 +398,14 @@ final class ScreensaverController {
         DiagnosticLog.info("screensaver.transition","state=exiting");if(wall!=null)wall.active(false);if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);state=State.EXITING;int version=++generation;stopDesktopFade();main.removeCallbacks(tick);host.weatherDemand(false);
         wallpapers.restoreDesktop(()->{
             if(version!=generation||state!=State.EXITING)return;
-            hideWall();hideInformation();host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
+            hideWall();hideInformation();host.desktopVisible(true);host.desktopAlpha(1f);wallpapers.desktopAlpha(1f);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
             Runnable done=pendingExit;pendingExit=null;if(done!=null)done.run();
         });
     }
     void pause(){
         stopRotation();
         stopDesktopFade();
+        wallpapers.desktopAlpha(1f);
         pendingExit=null;
         if(externalLaunch!=null){
             main.removeCallbacks(externalLaunch);externalLaunch=null;externalReturning=false;
@@ -410,6 +437,11 @@ final class ScreensaverController {
         if(state!=State.OFF&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){exit();return true;}return false;
     }
     boolean showing(){return state!=State.OFF;}
+    /** True while an external saver is the configured mode; that trip is short, so icons must survive it. */
+    boolean externalTrip(){
+        ScreensaverSettings current=store.current();
+        return current!=null&&(ScreensaverSettings.XIAOMI.equals(current.mode)||ScreensaverSettings.AERIAL_VIEWS.equals(current.mode));
+    }
     void weatherChanged(WeatherData value){weatherData=value;if(state==State.ACTIVE||state==State.ENTERING)render(System.currentTimeMillis());}
     void forecastChanged(){if(state==State.ACTIVE||state==State.ENTERING)render(System.currentTimeMillis());}
     void clockTick(){

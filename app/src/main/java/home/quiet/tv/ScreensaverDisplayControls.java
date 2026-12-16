@@ -22,7 +22,7 @@ final class ScreensaverDisplayControls {
     private final DesktopMediaImportPanel importer;
     private ScreensaverSettings settings;
     private DisplayAppearanceChoice waiting,content,timePosition,weatherPosition,analogStyle,digitalLayout;
-    private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound,externalStatus;
+    private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound,externalStatus,xiaomiStatus;
     private DesktopSettingsRow wallMedia,movieMedia,interval;
     private LinearLayout fadeRow;
     private SeekBar fadeSlider;
@@ -57,11 +57,15 @@ final class ScreensaverDisplayControls {
             }catch(IOException failure){ui.error(failure.getMessage());}
         });
         group.addView(doubleOk,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
-        content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保模式","Screensaver mode"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.AERIAL_VIEWS},new String[]{tr("跟随桌面","Follow desktop"),tr("自定义","Custom"),tr("翻页时钟","Flip clock"),tr("数字时间","Digital time"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall"),tr("Aeri屏保","Aerial Views")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{if(ScreensaverSettings.AERIAL_VIEWS.equals(value)){if(!ExternalScreensaver.available(ui))throw new IOException(tr("请先安装 Aerial Views 屏保程序","Install Aerial Views first"));int idle=ExternalScreensaver.safeIdleSeconds(ui,settings.idleSeconds);if(idle<0)throw new IOException(tr("系统屏保等待时间过短，无法安全启动 Aerial Views","The system screensaver timeout is too short to start Aerial Views safely"));writeSettings(current->current.content(value).waitSeconds(idle));}else writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
+        content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保模式","Screensaver mode"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{tr("跟随桌面","Follow desktop"),tr("自定义","Custom"),tr("翻页时钟","Flip clock"),tr("数字时间","Digital time"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall"),tr("小米屏保","Xiaomi screensaver"),tr("Aeri屏保","Aerial Views")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{if(ScreensaverSettings.AERIAL_VIEWS.equals(value)){if(!ExternalScreensaver.available(ui))throw new IOException(tr("请先安装 Aerial Views 屏保程序","Install Aerial Views first"));int idle=ExternalScreensaver.safeIdleSeconds(ui,settings.idleSeconds);if(idle<0)throw new IOException(tr("系统屏保等待时间过短，无法安全启动 Aerial Views","The system screensaver timeout is too short to start Aerial Views safely"));writeSettings(current->current.content(value).waitSeconds(idle));}else if(ScreensaverSettings.XIAOMI.equals(value)){if(!XiaomiScreensaver.installed(ui))throw new IOException(tr("未安装小米屏保","Xiaomi screensaver is not installed"));if(ManagementAdb.get(ui).state()!=AdbConnectionKeeper.State.CONNECTED)throw new IOException(tr("请先在 ADB 管理中连接电视","Connect ADB first"));writeSettings(current->current.content(value));}else writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
         externalStatus=row(tr("Aerial Views 屏保","Aerial Views screensaver"),"saver-external-status");
         externalStatus.setFocusable(false);
         externalStatus.setClickable(false);
         group.addView(externalStatus,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
+        xiaomiStatus=row(tr("小米屏保","Xiaomi screensaver"),"saver-xiaomi-status");
+        xiaomiStatus.setFocusable(false);
+        xiaomiStatus.setClickable(false);
+        group.addView(xiaomiStatus,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         choose=row(tr("选择屏保素材","Screensaver media"),"saver-media");choose.tail("arrow");choose.setOnClickListener(v->{expanded=!expanded;renderLibrary();refresh();scene();});group.addView(choose,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         materials=new DesktopMediaLibrary(ui,"screensaver",importer,new DesktopMediaLibrary.Actions(){public String selected(){return ScreensaverDisplayControls.this.selected();}public boolean select(String id){candidate=id;return apply();}public void imported(String id,boolean apply)throws IOException{ScreensaverDisplayControls.this.imported(id,apply);}public void removed(){candidate="";settings=store.current();refresh();scene();choose.requestFocusFromTouch();}},rewired);library=materials.library;group.addView(library);
         interval=row(tr("轮换间隔","Rotation interval"),"saver-rotation-interval");
@@ -192,12 +196,19 @@ final class ScreensaverDisplayControls {
     private DesktopSettingsRow row(String name,String tag){DesktopSettingsRow row=new DesktopSettingsRow(ui,name,"",false);row.displayStyle();row.hideIcon();row.setTag(tag);row.setId(androidx.core.view.ViewCompat.generateViewId());return row;}
     private void writeSettings(Edit edit)throws IOException{
         try{
+            String previous;
             synchronized(store){
+                previous=store.current().mode;
                 ScreensaverSettings next=edit.apply(store.current());
                 store.save(next);
                 settings=next;
             }
             error="";
+            if(ScreensaverSettings.XIAOMI.equals(settings.mode))XiaomiScreensaver.sync(ui);
+            else if(ScreensaverSettings.XIAOMI.equals(previous)){
+                XiaomiScreensaver.requireDisableReady(ui);
+                XiaomiScreensaver.sync(ui);
+            }
         }catch(IOException failure){
             error=failure.getMessage();
             refresh();
@@ -212,6 +223,11 @@ final class ScreensaverDisplayControls {
         externalStatus.setVisibility(external?View.VISIBLE:View.GONE);
         externalStatus.value(ExternalScreensaver.available(ui)?tr("已安装","Installed"):tr("未安装，选择时会提示","Not installed"));
         externalStatus.setAlpha(ExternalScreensaver.available(ui)?1f:.65f);
+        boolean xiaomi=ScreensaverSettings.XIAOMI.equals(settings.mode);
+        xiaomiStatus.setVisibility(xiaomi?View.VISIBLE:View.GONE);
+        boolean xiaomiInstalled=XiaomiScreensaver.installed(ui);
+        xiaomiStatus.value(!xiaomiInstalled?tr("未安装","Not installed"):ManagementAdb.get(ui).state()==AdbConnectionKeeper.State.CONNECTED?tr("已启用，系统闲置时启动","Enabled; starts on system idle"):tr("已安装，需连接 ADB","Installed; ADB required"));
+        xiaomiStatus.setAlpha(xiaomiInstalled&&ManagementAdb.get(ui).state()==AdbConnectionKeeper.State.CONNECTED?1f:.65f);
         boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(ui).longBackAction()));choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);if(custom&&expanded&&materials!=null)materials.syncCatalog();time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);
         movieMedia.setVisibility(settings.movieWall()?View.VISIBLE:View.GONE);
         movieMedia.value(moviePanel.summary());
@@ -257,7 +273,7 @@ final class ScreensaverDisplayControls {
         boolean positionFocused=timePosition.hasFocus();if(settings.flipping()&&timePosition.getVisibility()==View.VISIBLE){timePosition.cancel(false);draftTimePosition="";}
         timePosition.setVisibility(!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(settings.showWeather?View.VISIBLE:View.GONE);
         WallpaperCatalog.Entry entry=media.snapshot().find(selected());choose.value(settings.rotating()?tr("已选 "+settings.selection.ids.size()+" 项",settings.selection.ids.size()+" selected"):ScreensaverSettings.NO_MEDIA.equals(selected())?tr("空白背景","Blank background"):entry==null?tr("素材不可用","Unavailable"):entry.label(ui.chinese()));waiting.refresh();content.refresh();timePosition.refresh();weatherPosition.refresh();analogStyle.refresh();digitalLayout.refresh();rewired.run();if(positionFocused&&settings.flipping())flipSeconds.requestFocus();
-        if(external){
+        if(external||xiaomi){
             choose.setVisibility(View.GONE);library.setVisibility(View.GONE);interval.setVisibility(View.GONE);intervalEditor.setVisibility(View.GONE);fadeRow.setVisibility(View.GONE);
             sound.setVisibility(View.GONE);volume.setVisibility(View.GONE);flipSeconds.setVisibility(View.GONE);flipSound.setVisibility(View.GONE);quote.setVisibility(View.GONE);
             analog.setVisibility(View.GONE);analogStyle.setVisibility(View.GONE);digitalLayout.setVisibility(View.GONE);calendar.setVisibility(View.GONE);lunar.setVisibility(View.GONE);seconds.setVisibility(View.GONE);

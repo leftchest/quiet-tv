@@ -14,7 +14,7 @@
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
     "src/AdbManagement.tsx": "db72a30570fd90e63997ad3ae9f35f7fb20e66171a707bcbac1a2394fcc0dacf",
     "src/AnalogClock.tsx": "e87eaa7f7a4c00073b817750ecdc5b5915c69d223b9253837a80fad3104a8468",
-    "src/App.tsx": "98d764c24f17919e87597a55728b001919138249cc454013fc92496991c6ac3c",
+    "src/App.tsx": "3c8c8dcbbd4e57ebf77eb36fc83bf8ec04815573e2c22943a149d33ca9498327",
     "src/AppActionConfirmation.tsx": "255d33db6abb7c50fca7bd3eecf234ac4619d74bf97225e5847b5e36d319eacb",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
     "src/AppFolderSettings.tsx": "502ba0dc34d921b6b0a896509c452ce0d196f2eaaedebd9457af4ab13aff37cc",
@@ -72,7 +72,7 @@
     "src/operationResults.ts": "8e6273ef273eddf6c5afbfeb0b7d959da832ba30d168331c672ae6ccbec42de5",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
     "src/presentation.ts": "dc4adb86615872137ee18efab3e473f40428e559aae981188e9aaa8e22c7f730",
-    "src/preview.tsx": "016436e4e8e877c954d195a5a0489328022d10e9bb266e39a67c0834c3f21240",
+    "src/preview.tsx": "19ee6d59a692764589d840c2b3b24218bddbf0caa4372c9776311bfae02552da",
     "src/quickRules.ts": "40031e0c55d33f39b5025e533a23d831dc0ba67c6971457716c95c44b7e30075",
     "src/settingsNavigation.ts": "1a32af81ebe8b1c7c3c37645ddd85a70aa1faeea4be2a55835301eb52b6b965a",
     "src/styles.css": "ab11bc324be3f03f4ad8fa1b98f4d32ab32c6da6e1e8644ba5b30c9ee4ef40c0",
@@ -87,7 +87,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "df7d2582fdb6795af27e7edb71415d02f8d38e810b280505f9505027df921a10",
+    "app.js": "507f413ffc39e0b0844948ad339de98be2c239dd52adfa2b475bb33f2c3d2b3e",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-bridge.webp": "9893765d97db6e3cefaa9a58da4fd3ab47239b2f57912abb37c5023b902ba72c",
     "assets/holiday-cake.webp": "e8650c2a177e1dd3c7f86794ba41ad55325bb501ed6d3bb667fa9bcbc31b6352",

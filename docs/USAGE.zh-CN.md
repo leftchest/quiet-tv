@@ -194,7 +194,9 @@ Dock 编辑不依赖 ADB。禁用的 Dock 应用暂时隐藏并保留顺序，�
 
 为避开小米系统按 `screen_saver_timeout` 触发的屏保计时，外部模式要求 Quiet TV 的闲置等待时间小于系统屏保等待时间；超出时会自动改为小于该超时的最长可选等待时间，没有安全值则拒绝切换并提示。该模式只在 Quiet TV 桌面内触发，退出 Aerial Views 后回到 Quiet TV。卸载或停用 Aerial Views 后，Quiet TV 会提示并保留其他屏保配置。
 
-小米 `com.android.dreams.basic` 保持启用即可，不需要禁用；它只是系统 Dream 的回退项。Xiaomi 动态屏保 `com.xiaomi.mitv.hyper.screensaver` 仍按用户选择保持禁用。
+### 小米屏保
+
+「屏保模式」还提供「小米屏保」。电视需已安装小米动态屏保 `com.xiaomi.mitv.hyper.screensaver`，并在「ADB 管理」中连接电视。选中后 Quiet TV 通过 ADB 启用该组件，系统按 `screen_saver_timeout` 自行启动；切到其他屏保模式时恢复禁用。该组件带小米推荐内容，退出屏保后不会自动关闭联网。`com.android.dreams.basic` 保持启用即可，不需要禁用。进入和退出时系统转场各有一段约 400ms 的暗场，由小米屏保自身的窗口和系统合成产生，应用层无法消除。
 
 ### 保持 ADB
 

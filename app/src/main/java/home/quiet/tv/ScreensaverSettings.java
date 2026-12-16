@@ -7,7 +7,7 @@ import org.json.JSONObject;
 final class ScreensaverSettings {
     static final int HALF_MINUTE=30;
     static final int[] IDLE_SECONDS={0,HALF_MINUTE,60,120,300,600,900,1800};
-    static final String FOLLOW="follow",CLOCK="clock",FLIP="flip-clock",CUSTOM="custom",WALL="wall",MOVIE_WALL="movie-wall",AERIAL_VIEWS="aerial-views";
+    static final String FOLLOW="follow",CLOCK="clock",FLIP="flip-clock",CUSTOM="custom",WALL="wall",MOVIE_WALL="movie-wall",AERIAL_VIEWS="aerial-views",XIAOMI="xiaomi";
     static final String RETIRED_AERIAL="aerial";
     static final String NO_MEDIA="blank";
     static final String TOP_LEFT="top-left",TOP_RIGHT="top-right",CENTER="center",BOTTOM_LEFT="bottom-left",BOTTOM_RIGHT="bottom-right";
@@ -30,7 +30,7 @@ final class ScreensaverSettings {
         if(fadeMillis<0||fadeMillis>1600||fadeMillis%100!=0)throw new IllegalArgumentException("Invalid screensaver fade time");
         this.fadeMillis=fadeMillis;
         boolean valid=false;for(int value:IDLE_SECONDS)if(value==idleSeconds)valid=true;
-        if(mediaId==null||!valid||!FOLLOW.equals(mode)&&!CLOCK.equals(mode)&&!FLIP.equals(mode)&&!CUSTOM.equals(mode)&&!WALL.equals(mode)&&!MOVIE_WALL.equals(mode)&&!AERIAL_VIEWS.equals(mode)||!position(timePosition)||!position(weatherPosition))throw new IllegalArgumentException("Invalid screensaver settings");
+        if(mediaId==null||!valid||!FOLLOW.equals(mode)&&!CLOCK.equals(mode)&&!FLIP.equals(mode)&&!CUSTOM.equals(mode)&&!WALL.equals(mode)&&!MOVIE_WALL.equals(mode)&&!AERIAL_VIEWS.equals(mode)&&!XIAOMI.equals(mode)||!position(timePosition)||!position(weatherPosition))throw new IllegalArgumentException("Invalid screensaver settings");
         this.volume=Math.max(0,Math.min(100,volume));
         this.clock=clock;this.sound=sound;this.flipShowSeconds=flipShowSeconds;this.flipSound=flipSound;this.doubleOk=doubleOk;this.mediaId=mediaId;this.idleSeconds=idleSeconds;this.showTime=showTime;this.showWeather=showWeather;this.mode=mode;this.timePosition=timePosition;this.weatherPosition=weatherPosition;
     }
@@ -80,7 +80,7 @@ final class ScreensaverSettings {
     boolean lunarAvailable(){return digitalMode()&&(clock.calendar||largeDateVisible());}
     long tickMillis(){return (flipping()?flipShowSeconds:secondsVisible())?1000:60000;}
     boolean hasVideo(WallpaperCatalog catalog){return rotating()?selection.has(catalog,true):video(catalog);}
-    boolean video(WallpaperCatalog catalog){WallpaperCatalog.Entry entry=catalog.find(resolved(catalog));return !wall()&&!movieWall()&&!clockOnly()&&!AERIAL_VIEWS.equals(mode)&&!(FOLLOW.equals(mode)&&catalog.weather)&&entry!=null&&entry.video();}
+    boolean video(WallpaperCatalog catalog){WallpaperCatalog.Entry entry=catalog.find(resolved(catalog));return !wall()&&!movieWall()&&!clockOnly()&&!AERIAL_VIEWS.equals(mode)&&!XIAOMI.equals(mode)&&!(FOLLOW.equals(mode)&&catalog.weather)&&entry!=null&&entry.video();}
     // Keep the historical color id in stored settings for rollback, but never use it as custom media.
     String customMediaId(){return WallpaperCatalog.DEFAULT.equals(mediaId)?WallpaperCatalog.BUILTIN:mediaId;}
     String customMediaId(WallpaperCatalog catalog){
@@ -88,7 +88,7 @@ final class ScreensaverSettings {
     }
     boolean customBlank(WallpaperCatalog catalog){return CUSTOM.equals(mode)&&NO_MEDIA.equals(customMediaId(catalog));}
     String resolved(WallpaperCatalog catalog){
-        if(clockOnly()||movieWall()||AERIAL_VIEWS.equals(mode))return WallpaperCatalog.DEFAULT;
+        if(clockOnly()||movieWall()||AERIAL_VIEWS.equals(mode)||XIAOMI.equals(mode))return WallpaperCatalog.DEFAULT;
         if(FOLLOW.equals(mode)||wall())return catalog.current;
         String custom=customMediaId(catalog);return NO_MEDIA.equals(custom)?WallpaperCatalog.DEFAULT:catalog.find(custom)==null?(catalog.saverBuiltinHidden?WallpaperCatalog.DEFAULT:WallpaperCatalog.BUILTIN):custom;
     }
@@ -100,11 +100,12 @@ final class ScreensaverSettings {
         return kept==selection&&id.equals(mediaId)?this:withSelection(id,mode,kept,imageSeconds);
     }
     JSONObject json()throws JSONException{
-        JSONObject json=new JSONObject().put("version",2).put("mode",AERIAL_VIEWS.equals(mode)?FOLLOW:mode).put("mediaId",mediaId)
+        JSONObject json=new JSONObject().put("version",2).put("mode",AERIAL_VIEWS.equals(mode)||XIAOMI.equals(mode)?FOLLOW:mode).put("mediaId",mediaId)
             .put("idleMinutes",WallpaperRotation.legacyMinutes(idleSeconds)).put("showTime",showTime).put("showWeather",showWeather)
             .put("sound",sound).put("flipShowSeconds",flipShowSeconds).put("flipSound",flipSound).put("doubleOk",doubleOk)
             .put("timePosition",timePosition).put("weatherPosition",weatherPosition).put("fadeMillis",fadeMillis);
         if(AERIAL_VIEWS.equals(mode))json.put("aerialViews",true);
+        if(XIAOMI.equals(mode))json.put("xiaomi",true);
         if(idleSeconds%60!=0)json.put("idleSeconds",idleSeconds);
         if(volume!=100)json.put("volume",volume);
         selection.write(json);
@@ -116,6 +117,7 @@ final class ScreensaverSettings {
         String mode=json.optString("mode",CUSTOM);
         if(RETIRED_AERIAL.equals(mode))mode=FOLLOW;
         if(FOLLOW.equals(mode)&&json.optBoolean("aerialViews",false))mode=AERIAL_VIEWS;
+        if(FOLLOW.equals(mode)&&json.optBoolean("xiaomi",false))mode=XIAOMI;
         int minutes=json.getInt("idleMinutes");
         if(minutes<0||minutes>30)throw new JSONException("Invalid screensaver idle time");
         int seconds=json.has("idleSeconds")?json.getInt("idleSeconds"):minutes*60;

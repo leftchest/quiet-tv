@@ -1705,6 +1705,8 @@ final class WallpaperController implements GlassStyle.Listener {
         if(weatherSelected()&&weatherStill!=null)showWeatherCover();
         present(store.snapshot().current,()->{updateVideoVolume();if(prepared!=null)prepared.run();daily.resume();schedule();});
     }
+    /** The wallpaper is a sibling of the icon list, so external saver fades must dim both together. */
+    void desktopAlpha(float alpha){background.setAlpha(alpha);}
     void setScreensaverDrift(boolean enable){
         if(!enable||previewOnly||SettingsFocusMotion.reduced()||video.visible()||gpuShowing||staticWeather.showing()){
             if(screensaverDrift!=null){screensaverDrift.cancel();screensaverDrift=null;}

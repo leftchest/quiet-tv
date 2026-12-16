@@ -253,6 +253,9 @@ export function SaverPreview({client,suspended=false}:{client:PhoneClient;suspen
   if(v.saverContent==='aerial-views')return <div className="tv-preview saver-preview saver-external" aria-label="手机屏保预览">
     <div><span>Aerial Views</span><small>进入屏保时将在电视上启动</small></div>
   </div>;
+  if(v.saverContent==='xiaomi')return <div className="tv-preview saver-preview saver-external" aria-label="手机屏保预览">
+    <div><span>小米屏保</span><small>进入屏保时将在电视上启动</small></div>
+  </div>;
   const posters=v.saverContent==='movie-wall', movies=movieWall(client);
   const wall=posters||v.saverContent==='wall', wallSource=wall?(posters?movies.ids:wallpaperWallIds(client)).join(','):'';
   const follow=v.saverContent==='follow', id=String(follow?v.wallpaper:v.saverMedia);

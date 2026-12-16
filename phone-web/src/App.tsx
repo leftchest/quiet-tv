@@ -500,6 +500,7 @@ export function App(){
   function screensaverSettings(){
     const clock=saverClockLayout(v);
     const external=v.saverContent==='aerial-views',externalAvailable=v.saverExternalAvailable===true;
+    const xiaomi=v.saverContent==='xiaomi',xiaomiAvailable=v.saverXiaomiAvailable===true;
     const wall=v.saverContent==='wall',count=wall?wallpaperWallIds(client).length:0;
     const movies=movieWall(client);
     const {columns,rows}=wallpaperWallGrid(count);
@@ -510,7 +511,8 @@ export function App(){
     return <><Group>
       {inlineControls(['idle','saverDoubleOk','saverContent'])}
       {external&&<p className="section-note" role="status">{externalAvailable?'已安装 Aerial Views，进入屏保时将在电视上启动。':'未安装 Aerial Views，请先在电视安装该屏保程序。'}</p>}
-      {!external&&<>
+      {xiaomi&&<p className="section-note" role="status">{xiaomiAvailable?'进入屏保时会通过 ADB 启用小米屏保，退出后恢复原禁用状态。':'电视未安装小米屏保。'}</p>}
+      {!external&&!xiaomi&&<>
         {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia==='blank'?'空白背景':metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
         {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
           value={rotationLabel(v.saverImageSeconds)} navigate onClick={()=>choose('saverImageSeconds')}/>}
