@@ -183,7 +183,7 @@ final class DesktopSettingsStore {
                 ScreensaverStore saver=ScreensaverStore.get(app);
                 synchronized(saver){
                     ScreensaverSettings current=saver.current();
-                    if(current==null||current.digitalMode())throw new PhoneSettingsServer.Rejected("当前屏保内容无法设置每日格言");
+                    if(current==null||current.digitalMode())throw new PhoneSettingsServer.Rejected("当前屏保模式无法设置每日格言");
                     saveValue(key,value);
                 }
             }else saveValue(key,value);
