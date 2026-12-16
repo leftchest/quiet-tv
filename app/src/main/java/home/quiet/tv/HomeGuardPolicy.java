@@ -8,6 +8,7 @@ import java.util.Locale;
 /** Fresh home events are immediate; lifecycle recovery has a separate, bounded settle path. */
 final class HomeGuardPolicy {
     static boolean keepAdbReady(boolean supported,boolean selected,boolean writeAllowed){return supported && selected && writeAllowed;}
+    static boolean canSelectKeepAdb(boolean enable,boolean writeAllowed){return !enable || writeAllowed;}
     static boolean keepAdbPort(boolean supported,int sdk,int port){return supported && sdk>=21 && sdk<30 && port>0 && port<=65535;}
     static final long SETTLE_MS=1500, MAX_AGE_MS=3000, BOOT_WINDOW_MS=180000;
     // The submitted H6 log crosses the original HOME up to 5.5s after selecting an input.

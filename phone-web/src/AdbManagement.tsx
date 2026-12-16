@@ -1,5 +1,5 @@
 import type { PhoneClient, Value } from './api';
-import { Group, Row, SettingStatus, type StatusTone } from './widgets';
+import { Group, Row, SettingStatus, Switch, type StatusTone } from './widgets';
 import './AdbManagement.css';
 
 export function AdbStatus({state}:{state?:Record<string,Value>}){
@@ -23,6 +23,7 @@ export function AdbManagement({client,run,busy}:{client:PhoneClient;run:(domain:
       {!!state?.waitingAuthorization&&<p className="adb-authorization-wait" role="timer">剩余等待 {Math.max(0,Number(state.authorizationSeconds)||0)} 秒</p>}
     </div>
     <Group><Row title="系统调试" value={String(state?.debugging||'待确认')}/><Row title="连接端口" value={state?.port?String(state.port):'待确认'}/>{!!state?.developerSettingsAvailable&&<Row title="打开开发者选项" navigate disabled={blocked} onClick={()=>void run('management','developerSettings',true)}/>}</Group>
+    <Group><Row title="保持 ADB" hint={String(state?.keepAdbStatus||'关闭后不会自动恢复系统调试')}><Switch title="保持 ADB" checked={!!state?.keepAdb} disabled={blocked||(!!state?.keepAdbPermission===false&&!state?.keepAdb)} onChange={()=>void run('management','keepAdb',true)}/></Row></Group>
     {connected&&<p className="section-note">断开后暂停自动重连，需要时可再次连接。</p>}
     <div className="paired-actions">
       <button type="button" className="primary-button" disabled={blocked} onClick={()=>void run('management',connected||connecting?'disconnect':'connect')}>{connected?'断开连接':connecting?'取消连接':'连接 ADB'}</button>

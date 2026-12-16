@@ -91,3 +91,9 @@ for panel in panels['panels']:
     assert not panel.get('foregroundService') or panel['type'] == 'service'
 print(f'PASS: {len(components)} system input panel profile(s); runtime component and permission checks required')
 print(f"PASS: {len(bundled['devices'])} device-specific boot-ad switch(es) for the APK")
+
+# Keeping ADB is a permission-gated preference; turning it off stays available without a grant.
+policy = (source.parents[1] / 'app/src/main/java/home/quiet/tv/HomeGuardPolicy.java').read_text()
+match = re.search(r'static boolean canSelectKeepAdb\(boolean enable,boolean writeAllowed\)\{(.+?)\}', policy)
+assert match and match.group(1).strip() == 'return !enable || writeAllowed;', 'ADB keep permission gate changed'
+print('PASS: ADB keep requires write access only when enabling')

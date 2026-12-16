@@ -104,7 +104,8 @@ final class PhoneSettingsGeneral {
             return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认系统设置是否正常打开");
         },active);
     }
-    JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut()).put("developerSettingsAvailable",new SystemSettingsRouter(context).hasDirectDeveloperSettings());}
+    JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut()).put("developerSettingsAvailable",new SystemSettingsRouter(context).hasDirectDeveloperSettings())
+        .put("keepAdb",HomeGuardAdb.enabled(context)).put("keepAdbReady",HomeGuardAdb.ready(context)).put("keepAdbPermission",HomeGuardRecovery.writeAllowed(context)).put("keepAdbStatus",HomeGuardAdb.summary(context));}
     JSONObject inputs()throws IOException{try{SourcePairing pairing=SourcePairing.get(context);JSONObject state=pairing.snapshot();return state.put("busy",pairing.blocksExternalInput()).put("owned",scope.equals(state.optString("owner"))).put("startupTarget",new BootAppStore(context).target());}catch(Exception e){throw new IOException("信号源状态无法读取",e);}}
     void closed(){SourcePairing pairing=SourcePairing.existing();if(pairing!=null&&scope.equals(pairing.owner()))pairing.cancel(scope,true);}
     JSONObject write(String domain,String field,Object value,PhoneSettingsServer.Active active)throws IOException{
@@ -133,7 +134,7 @@ final class PhoneSettingsGeneral {
                 if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
             }
             if(domain.equals("management")){
-                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings").contains(field))throw new IllegalArgumentException();
+                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings","keepAdb").contains(field))throw new IllegalArgumentException();
                 return actions.onMain(()->{
                     if(field.equals("developerSettings")){
                         if(!new SystemSettingsRouter(context).openDirectDeveloperSettings())
@@ -142,7 +143,13 @@ final class PhoneSettingsGeneral {
                         return new JSONObject().put("message","已尝试在电视打开开发者选项，请在电视上查看并开启调试。").put("state","waitingTelevision");
                     }
                     ManagementAdb management=ManagementAdb.get(context);String message;
-                    if(field.equals("connect")){management.requestAuthorization();message="正在连接当前电视，如出现系统调试授权弹窗，请在电视允许。";}
+                    if(field.equals("keepAdb")){
+                        boolean enabled=!HomeGuardAdb.enabled(context);
+                        if(!HomeGuardPolicy.canSelectKeepAdb(enabled,HomeGuardRecovery.writeAllowed(context)))throw new PhoneSettingsServer.Rejected("请先在电视通过电脑授权写安全设置");
+                        if(!HomeGuardAdb.setEnabled(context,enabled))throw new PhoneSettingsServer.Rejected("保持 ADB 设置未保存");
+                        message=enabled?"已开启保持 ADB，系统关闭调试后会尝试恢复。":"已关闭保持 ADB。";
+                    }
+                    else if(field.equals("connect")){management.requestAuthorization();message="正在连接当前电视，如出现系统调试授权弹窗，请在电视允许。";}
                     else if(field.equals("disconnect")){management.pause();message="已断开连接，自动重连已暂停。";}
                     else{management.check();message="已重新读取 ADB 状态。";}
                     changed.run();return new JSONObject().put("message",message);
