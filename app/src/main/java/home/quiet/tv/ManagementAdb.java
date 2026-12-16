@@ -20,7 +20,7 @@ final class ManagementAdb {
     private final Runnable dispatch=this::dispatchChanges;
     private void dispatchChanges(){
         boolean connected=state()==AdbConnectionKeeper.State.CONNECTED;
-        if(connected&&!wasConnected)DesktopSwitch.get(context).checkLock();
+        if(connected&&!wasConnected){DesktopSwitch.get(context).checkLock();XiaomiScreensaver.sync(context);}
         wasConnected=connected;
         for(Listener listener:listeners)listener.changed();
     }

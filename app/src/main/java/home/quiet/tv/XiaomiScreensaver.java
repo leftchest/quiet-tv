@@ -11,6 +11,7 @@ final class XiaomiScreensaver {
     static final String SHOW="com.duokan.intent.action.show.screensaver";
     static final String EXIT="com.duokan.intent.action.exit.screensaver";
     private static final AtomicBoolean PENDING=new AtomicBoolean();
+    private static final AtomicBoolean AGAIN=new AtomicBoolean();
 
     private XiaomiScreensaver(){}
 
@@ -22,7 +23,9 @@ final class XiaomiScreensaver {
         boolean desired=ScreensaverSettings.XIAOMI.equals(settings.mode);
         if(enabled(app)==desired)return;
         ManagementAdb management=ManagementAdb.get(app);
-        if(management.state()!=AdbConnectionKeeper.State.CONNECTED||!PENDING.compareAndSet(false,true))return;
+        if(management.state()!=AdbConnectionKeeper.State.CONNECTED)return;
+        // A running sync must not swallow this request: remember it and converge again afterwards.
+        if(!PENDING.compareAndSet(false,true)){AGAIN.set(true);return;}
         management.worker.execute(()->{
             try{
                 for(int i=0;i<2;i++){
@@ -32,7 +35,10 @@ final class XiaomiScreensaver {
                     setEnabled(management.adb,want);
                 }
             }catch(Exception error){DiagnosticLog.error("screensaver.xiaomi.sync_failed",error);}
-            finally{PENDING.set(false);}
+            finally{
+                PENDING.set(false);
+                if(AGAIN.compareAndSet(true,false))sync(app);
+            }
         });
     }
 
