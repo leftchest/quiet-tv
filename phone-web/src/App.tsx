@@ -614,14 +614,14 @@ export function App(){
           {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
           {holidayEntry}
         </>}
-        {controls(['weatherEnabled'],false,undefined,{weatherEnabled:'开启会自动关闭农历显示'})}
+        {controls(['weatherEnabled'],false,undefined,{weatherEnabled:'开启会自动关闭农历'})}
         {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
           navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         {metadata?.fields.showTime&&<>
           {controls(['showTime'])}
           {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
           {controls(['showDate'])}
-          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气显示'})}
+          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气'})}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
         </>}
