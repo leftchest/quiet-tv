@@ -17,7 +17,7 @@ final class PhoneSettingsGeneral {
     }
     JSONObject weatherInfo()throws JSONException{
         WeatherData data=new WeatherStore(context).cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
-        JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherCondition",data==null?"":data.description).put("weatherTemperature",data==null?"":data.temperatureText()).put("weatherIcon",data==null?"":data.icon).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
+        JSONObject value=new JSONObject().put("weatherCondition",data==null?"":data.description).put("weatherTemperature",data==null?"":data.temperatureText()).put("weatherIcon",data==null?"":data.icon).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
         value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;

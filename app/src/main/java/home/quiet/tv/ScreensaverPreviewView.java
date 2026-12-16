@@ -16,6 +16,7 @@ final class ScreensaverPreviewView extends FrameLayout {
     interface Message {void show(String message);}
     private final ManagementUi ui;
     private final WallpaperStore store;
+    private final WeatherStore weatherStore;
     private final ImageView image;
     private final WallpaperWallView wall;
     private final FeiniuMovieWall movieWall;
@@ -71,7 +72,7 @@ final class ScreensaverPreviewView extends FrameLayout {
         scheduleTick(now);
     }
     ScreensaverPreviewView(ManagementUi ui,Message message,Runnable mediaUpdated){
-        super(ui);this.ui=ui;this.message=message;this.mediaUpdated=mediaUpdated;store=WallpaperStore.get(ui);setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        super(ui);this.ui=ui;this.message=message;this.mediaUpdated=mediaUpdated;store=WallpaperStore.get(ui);weatherStore=new WeatherStore(ui);setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         androidx.core.view.ViewCompat.setImportantForAccessibility(this,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         image=new ImageView(ui);image.setScaleType(ImageView.ScaleType.CENTER_CROP);addView(image,new LayoutParams(-1,-1));
         ImageView incoming=new ImageView(ui);
@@ -94,7 +95,7 @@ final class ScreensaverPreviewView extends FrameLayout {
         wallEmpty.setGravity(Gravity.CENTER);
         wallEmpty.setVisibility(GONE);
         addView(wallEmpty,new LayoutParams(-1,-1));
-        information=new ScreensaverInformationView(ui,67.2f*ui.unit,10.56f*ui.unit);addView(information,new LayoutParams(-1,-1));
+        information=new ScreensaverInformationView(ui,67.2f*ui.unit,10.56f*ui.unit,ui.chinese());addView(information,new LayoutParams(-1,-1));
         information.onLanded(()->{if(flipSound!=null&&flipSoundAllowed())flipSound.play();});
     }
     private void wallEmptyStatus(boolean available){
@@ -120,8 +121,9 @@ final class ScreensaverPreviewView extends FrameLayout {
         information.refreshQuote(now,settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(ui).showScreensaverQuote(),active&&isShown()&&hasWindowFocus(),retry);
     }
     private void renderInformation(long now){
-        if(settings==null||ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode))return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=new WeatherStore(ui).cached(ui.chinese());boolean available=data!=null&&data.usable(now);
-        information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"");
+        if(settings==null||ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode))return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=weatherStore.cached(ui.chinese());boolean available=data!=null&&data.usable(now);
+        WeatherForecast forecast=available?weatherStore.forecast(data,now):null;
+        information.show(settings,now,available?data:null,forecast);
     }
     private void load(){
         if(!active||settings==null||destroyed)return;

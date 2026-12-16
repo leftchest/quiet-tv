@@ -542,7 +542,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             @Override public void restoreFocus(){row=Math.min(saverRow,gridRows());if(row<0&&!rightButtonsVisible)row=0;column=Math.max(0,Math.min(saverColumn,maxColumn(row)));int index=visiblePills.indexOf(saverTop);if(index>=0)topColumn=index;restoreColumn=saverRestoreColumn;activePackage=saverPackage;focusCurrent(false);main.post(HomeActivity.this::returnToQuick);}
             @Override public void desktopVisible(boolean visible){list.setAlpha(1f);list.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible){updateClock();homeHeader.clockActive(resumed);refreshDailyQuote(true);}else topShelf.show(null);}
             @Override public void desktopAlpha(float alpha){list.setAlpha(alpha);}
-            @Override public void weatherDemand(boolean enabled){weather.screensaverWeather(enabled);}
+            @Override public void weatherDemand(boolean enabled){weather.screensaverWeather(enabled,enabled?screensaver::forecastChanged:null);}
         });
     }
 

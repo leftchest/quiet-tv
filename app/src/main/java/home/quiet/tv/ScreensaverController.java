@@ -14,7 +14,7 @@ import java.util.*;
 
 /** In-desktop screensaver; the wallpaper controller remains the sole owner of playback. */
 final class ScreensaverController {
-    private static final int ENTER_FADE_MS=600;
+    private static final int ENTER_FADE_MS=300;
     interface Host {
         boolean allowed();
         void captureFocus();
@@ -29,6 +29,7 @@ final class ScreensaverController {
     private final float unit;
     private final WallpaperController wallpapers;
     private final WallpaperStore media;
+    private final WeatherStore weatherStore;
     private final ScreensaverStore store;
     private final Host host;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -75,7 +76,7 @@ final class ScreensaverController {
         if(screenOff)pause();else{if(host.allowed())wallpapers.resume();availabilityChanged();}
     }};
     ScreensaverController(Activity activity,FrameLayout root,WallpaperController wallpapers,float unit,boolean chinese,Host host){
-        this.activity=activity;this.root=root;this.unit=unit;this.wallpapers=wallpapers;this.host=host;this.chinese=chinese;media=WallpaperStore.get(activity);store=ScreensaverStore.get(activity);
+        this.activity=activity;this.root=root;this.unit=unit;this.wallpapers=wallpapers;this.host=host;this.chinese=chinese;media=WallpaperStore.get(activity);weatherStore=new WeatherStore(activity);store=ScreensaverStore.get(activity);
         IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);activity.registerReceiver(screen,filter);
     }
     private FeiniuMovieWall movieWall(){
@@ -89,7 +90,7 @@ final class ScreensaverController {
             root.addView(wall,new FrameLayout.LayoutParams(-1,-1));
         }
         if(information==null){
-            information=new ScreensaverInformationView(activity,96*unit,19.2f*unit);information.setVisibility(View.GONE);
+            information=new ScreensaverInformationView(activity,96*unit,19.2f*unit,chinese);information.setVisibility(View.GONE);
             information.onLanded(()->{if(state==State.ACTIVE&&settings!=null&&settings.flipping()&&settings.flipSound&&allowed()&&flipSound!=null)flipSound.play();});
             root.addView(information,new FrameLayout.LayoutParams(-1,-1));
         }
@@ -409,7 +410,8 @@ final class ScreensaverController {
         if(state!=State.OFF&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){exit();return true;}return false;
     }
     boolean showing(){return state!=State.OFF;}
-    void weatherChanged(WeatherData value){weatherData=value;if(state==State.ACTIVE)render(System.currentTimeMillis());}
+    void weatherChanged(WeatherData value){weatherData=value;if(state==State.ACTIVE||state==State.ENTERING)render(System.currentTimeMillis());}
+    void forecastChanged(){if(state==State.ACTIVE||state==State.ENTERING)render(System.currentTimeMillis());}
     void clockTick(){
         if(state!=State.ACTIVE)return;
         long now=System.currentTimeMillis();
@@ -438,8 +440,9 @@ final class ScreensaverController {
         ScreensaverSettings displayed=emptyMovieWall?settings.content(ScreensaverSettings.CLOCK):settings;
         information.setBackgroundColor(displayed.clockOnly()?0xff000000:Color.TRANSPARENT);
         boolean visible=weatherData!=null&&weatherData.usable(now);
+        WeatherForecast forecast=visible?weatherStore.forecast(weatherData,now):null;
         refreshQuote(false);
-        information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"");
+        information.show(displayed,now,visible?weatherData:null,forecast);
     }
     void destroy(){pause();if(movieWall!=null)movieWall.removeListener(movieWallChanged);if(wall!=null)wall.destroy();destroyed=true;if(flipSound!=null)flipSound.destroy();activity.unregisterReceiver(screen);main.removeCallbacksAndMessages(null);}
 }

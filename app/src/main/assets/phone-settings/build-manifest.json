@@ -72,10 +72,10 @@
     "src/operationResults.ts": "8e6273ef273eddf6c5afbfeb0b7d959da832ba30d168331c672ae6ccbec42de5",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
     "src/presentation.ts": "dc4adb86615872137ee18efab3e473f40428e559aae981188e9aaa8e22c7f730",
-    "src/preview.tsx": "7d82732e1aea863e0579a72fc5b952f7c540967360e41c901754915e8f31659c",
+    "src/preview.tsx": "016436e4e8e877c954d195a5a0489328022d10e9bb266e39a67c0834c3f21240",
     "src/quickRules.ts": "40031e0c55d33f39b5025e533a23d831dc0ba67c6971457716c95c44b7e30075",
     "src/settingsNavigation.ts": "1a32af81ebe8b1c7c3c37645ddd85a70aa1faeea4be2a55835301eb52b6b965a",
-    "src/styles.css": "929d7fc90f1e12529acd34b4fee16d34977a882ca9628b24decd4a68391cf359",
+    "src/styles.css": "ab11bc324be3f03f4ad8fa1b98f4d32ab32c6da6e1e8644ba5b30c9ee4ef40c0",
     "src/widgets.tsx": "578a8eff875362b5f5fbf6b902e34c3bab75120a3aabf1a9e07ef09cb4cf9300",
     "public/assets/qq-group.webp": "97ba852c69c1695d172cc8e69ba6c81445e9a79905afd924cc705583f04cc5ef",
     "public/assets/quiettv-assistant-launcher.png": "02f0acd31cd292c1522a2d8abe3fbbd54d1a9c3cfe37ebb2ced6f96c706b9b3b",
@@ -87,7 +87,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "4ab27f20498f326d6d64cdfd1a5bdcf9b0b04b8e007b5b135c604d743bbb698c",
+    "app.js": "f4a4485aa69752ace65d54cc844031899fbcb7d8699ecc5d85b850a2288277df",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-bridge.webp": "9893765d97db6e3cefaa9a58da4fd3ab47239b2f57912abb37c5023b902ba72c",
     "assets/holiday-cake.webp": "e8650c2a177e1dd3c7f86794ba41ad55325bb501ed6d3bb667fa9bcbc31b6352",
@@ -121,7 +121,7 @@
     "assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "index.html": "54f5d26ac41eff580c0385419293f2b62a77a0ea9210eb23f21a713c89657b03",
     "release-notes.txt": "7cfc5fd8a95f165c49fb11039739265426c6102b59b8de3eafd99e55f3937941",
-    "styles.css": "de3cf5344f187ad3bfcc78ef84176eab0add7edb5edfcec700306365822c1dc2",
+    "styles.css": "3c96a10ab31de715c8ac21f129b9ec207b27aabdcace35fdcdc1a448bffe9c49",
     "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
 }

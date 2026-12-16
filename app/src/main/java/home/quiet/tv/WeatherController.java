@@ -25,7 +25,7 @@ final class WeatherController {
     private final BroadcastReceiver network=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(connected())refresh(false);}};
     private WeatherData data;
     private Future<?> request,forecastRequest;
-    private Runnable forecastChanged;
+    private Runnable forecastChanged,screensaverForecastChanged;
     private int forecastGeneration;
     private long nextForecastAttempt;
     private DiagnosticOperation diagnostic;
@@ -51,8 +51,10 @@ final class WeatherController {
     }
     void destroy(){pause();worker.shutdownNow();}
     private boolean needed(){return store.enabled()||screensaverWeather||wallpaperWeather;}
-    void screensaverWeather(boolean enabled){
-        if(screensaverWeather==enabled)return;screensaverWeather=enabled;
+    void screensaverWeather(boolean enabled,Runnable onForecast){
+        screensaverForecastChanged=enabled?onForecast:null;
+        if(screensaverWeather==enabled)return;
+        screensaverWeather=enabled;
         if(needed()){render();refresh(false);}else{main.removeCallbacks(refresh);cancel();render();}
     }
     void wallpaperWeather(boolean enabled,Runnable onForecast){
@@ -120,7 +122,7 @@ final class WeatherController {
         client.cancel();
     }
     private void updateForecast(WeatherData current){
-        if(!active||forecastChanged==null||loading||current==null||forecastRequest!=null||
+        if(!active||(forecastChanged==null&&screensaverForecastChanged==null)||loading||current==null||forecastRequest!=null||
                 SystemClock.elapsedRealtime()<nextForecastAttempt)return;
         long now=System.currentTimeMillis();
         WeatherForecast saved=store.forecast(current,now);
@@ -136,13 +138,14 @@ final class WeatherController {
             main.post(()->{
                 if(attempt!=forecastGeneration)return;
                 forecastRequest=null;
-                if(!accept(version,selected)||forecastChanged==null||current!=data)return;
+                if(!accept(version,selected)||(forecastChanged==null&&screensaverForecastChanged==null)||current!=data)return;
                 if(pair==null){
                     nextForecastAttempt=SystemClock.elapsedRealtime()+5*60*1000L;
                     return;
                 }
                 store.saveForecast(current,pair);
-                forecastChanged.run();
+                if(forecastChanged!=null)forecastChanged.run();
+                if(screensaverForecastChanged!=null)screensaverForecastChanged.run();
             });
         });
     }

@@ -14,16 +14,17 @@ import java.util.*;
 final class HomeHeaderView extends FrameLayout {
     private static final float CLASSIC_INFORMATION_LEFT=24;
     static final float RIGHT_BUTTON_MARGIN = 24f;
-    final TextView greeting,weather,clock,date;
+    final TextView greeting,clock,date;
     final LinearLayout timeRow;
     final FrameLayout buttons;
     final ArrayList<TextView> pills=new ArrayList<>();
     final ArrayList<String> buttonIds=new ArrayList<>();
-    private final LinearLayout information,intro,greetingRow,dateColumn,weatherRow;
+    private final LinearLayout information,intro,greetingRow,dateColumn;
+    private final WeatherSummaryView weatherRow;
     private final FrameLayout clockHost;
     private final AnalogClockView analogClock;
     private String previewClockStyle;
-    private final TextView lunarDate,tomorrowPrefix,tomorrowWeather;
+    private final TextView lunarDate;
     private final GreetingAvatarView avatar;
     private final GreetingAvatarStore avatars;
     private final View divider;
@@ -78,13 +79,7 @@ final class HomeHeaderView extends FrameLayout {
         greetingRow=new LinearLayout(context);greetingRow.setGravity(Gravity.CENTER_VERTICAL);greetingRow.setFocusable(false);
         avatar=new GreetingAvatarView(context);greetingRow.addView(avatar,new LinearLayout.LayoutParams(px(28),px(28)));
         greetingRow.addView(greeting,new LinearLayout.LayoutParams(-2,-1));
-        weather=text("",14,400,UiPalette.TEXT);weather.setCompoundDrawablePadding(px(6));
-        weatherRow=new LinearLayout(context);weatherRow.setGravity(Gravity.CENTER_VERTICAL);
-        weatherRow.addView(weather,new LinearLayout.LayoutParams(-2,-1));
-        tomorrowPrefix=text(tr("明天","Tomorrow"),14,400,UiPalette.TEXT);
-        LinearLayout.LayoutParams tomorrowPrefixPosition=new LinearLayout.LayoutParams(-2,-1);tomorrowPrefixPosition.leftMargin=px(10);tomorrowPrefixPosition.rightMargin=px(5);weatherRow.addView(tomorrowPrefix,tomorrowPrefixPosition);
-        tomorrowWeather=text("",14,400,UiPalette.TEXT);tomorrowWeather.setCompoundDrawablePadding(px(5));
-        weatherRow.addView(tomorrowWeather,new LinearLayout.LayoutParams(0,-1,1));
+        weatherRow=new WeatherSummaryView(context,unit,chinese,chinese?Typeface.create("sans-serif",Typeface.NORMAL):typeface);
         clock=text("",50,500,UiPalette.TEXT);
         clock.setTypeface(outfitTypeface(context));
         if(Build.VERSION.SDK_INT>=26)clock.setFontVariationSettings("'wght' 500");
@@ -105,7 +100,7 @@ final class HomeHeaderView extends FrameLayout {
         }
         movie=new LinearLayout(context);movie.setOrientation(LinearLayout.VERTICAL);movie.setFocusable(false);movie.setVisibility(GONE);place(movie,360,-2,CLASSIC_INFORMATION_LEFT,148);
         movieTitle=text("",24,500,UiPalette.TEXT);movieTitle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);movieSummary=text("",14,400,UiPalette.TEXT);movieSummary.setSingleLine(false);movieSummary.setMaxLines(3);movieSummary.setLineSpacing(px(3),1);movieSummary.setGravity(Gravity.START|Gravity.TOP);
-        for(TextView value:new TextView[]{greeting,weather,date,lunarDate,tomorrowPrefix,tomorrowWeather,movieTitle,movieSummary}){
+        for(TextView value:new TextView[]{greeting,date,lunarDate,movieTitle,movieSummary}){
             value.setShadowLayer(2.25f*unit,0,unit,UiPalette.INK);
         }
         clock.setShadowLayer(3.25f*unit,0,unit,UiPalette.INK);
@@ -125,7 +120,8 @@ final class HomeHeaderView extends FrameLayout {
         boolean bright=luminance>=.62f;
         if(bright==brightWallpaper)return;
         brightWallpaper=bright;
-        for(TextView text:new TextView[]{greeting,weather,date,lunarDate,tomorrowPrefix,tomorrowWeather})
+        weatherRow.shadow(bright?4f:2.25f,1f,bright?0xff000000:UiPalette.INK);
+        for(TextView text:new TextView[]{greeting,date,lunarDate})
             text.setShadowLayer((bright?4f:2.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
         clock.setShadowLayer((bright?5f:3.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
     }
@@ -191,24 +187,6 @@ final class HomeHeaderView extends FrameLayout {
     }
     private void detach(View v){if(v.getParent()!=null)((android.view.ViewGroup)v.getParent()).removeView(v);}
     private void add(LinearLayout parent,View v,int width,int height,int top){detach(v);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:px(width),height<0?height:px(height));p.topMargin=px(top);parent.addView(v,p);}
-    private void renderWeather(WeatherForecast forecast){
-        if(weatherData==null){
-            weather.setText("");weather.setCompoundDrawables(null,null,null,null);
-        }else{
-            WeatherIcon icon=new WeatherIcon(weatherData.icon);icon.setBounds(0,0,px(18),px(18));
-            weather.setCompoundDrawables(icon,null,null,null);
-            weather.setText(weatherData.description+"  "+weatherData.temperatureText());
-        }
-        WeatherForecast.Day tomorrow=forecast==null?null:forecast.tomorrow;
-        tomorrowPrefix.setVisibility(tomorrow==null?GONE:VISIBLE);
-        tomorrowWeather.setVisibility(tomorrow==null?GONE:VISIBLE);
-        if(tomorrow==null){tomorrowWeather.setText("");tomorrowWeather.setCompoundDrawables(null,null,null,null);}
-        else{
-            WeatherIcon icon=new WeatherIcon(tomorrow.icon);icon.setBounds(0,0,px(18),px(18));
-            tomorrowWeather.setCompoundDrawables(icon,null,null,null);
-            tomorrowWeather.setText(tomorrow.condition+"  "+tomorrow.range());
-        }
-    }
     void previewClockStyle(String value){previewClockStyle=value;}
     // Return 960-wide logical coordinates for both HOME and the scaled settings preview.
     float greetingTop(){return information.getVisibility()==VISIBLE?Math.max(66,information.getBottom()/unit+4):66;}
@@ -261,11 +239,11 @@ final class HomeHeaderView extends FrameLayout {
             arranged=arrangement;
         }
         information.setGravity((gallery?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.TOP);
-        for(TextView v:new TextView[]{greeting,clock,date,lunarDate,weather,tomorrowPrefix,tomorrowWeather})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        for(TextView v:new TextView[]{greeting,clock,date,lunarDate})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
         clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
         lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?13:12));
-        greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowPrefix.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowWeather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
+        greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weatherRow.textSize(gallery?15:14);
         UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);
         FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)information.getLayoutParams();int width=px(gallery?538:510),left=px(gallery?211:CLASSIC_INFORMATION_LEFT);
         float galleryTop=galleryMovie?8+galleryOffset:settings.showTime()?(analog?24:75):97;
@@ -274,7 +252,7 @@ final class HomeHeaderView extends FrameLayout {
         if(ip.width!=width||ip.leftMargin!=left||ip.topMargin!=top){ip.width=width;ip.leftMargin=left;ip.topMargin=top;information.setLayoutParams(ip);}
         boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherVisible=weatherAvailable&&weatherSelected;
         boolean lunarVisible=showDate&&settings.showLunarDate()&&!weatherSelected&&lunarDate.length()>0;
-        renderWeather(forecast);
+        weatherRow.show(weatherData,forecast);
         greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clockHost.setVisibility(showTime?VISIBLE:GONE);clock.setVisibility(analog?GONE:VISIBLE);analogClock.setVisibility(analog?VISIBLE:GONE);analogClock.style(style);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
         avatar.show(settings.avatarEnabled()?avatars.existing(settings.avatarFile()):null,settings.avatarEnabled());
         boolean hasAvatar=avatar.getVisibility()==VISIBLE,hasGreeting=settings.greetingEnabled()||hasAvatar;

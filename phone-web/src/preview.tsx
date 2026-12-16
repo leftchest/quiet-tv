@@ -84,6 +84,12 @@ function WeatherGlyph({code}:{code:string}){
         :value>=300?<path d="M7 18l-2 4m7-4-2 4m7-4-2 4"/>:null}</>}
   </svg>;
 }
+function WeatherLine({condition,temperature,icon,tomorrow}:{condition:string;temperature:string;icon:string;tomorrow?:ForecastDay}){
+  return <div className="tv-weather-row" role="group" aria-label={tomorrow?'当前和明天天气':'当前天气'}>
+    <span className="tv-weather"><WeatherGlyph code={icon}/><span>{condition}  {temperature}</span></span>
+    {tomorrow&&<><span className="tv-tomorrow-prefix">明天</span><span className="tv-tomorrow"><WeatherGlyph code={tomorrow.icon}/><span className="tv-tomorrow-text">{`${tomorrow.condition}  ${tomorrow.low}°C - ${tomorrow.high}°C`}</span></span></>}
+  </div>;
+}
 export function Preview({client,page,suspended=false,children}:{client:PhoneClient;page:string;suspended?:boolean;children?:React.ReactNode}){
   const [problem,setProblem]=useState(''),[retry,setRetry]=useState(0);const [,tick]=useState(0);
   const v=client.values();
@@ -161,10 +167,7 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
         <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
           {v.showDate&&<span className="tv-date">{date}</span>}
           {v.showDate&&lunar&&<span className="tv-lunar-date">{lunar}</span>}
-          {showWeather&&<div className="tv-weather-row" role="group" aria-label={tomorrow?'当前和明天天气':'当前天气'}>
-            <span className="tv-weather"><WeatherGlyph code={String(v.weatherIcon||'')}/><span>{String(v.weatherCondition)}  {String(v.weatherTemperature)}</span></span>
-            {tomorrow&&<><span className="tv-tomorrow-prefix">明天</span><span className="tv-tomorrow"><WeatherGlyph code={tomorrow.icon}/><span className="tv-tomorrow-text">{`${tomorrow.condition}  ${tomorrow.low}°C - ${tomorrow.high}°C`}</span></span></>}
-          </div>}
+          {showWeather&&<WeatherLine condition={String(v.weatherCondition)} temperature={String(v.weatherTemperature)} icon={String(v.weatherIcon||'')} tomorrow={tomorrow}/>}
         </span>}</div>
         {quote&&<Quote quote={quote}/>}
       </div>
@@ -233,6 +236,9 @@ export function SaverPreview({client,suspended=false}:{client:PhoneClient;suspen
     }catch{return null;}
   },[zone]);
   const now=Date.now()+offset;
+  const showWeather=!!v.saverWeather&&v.weatherPreviewAvailable!==false&&!!v.weatherCondition&&!!v.weatherTemperature;
+  const forecast=showWeather?v.forecast as ForecastPair|undefined:undefined;
+  const tomorrow=forecast&&forecast.start<=now&&now<forecast.end&&now-forecast.fetchedAt<6*3600000?forecast.tomorrow:undefined;
   const parts=formatter?.formatToParts(now);
   const part=(name:Intl.DateTimeFormatPartTypes)=>parts?.find(p=>p.type===name)?.value||'';
   const dateKey=parts?`${part('year')}-${part('month')}-${part('day')}`:'';
@@ -260,8 +266,8 @@ export function SaverPreview({client,suspended=false}:{client:PhoneClient;suspen
         className={`saver-information saver-${position}${layout.composed&&position==='center'?' saver-weather-under-clock':''}`} key={position}>
         {!flipping&&(!layout.composed||!parts)&&(!!v.saverClock||clockOnly)&&(v.saverClockPosition||'center')===position&&
           <strong className={layout.seconds?'saver-time-seconds':undefined}>{timeLabel}</strong>}
-        {!!v.saverWeather&&!!v.weatherText&&(v.saverWeatherPosition||'bottom-left')===position&&
-          <span className="saver-weather">{String(v.weatherText)}</span>}
+        {showWeather&&(v.saverWeatherPosition||'bottom-left')===position&&
+          <WeatherLine condition={String(v.weatherCondition)} temperature={String(v.weatherTemperature)} icon={String(v.weatherIcon||'')} tomorrow={tomorrow}/>}
       </div>)}
     </div>
     {quote&&<div className="tv-saver-quote"><Quote quote={quote}/></div>}

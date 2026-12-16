@@ -394,7 +394,7 @@ html[data-settings-navigation=push]::view-transition-new(settings-page) {
 .preview-status{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--muted);text-align:center}
 .preview-status .text-action{flex:none;min-height:44px}
 .saver-preview{height:auto;aspect-ratio:16/9;background:#000}
-.saver-preview .saver-information{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1.04cqw;width:max-content;max-width:84%;color:#fff;text-shadow:var(--wallpaper-text-shadow)}
+.saver-preview .saver-information{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1.04cqw;width:max-content;max-width:92%;color:#fff;text-shadow:var(--wallpaper-text-shadow)}
 .saver-preview .saver-top-left{left:8%;top:8%}
 .saver-preview .saver-top-right{right:8%;top:8%;align-items:flex-end}
 .saver-preview .saver-center{left:50%;top:50%;transform:translate(-50%,-50%);align-items:center}
@@ -406,7 +406,6 @@ html[data-settings-navigation=push]::view-transition-new(settings-page) {
 .saver-preview .saver-information .saver-time-seconds{font-variant-numeric:tabular-nums}
 .saver-preview .saver-weather-under-clock{top:auto;bottom:8%;transform:translateX(-50%)}
 
-.saver-preview .saver-information .saver-weather{position:static;max-width:100%;font-size:3.5cqw;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .weather-attribution{white-space:pre-line;overflow-wrap:anywhere}
 .section-heading .text-action{min-height:44px}
 
