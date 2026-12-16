@@ -75,33 +75,7 @@ final class DesktopWallpaperControls {
     private void build(){
         boolean capable=WeatherWallpaperMode.supported(ui);String[] values=capable?new String[]{"fixed","rotation","daily","weather"}:new String[]{"fixed","rotation","daily"};String[] names=capable?new String[]{tr("固定一张","Fixed wallpaper"),tr("自动轮换","Automatic rotation"),tr("每日更新","Daily update"),tr("随天气变化","Follow weather")}:new String[]{tr("固定一张","Fixed wallpaper"),tr("自动轮换","Automatic rotation"),tr("每日更新","Daily update")};
         modeChoice=new DisplayAppearanceChoice(ui,"wall-mode",tr("切换方式","Switching mode"),values,names,new DisplayAppearanceChoice.Access(){public String read(){return mode;}public void save(String value)throws IOException{if(busy){++generation;busy=false;daily.cancel();}if(value.equals("weather")&&!WeatherWallpaperMode.ready(ui)){OptionalComponentsUi.missing(ui);return;}mode(value);apply();}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){focusedMode=String.valueOf(value);scene();}public void clear(String key){focusedMode="";scene();}},rewired).twoColumns().errors(this::error);group.addView(modeChoice);
-        if(WallpaperGpuSupport.available(ui)){
-            component=row(OptionalComponentsUi.title(ui,"weather"),"wall-weather-component",()->ui.componentSettings("weather"));
-            component.tail("arrow");
-        }
-        if(ComponentRepository.get(ui).reason(WEATHER_STATIC).isEmpty()){
-            staticComponent=row(OptionalComponentsUi.title(ui,WEATHER_STATIC),"wall-static-weather-component",()->ui.componentSettings(WEATHER_STATIC));
-            staticComponent.tail("arrow");
-        }
         choose=row(tr("选择壁纸","Choose wallpaper"),"wall-picker",()->{expanded=!expanded;if(expanded)media.render();refresh();scene();});choose.tail("arrow");
-        weatherSummary=ui.row();weatherSummary.setGravity(Gravity.CENTER_VERTICAL);weatherSummary.setPadding(ui.px(13.44f),ui.px(10.56f),ui.px(13.44f),ui.px(10.56f));ImageView weatherIcon=new ImageView(ui);weatherIcon.setImageDrawable(new QuickControlIcon("cloud-sun"));LinearLayout.LayoutParams iconPosition=new LinearLayout.LayoutParams(ui.px(18),ui.px(18));iconPosition.rightMargin=ui.px(9.6f);weatherSummary.addView(weatherIcon,iconPosition);LinearLayout weatherCopy=ui.column();summary=ui.label("",14);QuickControlPreviewView.type(summary,19.2f,26.88f,ui.unit,UiPalette.TEXT);QuickControlPreviewView.weight(summary,500);weatherCopy.addView(summary);summaryDetail=ui.muted("",10);QuickControlPreviewView.type(summaryDetail,13.056f,20.8896f,ui.unit,UiPalette.SECONDARY);LinearLayout.LayoutParams detailPosition=new LinearLayout.LayoutParams(-1,-2);detailPosition.topMargin=ui.px(2.4f);weatherCopy.addView(summaryDetail,detailPosition);weatherSummary.addView(weatherCopy,new LinearLayout.LayoutParams(0,-2,1));group.addView(weatherSummary);
-        qualityChoice=new DisplayAppearanceChoice(ui,"wall-weather-quality",tr("天气画质上限","Weather quality limit"),
-                WeatherPerformance.MODES,ui.chinese()?WeatherPerformance.LABELS:new String[]{"Auto","Smooth","Standard","HD","Ultra HD"},
-                new DisplayAppearanceChoice.Access(){
-                    public String read(){return store.weatherQuality();}
-                    public void save(String value)throws IOException{store.weatherQuality(value);scene();ui.refreshBackdrop();}
-                },false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired)
-                .solidSelection().twoColumns().errors(this::error);
-        group.addView(qualityChoice);
-        dayNight=row(tr("随昼夜变化","Follow day and night"),"wall-day-night",()->{followDayNight=!followDayNight;touched=true;refresh();scene();apply();});
-        sharedWeather=row(tr("天气设置","Weather settings"),"wall-weather-settings",weatherEditor::showDetails);sharedWeather.tail("arrow");
-        lowNote=note(tr("此设备不支持天气动态效果，保留静态背景","Weather effects are unavailable on this device. Static backgrounds remain available."));group.addView(lowNote);
-        sourceChoice=new DisplayAppearanceChoice(ui,"wall-daily-source",tr("图片来源","Image source"),new String[]{WallpaperCatalog.BING,WallpaperCatalog.MICROSOFT,WallpaperCatalog.MOVIE},new String[]{tr("必应","Bing"),tr("微软壁纸","Microsoft wallpapers"),tr("每日电影","Daily movie")},new DisplayAppearanceChoice.Access(){public String read(){return DailyWallpaperLoader.source(store.snapshot());}public void save(String source)throws IOException{if(!store.dailyPending().isEmpty())throw new IOException(tr("正在获取壁纸，请稍候","Getting wallpaper. Please wait"));if(!source.equals(read()))switchSource(source);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired).solidSelection().twoColumns().errors(this::error);group.addView(sourceChoice);
-        dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
-        movieInfo=row(tr("显示影片信息","Show movie information"),"wall-movie-info",()->saveHomeContent(DesktopSettingsStore.MOVIE_INFO,!movieInfo.checked()));
-        forecast=row(tr("显示预报卡片","Show forecast card"),"wall-forecast",()->saveHomeContent(DesktopSettingsStore.FORECAST,!forecast.checked()));
-        homeQuote=row(tr("显示每日格言","Show daily quote"),"wall-home-quote",()->saveHomeContent(DailyQuote.HOME,!homeQuote.checked()));
-        for(DesktopSettingsRow arrow:new DesktopSettingsRow[]{choose,sharedWeather,dailyDetails})arrow.getLayoutParams().height=ui.px(44.72f);
         group.addView(media.library);
         intervalRow=row(tr("轮换间隔","Rotation interval"),"appearance-wall-interval",()->{
             intervalOpen=!intervalOpen;
@@ -118,7 +92,23 @@ final class DesktopWallpaperControls {
             }else if(apply(false,seconds)){intervalEditor.reset(currentSeconds());PhoneSettingsSession.get(ui).configurationChanged();}
         },rewired);
         group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
-        rotationNote=note("");group.addView(rotationNote);sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});
+        sourceChoice=new DisplayAppearanceChoice(ui,"wall-daily-source",tr("图片来源","Image source"),new String[]{WallpaperCatalog.BING,WallpaperCatalog.MICROSOFT,WallpaperCatalog.MOVIE},new String[]{tr("必应","Bing"),tr("微软壁纸","Microsoft wallpapers"),tr("每日电影","Daily movie")},new DisplayAppearanceChoice.Access(){public String read(){return DailyWallpaperLoader.source(store.snapshot());}public void save(String source)throws IOException{if(!store.dailyPending().isEmpty())throw new IOException(tr("正在获取壁纸，请稍候","Getting wallpaper. Please wait"));if(!source.equals(read()))switchSource(source);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired).solidSelection().twoColumns().errors(this::error);group.addView(sourceChoice);
+        movieInfo=row(tr("显示影片信息","Show movie information"),"wall-movie-info",()->saveHomeContent(DesktopSettingsStore.MOVIE_INFO,!movieInfo.checked()));
+        dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
+        weatherSummary=ui.row();weatherSummary.setGravity(Gravity.CENTER_VERTICAL);weatherSummary.setPadding(ui.px(13.44f),ui.px(10.56f),ui.px(13.44f),ui.px(10.56f));ImageView weatherIcon=new ImageView(ui);weatherIcon.setImageDrawable(new QuickControlIcon("cloud-sun"));LinearLayout.LayoutParams iconPosition=new LinearLayout.LayoutParams(ui.px(18),ui.px(18));iconPosition.rightMargin=ui.px(9.6f);weatherSummary.addView(weatherIcon,iconPosition);LinearLayout weatherCopy=ui.column();summary=ui.label("",14);QuickControlPreviewView.type(summary,19.2f,26.88f,ui.unit,UiPalette.TEXT);QuickControlPreviewView.weight(summary,500);weatherCopy.addView(summary);summaryDetail=ui.muted("",10);QuickControlPreviewView.type(summaryDetail,13.056f,20.8896f,ui.unit,UiPalette.SECONDARY);LinearLayout.LayoutParams detailPosition=new LinearLayout.LayoutParams(-1,-2);detailPosition.topMargin=ui.px(2.4f);weatherCopy.addView(summaryDetail,detailPosition);weatherSummary.addView(weatherCopy,new LinearLayout.LayoutParams(0,-2,1));group.addView(weatherSummary);
+        qualityChoice=new DisplayAppearanceChoice(ui,"wall-weather-quality",tr("天气画质上限","Weather quality limit"),
+                WeatherPerformance.MODES,ui.chinese()?WeatherPerformance.LABELS:new String[]{"Auto","Smooth","Standard","HD","Ultra HD"},
+                new DisplayAppearanceChoice.Access(){
+                    public String read(){return store.weatherQuality();}
+                    public void save(String value)throws IOException{store.weatherQuality(value);scene();ui.refreshBackdrop();}
+                },false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired)
+                .solidSelection().twoColumns().errors(this::error);
+        group.addView(qualityChoice);
+        dayNight=row(tr("随昼夜变化","Follow day and night"),"wall-day-night",()->{followDayNight=!followDayNight;touched=true;refresh();scene();apply();});
+        sharedWeather=row(tr("天气设置","Weather settings"),"wall-weather-settings",weatherEditor::showDetails);sharedWeather.tail("arrow");
+        forecast=row(tr("显示预报卡片","Show forecast card"),"wall-forecast",()->saveHomeContent(DesktopSettingsStore.FORECAST,!forecast.checked()));
+        rotationNote=note("");group.addView(rotationNote);
+        sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});
         String volumeTitle=tr("壁纸音量","Wallpaper volume");
         volume=row(volumeTitle,"wall-volume",()->VideoVolumeDialog.show(ui,ui.unit,ui.chinese(),volumeTitle,store.snapshot().volume,
                 (canvas,paint)->ui.drawSheetBackdrop(canvas),ui::filterSheetBackdrop,level->{
@@ -127,6 +117,17 @@ final class DesktopWallpaperControls {
                     scene();
                     PhoneSettingsSession.get(ui).configurationChanged();
                 }));
+        lowNote=note(tr("此设备不支持天气动态效果，保留静态背景","Weather effects are unavailable on this device. Static backgrounds remain available."));group.addView(lowNote);
+        homeQuote=row(tr("显示每日格言","Show daily quote"),"wall-home-quote",()->saveHomeContent(DailyQuote.HOME,!homeQuote.checked()));
+        for(DesktopSettingsRow arrow:new DesktopSettingsRow[]{choose,sharedWeather,dailyDetails})arrow.getLayoutParams().height=ui.px(44.72f);
+        if(WallpaperGpuSupport.available(ui)){
+            component=row(OptionalComponentsUi.title(ui,"weather"),"wall-weather-component",()->ui.componentSettings("weather"));
+            component.tail("arrow");
+        }
+        if(ComponentRepository.get(ui).reason(WEATHER_STATIC).isEmpty()){
+            staticComponent=row(OptionalComponentsUi.title(ui,WEATHER_STATIC),"wall-static-weather-component",()->ui.componentSettings(WEATHER_STATIC));
+            staticComponent.tail("arrow");
+        }
         refresh();
     }
     private boolean video(){WallpaperCatalog.Entry entry=store.snapshot().find(candidate);return entry!=null&&entry.video();}
@@ -193,21 +194,11 @@ final class DesktopWallpaperControls {
     private void scene(){String shownMode=focusedMode.isEmpty()?mode:focusedMode;if(shownMode.equals("weather")&&!WeatherWallpaperMode.ready(ui))shownMode="fixed";String id=shownMode.equals("daily")?WallpaperCatalog.DAILY:shownMode.equals("weather")?staticFallback(store.snapshot(),candidate):candidate;boolean rotating=shownMode.equals("rotation");preview.show(id,shownMode.equals("weather"),followDayNight,!store.snapshot().sound||rotating||shownMode.equals("weather"),error);}
     DesktopMediaLibrary library(){return media;}
     boolean fadeVisible(){return "rotation".equals(mode)||"daily".equals(mode);}
-    void insertBeforeWeatherComponent(View view){
+    void insertFadeBeforeRotationNote(View view){
         if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
-        View anchor=component!=null?component:staticComponent!=null?staticComponent:choose;
-        int index=anchor==null?group.getChildCount():Math.max(0,group.indexOfChild(anchor));
+        int index=rotationNote==null?-1:group.indexOfChild(rotationNote);
+        if(index<0)index=group.getChildCount();
         group.addView(view,index,new LinearLayout.LayoutParams(-1,ui.px(42)));
-    }
-    void moveIntervalAbove(View view){
-        int index=group.indexOfChild(view);
-        if(index<0)return;
-        for(View row:new View[]{intervalRow,intervalEditor}){
-            if(row==null)continue;
-            ViewGroup.LayoutParams params=row.getLayoutParams();
-            group.removeView(row);
-            if(params==null)group.addView(row,index++);else group.addView(row,index++,params);
-        }
     }
     void focusModeChoice(){if(modeChoice!=null)modeChoice.focusTrigger();}
     void rotationApplied(){

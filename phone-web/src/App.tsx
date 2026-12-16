@@ -67,7 +67,7 @@ function positionTabIndicator(carousel:HTMLElement|null|undefined){
   if(button.left<start)carousel.scrollLeft+=button.left-start;
   else if(button.right>end)carousel.scrollLeft+=button.right-end;
 }
-const home=['homeBlurMode','homeBlur','homeBrightness','homeFade'],second=['secondBlur','secondBrightness','secondFade'];
+const home=['homeBlurMode','homeBlur','homeBrightness','homeFade'],second=['secondFade','secondBlur','secondBrightness'];
 const dockFields=['dockScale','dockMagnify','dockMagnification'];
 const BUILTIN_WALLPAPER='yosemite-valley';
 type Theme='system'|'light'|'dark';
@@ -508,23 +508,23 @@ export function App(){
     if(!clock.largeDate)clockFields.push('saverSeconds');
     return <><Group>
       {inlineControls(['idle','saverDoubleOk','saverContent'])}
-      {clock.digital&&inlineControls(clockFields)}
-      {v.saverContent==='flip-clock'&&inlineControls(['saverFlipSeconds','saverFlipSound'])}
       {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia==='blank'?'空白背景':metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
       {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
         value={rotationLabel(v.saverImageSeconds)} navigate onClick={()=>choose('saverImageSeconds')}/>}
       {v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
+      {v.saverContent==='flip-clock'&&inlineControls(['saverFlipSeconds','saverFlipSound'])}
+      {clock.digital&&inlineControls(clockFields)}
       {v.saverContent==='movie-wall'&&<Row title="电影海报来源" icon="ImageIcon"
         value={movies.busy?'正在同步':movies.ids.length?`已缓存 ${movies.ids.length} 张`:movies.connected?'选择媒体库':'选择来源'}
         navigate onClick={()=>open({kind:'movie-wall-source',title:'电影海报来源'},true)}/>}
       {wall&&<Row title="壁纸素材" icon="ImageIcon" value={count?`${count} 张  ${columns} × ${rows}`:'上传静态壁纸'} navigate disabled={!!upload} onClick={()=>pickFile('wallpaper','wall')}/>}
       {!clockOnly&&inlineControls(['saverClock'])}
       {v.saverContent!=='flip-clock'&&!clock.composed&&(v.saverClock||clockOnly)&&inlineControls(['saverClockPosition'])}
-      {inlineControls(['saverWeather'])}
-      {v.saverWeather&&inlineControls(['saverWeatherPosition'])}
       {metadata?.fields.saverSound&&!metadata.fields.saverSound.disabledReason&&inlineControls(['saverSound'])}
       {metadata?.fields.saverVolume&&!metadata.fields.saverSound?.disabledReason&&v.saverSound&&inlineControls(['saverVolume'])}
       {!clock.digital&&metadata?.fields.showScreensaverQuote&&inlineControls(['showScreensaverQuote'])}
+      {inlineControls(['saverWeather'])}
+      {v.saverWeather&&inlineControls(['saverWeatherPosition'])}
     </Group>
     {actionExists('quick.run')&&<button type="button" className="primary-button saver-tv-preview-action" disabled={busy||!canWrite}
       onClick={()=>void perform('quick','run','screensaver')}>电视预览</button>}
@@ -564,34 +564,34 @@ export function App(){
             onClick={()=>pickFile('wallpaper','',true)}><Icon name="FolderIcon"/>从文件选择</button>
         </div>
         <Group>
+          {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
           <Row title="壁纸素材" icon="ImageIcon" value={mediaSummary} navigate
             onClick={()=>open({kind:'media',title:'壁纸素材'})}/>
-          {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-          {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
-            onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
           {v.wallMode==='rotation'&&rotationField&&<Row title={mixed?'图片轮换间隔':'轮换间隔'} icon="ReloadIcon"
             value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
             navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
-          {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
-          {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
           {v.wallMode==='daily'&&<>
             <DailyWallpaperSource client={client} disabled={busy}/>
             {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
             <Row title="当前图片详情" icon="ImageIcon"
               value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
               onClick={()=>open({kind:'daily',title:'当前图片详情'})}/>
+            <p className="section-note">每天更新，断网保留当前背景。</p>
           </>}
-          {v.wallMode==='weather'&&metadata?.fields.showForecast&&inlineControls(['showForecast'])}
+          {v.wallMode==='weather'&&<>
+            <WeatherSummary client={client}/>
+            {inlineControls(['dayNight'])}
+            {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
+            <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
+            {metadata?.fields.showForecast&&inlineControls(['showForecast'])}
+          </>}
+          {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
+          {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
+          {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
+            onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
           {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
         </Group>
-        {v.wallMode==='daily'&&<p className="section-note">每天更新，断网保留当前背景。</p>}
-        {v.wallMode==='weather'&&<Group>
-          <WeatherSummary client={client}/>
-          {inlineControls(['dayNight'])}
-          {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
-          <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
-        </Group>}
         <Group>
           <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
             navigate onClick={()=>fields('首页背景',home)}/>
@@ -1079,31 +1079,31 @@ export function App(){
     case 'wallpaper':return <>
       <Group>
         {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-        <WeatherComponentRow client={client} id="weather" onClick={()=>open({kind:'weather-component',id:'weather',title:'动态天气壁纸组件'},true)}/>
         {['fixed','rotation'].includes(String(v.wallMode))&&<Row title="选择壁纸" icon="ImageIcon"
           value={metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name} navigate
           onClick={()=>open({kind:'media',title:'壁纸素材'},true)}/>}
         {v.wallMode==='rotation'&&rotationField&&<Row title="轮换间隔" icon="ReloadIcon"
           value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
           navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
-        {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
-        {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
         {v.wallMode==='daily'&&<>
           <DailyWallpaperSource client={client} disabled={busy}/>
           {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
           <Row title="当前图片详情" icon="ImageIcon"
             value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
             onClick={()=>open({kind:'daily',title:'当前图片详情'},true)}/>
+          <p className="section-note">每天更新，断网保留当前背景。</p>
         </>}
+        {v.wallMode==='weather'&&<>
+          <WeatherSummary client={client}/>
+          {inlineControls(['dayNight'])}
+          {controls(['weatherQuality'])}
+          <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'},true)}/>
+        </>}
+        {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
+        {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
+        <WeatherComponentRow client={client} id="weather" onClick={()=>open({kind:'weather-component',id:'weather',title:'动态天气壁纸组件'},true)}/>
       </Group>
-      {v.wallMode==='daily'&&<p className="section-note">每天更新，断网保留当前背景。</p>}
-      {v.wallMode==='weather'&&<Group>
-        <WeatherSummary client={client}/>
-        {inlineControls(['dayNight'])}
-        {controls(['weatherQuality'])}
-        <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-          navigate onClick={()=>open({kind:'weather',title:'天气设置'},true)}/>
-      </Group>}
     </>;
     case 'media-rotation':
     case 'media':{

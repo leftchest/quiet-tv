@@ -259,8 +259,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         wallpaperControl(wallpaperGroup,false,"brightness");
         homeFade=wallpaperControl(wallpaperGroup,false,"fade");
         homeFadeRow=(View)homeFade.getParent();
-        wallControls.insertBeforeWeatherComponent(homeFadeRow);
-        wallControls.moveIntervalAbove(homeFadeRow);
+        wallControls.insertFadeBeforeRotationNote(homeFadeRow);
     }
     private void buildSaver(){
         saverControls=new ScreensaverDisplayControls(activity,saverGroup,mediaImport,this::showSaverPreview,this::wireDesktop);

@@ -58,16 +58,6 @@ final class ScreensaverDisplayControls {
         });
         group.addView(doubleOk,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保内容","Screensaver content"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{tr("跟随桌面","Follow desktop"),tr("自定义","Custom"),tr("翻页时钟","Flip clock"),tr("数字时间","Digital time"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
-        flipSeconds=toggle(tr("显示秒","Show seconds"),"saver-flip-seconds",current->current.flipSeconds(!current.flipShowSeconds));
-        flipSound=toggle(tr("翻页声音","Flip sound"),"saver-flip-sound",current->current.flipSound(!current.flipSound));
-        analog=toggle(tr("模拟时钟","Analog clock"),"saver-analog",current->current.clock(current.clock.analog(!current.clock.analog)));
-        analogStyle=clockChoice(true,bridge);
-        group.addView(analogStyle);
-        digitalLayout=clockChoice(false,bridge);
-        group.addView(digitalLayout);
-        calendar=toggle(tr("日历","Calendar"),"saver-calendar",current->current.clock(current.clock.calendar(!current.clock.calendar)));
-        lunar=toggle(tr("显示农历","Show lunar date"),"saver-lunar",current->current.clock(current.clock.lunar(!current.clock.lunar)));
-        seconds=toggle(tr("显示秒","Show seconds"),"saver-seconds",current->current.clock(current.clock.seconds(!current.clock.seconds)));
         choose=row(tr("选择屏保素材","Screensaver media"),"saver-media");choose.tail("arrow");choose.setOnClickListener(v->{expanded=!expanded;renderLibrary();refresh();scene();});group.addView(choose,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         materials=new DesktopMediaLibrary(ui,"screensaver",importer,new DesktopMediaLibrary.Actions(){public String selected(){return ScreensaverDisplayControls.this.selected();}public boolean select(String id){candidate=id;return apply();}public void imported(String id,boolean apply)throws IOException{ScreensaverDisplayControls.this.imported(id,apply);}public void removed(){candidate="";settings=store.current();refresh();scene();choose.requestFocusFromTouch();}},rewired);library=materials.library;group.addView(library);
         interval=row(tr("轮换间隔","Rotation interval"),"saver-rotation-interval");
@@ -122,6 +112,16 @@ final class ScreensaverDisplayControls {
         });
         fadeSlider.setOnFocusChangeListener((view,focused)->styleFade());
         group.addView(fadeRow,new LinearLayout.LayoutParams(-1,ui.px(42)));
+        flipSeconds=toggle(tr("显示秒","Show seconds"),"saver-flip-seconds",current->current.flipSeconds(!current.flipShowSeconds));
+        flipSound=toggle(tr("翻页声音","Flip sound"),"saver-flip-sound",current->current.flipSound(!current.flipSound));
+        analog=toggle(tr("模拟时钟","Analog clock"),"saver-analog",current->current.clock(current.clock.analog(!current.clock.analog)));
+        analogStyle=clockChoice(true,bridge);
+        group.addView(analogStyle);
+        digitalLayout=clockChoice(false,bridge);
+        group.addView(digitalLayout);
+        calendar=toggle(tr("日历","Calendar"),"saver-calendar",current->current.clock(current.clock.calendar(!current.clock.calendar)));
+        lunar=toggle(tr("显示农历","Show lunar date"),"saver-lunar",current->current.clock(current.clock.lunar(!current.clock.lunar)));
+        seconds=toggle(tr("显示秒","Show seconds"),"saver-seconds",current->current.clock(current.clock.seconds(!current.clock.seconds)));
         interval.setOnClickListener(v->{
             boolean open=intervalEditor.getVisibility()!=View.VISIBLE;
             if(open)intervalEditor.reset(settings.imageSeconds);
@@ -143,8 +143,6 @@ final class ScreensaverDisplayControls {
         group.addView(movieMedia,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         time=toggle(tr("显示时钟","Show clock"),"saver-clock",current->current.time(!current.showTime));
         timePosition=positionChoice(true,bridge);group.addView(timePosition);
-        weather=toggle(tr("显示天气","Show weather"),"saver-weather",current->current.weather(!current.showWeather));
-        weatherPosition=positionChoice(false,bridge);group.addView(weatherPosition);
         sound=row(tr("屏保声音","Screensaver sound"),"saver-sound");sound.setOnClickListener(v->{try{saveSettings(current->current.sound(!current.sound));PhoneSettingsSession.get(ui).configurationChanged();}catch(IOException error){ui.error(error.getMessage());}});group.addView(sound,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         String volumeTitle=tr("屏保音量","Screensaver volume");
         volume=row(volumeTitle,"saver-volume");
@@ -163,6 +161,8 @@ final class ScreensaverDisplayControls {
             }catch(IOException failure){ui.error(failure.getMessage());}
         });
         group.addView(quote,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
+        weather=toggle(tr("显示天气","Show weather"),"saver-weather",current->current.weather(!current.showWeather));
+        weatherPosition=positionChoice(false,bridge);group.addView(weatherPosition);
         refresh();
     }
     private DisplayAppearanceChoice positionChoice(boolean clock,DisplayAppearanceChoice.Preview bridge){return new DisplayAppearanceChoice(ui,clock?"saver-clock-position":"saver-weather-position",clock?tr("时钟位置","Clock position"):tr("天气位置","Weather position"),ScreensaverSettings.POSITIONS,new String[]{tr("左上角","Top left"),tr("右上角","Top right"),tr("居中","Center"),tr("左下角","Bottom left"),tr("右下角","Bottom right")},new DisplayAppearanceChoice.Access(){public String read(){return clock?settings.timePosition:settings.weatherPosition;}public void save(String value)throws IOException{saveSettings(current->clock?current.timePosition(value):current.weatherPosition(value));}},false,bridge,rewired).twoColumns();}
