@@ -209,6 +209,7 @@ final class ScreensaverDisplayControls {
     void refresh(){
         if(settings==null||choose==null)return;ScreensaverSettings current=store.current();if(current!=null)settings=current;
         boolean external=ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode);
+        externalStatus.setVisibility(external?View.VISIBLE:View.GONE);
         externalStatus.value(ExternalScreensaver.available(ui)?tr("已安装","Installed"):tr("未安装，选择时会提示","Not installed"));
         externalStatus.setAlpha(ExternalScreensaver.available(ui)?1f:.65f);
         boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(ui).longBackAction()));choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);if(custom&&expanded&&materials!=null)materials.syncCatalog();time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);

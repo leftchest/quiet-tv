@@ -43,7 +43,11 @@ final class ExternalScreensaver {
         if(requested<=0)return requested;
         int timeout=systemTimeoutMs(context);
         if(timeout<=0||requested*1000L<timeout)return requested;
-        return ScreensaverSettings.HALF_MINUTE*1000L<timeout?ScreensaverSettings.HALF_MINUTE:-1;
+        for(int i=ScreensaverSettings.IDLE_SECONDS.length-1;i>0;i--){
+            int seconds=ScreensaverSettings.IDLE_SECONDS[i];
+            if(seconds*1000L<timeout)return seconds;
+        }
+        return -1;
     }
 
     private static int systemTimeoutMs(Context context){

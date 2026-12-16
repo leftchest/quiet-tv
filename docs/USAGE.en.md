@@ -149,7 +149,7 @@ Standard and Android 4.x share configuration, state and input logic, with Media3
 
 The Screensaver mode list also provides Aerial Views. Install and enable [Aerial Views](https://github.com/theothernt/AerialViews) (`com.neilturner.aerialviews`) first; selecting the mode without it shows an installation prompt. Quiet TV starts Aerial Views through its public test activity when the desktop idle timeout, long Back action or quick control starts the screensaver. It does not change Dream settings, `screensaver_components` or the default Dream component.
 
-The desktop idle timeout must be shorter than Xiaomi's system screensaver timeout. Quiet TV changes an unsafe value to 30 seconds, or refuses the mode when no safe value is available. This mode is triggered only inside Quiet TV; exiting Aerial Views returns to the desktop. Keep `com.android.dreams.basic` enabled as the system Dream fallback. Keep the Xiaomi dynamic screensaver disabled.
+The desktop idle timeout must be shorter than Xiaomi's system screensaver timeout. Quiet TV changes an unsafe value to the longest available timeout below that limit, or refuses the mode when no safe value is available. This mode is triggered only inside Quiet TV; exiting Aerial Views returns to the desktop. Keep `com.android.dreams.basic` enabled as the system Dream fallback. Keep the Xiaomi dynamic screensaver disabled.
 
 ## Desktop settings
 
