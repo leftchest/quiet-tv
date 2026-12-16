@@ -131,16 +131,19 @@ final class ScreensaverController {
         stopRotation();
         ensureViews();
         information.active(false);state=State.ENTERING;enterFade=fromDesktop?ENTER_FADE_MS:0;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
-        if(fromDesktop){
-            if(enterFade>0)startDesktopFade(version,enterFade);
-            showInformation(enterFade);
-        }
         WallpaperCatalog catalog=media.snapshot();mediaKey=mediaKey(settings,catalog);Runnable prepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
             DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");state=State.ACTIVE;if(desktopFade==null||!desktopFade.isRunning())host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();refreshQuote(true);
             wallpapers.setScreensaverDrift(staticImageScreensaver(catalog));
         };
         List<String> ids=settings.movieWall()?movieWall().ids():settings.wall()?WallpaperWall.ids(catalog):Collections.emptyList();
+        boolean wallMode=!settings.rotating()&&!ids.isEmpty();
+        if(fromDesktop&&!wallMode){
+            if(enterFade>0)startDesktopFade(version,enterFade);
+            showInformation(enterFade,settings.clockOnly()&&enterFade>0?()->{
+                if(version==generation&&state==State.ENTERING)wallpapers.showTemporaryBlank(prepared,0);
+            }:null);
+        }
         hideWall();
         if(settings.rotating()){
             rotationPrepared=prepared;
@@ -150,17 +153,21 @@ final class ScreensaverController {
         }
         if(ids.isEmpty()){prepareBackground(catalog,prepared,enterFade);return;}
         wallBackground=true;
-        wallPrepared=()->wallpapers.showTemporaryBlank(()->{
+        wallPrepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
+            if(enterFade>0){
+                startDesktopFade(version,enterFade);
+                showInformation(enterFade,null);
+            }
             wall.setVisibility(View.VISIBLE);
             if(enterFade>0){
                 wall.animate().cancel();
                 wall.setAlpha(0f);
                 wall.animate().alpha(1f).setDuration(enterFade).withEndAction(()->{
-                    if(version==generation&&state==State.ENTERING)prepared.run();
+                    if(version==generation&&state==State.ENTERING)wallpapers.showTemporaryBlank(prepared,0);
                 }).start();
-            }else prepared.run();
-        },enterFade);
+            }else wallpapers.showTemporaryBlank(prepared,0);
+        };
         wall.setVisibility(View.INVISIBLE);
         wall.show(ids,settings.movieWall(),settings.movieWall()?movieWall().revision():"");
         wall.active(true);
@@ -183,14 +190,17 @@ final class ScreensaverController {
         });
         desktopFade.start();
     }
-    private void showInformation(int duration){
+    private void showInformation(int duration,Runnable after){
         information.animate().cancel();
         information.setVisibility(View.VISIBLE);
         information.setAlpha(duration>0?0f:1f);
         information.active(true);
         refreshClock();
         refreshQuote(true);
-        if(duration>0)information.animate().alpha(1f).setDuration(duration).start();
+        if(duration>0)information.animate().alpha(1f).setDuration(duration).withEndAction(()->{
+            if(state==State.ENTERING&&after!=null)after.run();
+        }).start();
+        else if(after!=null)after.run();
     }
     private void hideInformation(){
         if(information==null)return;
@@ -244,6 +254,10 @@ final class ScreensaverController {
         return settings.rotating()?current!=null&&current.video():settings.video(catalog);
     }
     private void prepareBackground(WallpaperCatalog catalog,Runnable prepared,int fadeMillis){
+        if(settings.clockOnly()){
+            if(fadeMillis==0)wallpapers.showTemporaryBlank(prepared,0);
+            return;
+        }
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
         if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared,fadeMillis);
         else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WeatherWallpaperMode.ready(activity),
@@ -263,6 +277,10 @@ final class ScreensaverController {
         }
         hideWall();
         int version=generation;
+        if(enterFade>0){
+            startDesktopFade(version,enterFade);
+            showInformation(enterFade,null);
+        }
         prepareBackground(media.snapshot(),()->{
             if(version!=generation||state==State.OFF||state==State.EXITING)return;
             state=State.ACTIVE;host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();
