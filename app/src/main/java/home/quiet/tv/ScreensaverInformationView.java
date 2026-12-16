@@ -51,6 +51,7 @@ final class ScreensaverInformationView extends FrameLayout {
         clock=text();clock.setGravity(Gravity.CENTER_VERTICAL);clock.setTypeface(Build.VERSION.SDK_INT>=26?Typeface.createFromAsset(context.getAssets(),"fonts/outfit.ttf"):Typeface.create("sans-serif-light",Typeface.NORMAL));if(Build.VERSION.SDK_INT>=26)ClockFont.apply(clock);
         flip=new FlipClockView(context);content.addView(flip,new LayoutParams(-2,-2,Gravity.CENTER));
         quote=new DailyQuoteView(context,weatherSize/19.2f,true);
+        quote.alignCreditToFirstLine();
         addView(quote,new LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         weather=text();weather.setTextSize(TypedValue.COMPLEX_UNIT_PX,weatherSize);weather.setEllipsize(TextUtils.TruncateAt.END);
     }
