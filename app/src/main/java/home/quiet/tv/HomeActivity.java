@@ -138,9 +138,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private WeatherController weather;
     private ScreensaverController screensaver;
     private final HomeConfirmGesture confirmGesture=new HomeConfirmGesture();
-    private static final long LONG_BACK_MS=600L, LONG_BACK_CLEANUP_MS=1500L;
+    private static final long LONG_BACK_MS=600L;
     private final Runnable longBackFire=this::fireLongBack;
-    private final Runnable longBackCleanup=this::clearLongBackState;
     private boolean longBackTracking,longBackFired;
     private String longBackAction="";
     private long longBackDownTime=-1L;
@@ -2233,7 +2232,6 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         String action=longBackAction;
         longBackFired=true;
         KeyFeedback.clearBack(getWindow().getDecorView());
-        main.postDelayed(longBackCleanup,LONG_BACK_CLEANUP_MS);
         cancelConfirm();pressDock(false);
         performDesktopKeyAction(action);
     }
@@ -2244,7 +2242,6 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private void clearLongBackState(){
         main.removeCallbacks(longBackFire);
-        main.removeCallbacks(longBackCleanup);
         longBackTracking=false;longBackFired=false;longBackAction="";longBackDownTime=-1L;
     }
     private void performDesktopKeyAction(String action){
