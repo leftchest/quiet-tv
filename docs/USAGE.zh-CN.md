@@ -188,6 +188,14 @@ Dock 编辑不依赖 ADB。禁用的 Dock 应用暂时隐藏并保留顺序，�
 
 原先选用「航拍」的配置在升级或恢复旧桌面备份后会改为「跟随桌面」，保留屏保的等待时间、时钟和天气设置。
 
+### Aerial Views 航拍屏保
+
+「屏保模式」新增「Aeri屏保」（[Aerial Views](https://github.com/theothernt/AerialViews)，`com.neilturner.aerialviews`）。电视需先安装并启用该应用；未安装时选择该模式会提示先安装。选中后，Quiet TV 在自身闲置计时、长按返回键或快捷控制触发屏保时，通过 Aerial Views 提供的公开测试入口启动全屏画面，不修改系统 Dream、`screensaver_components` 或默认屏保组件。
+
+为避开小米系统按 `screen_saver_timeout` 触发的动态屏保，外部模式要求 Quiet TV 的闲置等待时间小于系统屏保等待时间；超出时会自动改为 30 秒，无法安全调整时拒绝切换并提示。该模式只在 Quiet TV 桌面内触发，退出 Aerial Views 后回到 Quiet TV。卸载或停用 Aerial Views 后，Quiet TV 会提示并保留其他屏保配置。
+
+小米 `com.android.dreams.basic` 保持启用即可，不需要禁用；它只是系统 Dream 的回退项。Xiaomi 动态屏保 `com.xiaomi.mitv.hyper.screensaver` 仍按用户选择保持禁用。
+
 ### 影视墙的海报来源
 
 在电视或手机扫码设置页打开「桌面显示 → 屏保」，将屏保模式设为「影视墙」，再打开「电影海报来源」。

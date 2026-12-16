@@ -50,7 +50,7 @@ final class ScreensaverPreviewView extends FrameLayout {
         @Override public void onReceive(Context context,Intent intent){information.resetTime();refreshTime();}
     };
     private void tick(){
-        if(!active||!hasWindowFocus()||settings==null)return;
+        if(!active||!hasWindowFocus()||settings==null||ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode))return;
         long now=System.currentTimeMillis();
         if(now/60000!=renderedMinute){
             renderInformation(now);
@@ -120,11 +120,23 @@ final class ScreensaverPreviewView extends FrameLayout {
         information.refreshQuote(now,settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(ui).showScreensaverQuote(),active&&isShown()&&hasWindowFocus(),retry);
     }
     private void renderInformation(long now){
-        if(settings==null)return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=new WeatherStore(ui).cached(ui.chinese());boolean available=data!=null&&data.usable(now);
+        if(settings==null||ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode))return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=new WeatherStore(ui).cached(ui.chinese());boolean available=data!=null&&data.usable(now);
         information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"");
     }
     private void load(){
         if(!active||settings==null||destroyed)return;
+        if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){
+            ++generation;pending=loaded="";video.stop();staticWeather.stop();
+            if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}
+            usingWeather=false;weatherReady=false;
+            if(wall.getVisibility()==VISIBLE){wall.clear();wall.setVisibility(GONE);wallReady=false;}
+            image.setVisibility(GONE);information.active(false);information.setVisibility(GONE);
+            wallEmpty.setText(ui.tr("进入屏保时启动 Aerial Views","Aerial Views starts when the screensaver begins"));
+            wallEmpty.setVisibility(VISIBLE);
+            setBackgroundColor(0xff000000);
+            readyAfterDraw(sync.begin(ScreensaverSettings.AERIAL_VIEWS,PreviewSyncState.BACKGROUND));
+            return;
+        }
         WallpaperCatalog current=store.snapshot();String wanted=ScreensaverSettings.CUSTOM.equals(settings.mode)&&!candidate.isEmpty()?settings.media(candidate).resolved(current):settings.resolved(current);
         List<String> wallIds=settings.movieWall()?movieWall.ids():settings.wall()?WallpaperWall.ids(current):Collections.emptyList();
         String posters=settings.movieWall()?movieWall.revision():"";

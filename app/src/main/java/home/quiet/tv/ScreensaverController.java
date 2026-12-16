@@ -46,6 +46,8 @@ final class ScreensaverController {
     private int enterFade;
     private ValueAnimator desktopFade;
     private boolean eligible,screenOff,wakeTouch,destroyed;
+    private boolean externalLaunching,externalReturning;
+    private Runnable externalLaunch;
     private int generation;
     private ScreensaverSettings settings;
     private String mediaKey="",rotationId="";
@@ -107,7 +109,7 @@ final class ScreensaverController {
     }
     void availabilityChanged(){
         boolean next=allowed();if(next==eligible)return;eligible=next;
-        main.removeCallbacks(idle);if(!next){if(state!=State.OFF)exit();}else interaction();
+        main.removeCallbacks(idle);if(!next){if(state!=State.OFF)exit();}else{if(externalReturning)fadeInExternal();interaction();}
     }
     void interaction(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;
@@ -116,7 +118,29 @@ final class ScreensaverController {
     void enter(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;
         settings=read();if(settings==null){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"屏保配置无法读取":"Unable to read screensaver settings");return;}
+        if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){enterExternal();return;}
         host.captureFocus();present();
+    }
+    private void enterExternal(){
+        if(externalLaunching)return;
+        if(!ExternalScreensaver.available(activity)){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"请先安装 Aerial Views 屏保程序":"Install Aerial Views first");return;}
+        int idle=ExternalScreensaver.safeIdleSeconds(activity,settings.idleSeconds);
+        if(idle<0){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"系统屏保等待时间过短，无法安全启动 Aerial Views":"The system screensaver timeout is too short to start Aerial Views safely");return;}
+        if(idle!=settings.idleSeconds)try{store.save(settings.waitSeconds(idle));settings=store.current();}
+        catch(IOException error){DiagnosticLog.error("screensaver.external.idle_failed",error);OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"屏保等待时间保存失败":"Unable to save the screensaver idle time");return;}
+        externalLaunching=true;externalReturning=true;
+        final int version=++generation;
+        startDesktopFade(version,ENTER_FADE_MS);
+        externalLaunch=()->{
+            externalLaunch=null;
+            if(version!=generation)return;
+            if(!ExternalScreensaver.launch(activity)){
+                externalLaunching=false;externalReturning=false;
+                host.desktopVisible(true);host.desktopAlpha(1f);
+                OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"Aerial Views 启动失败，请检查应用是否已启用":"Unable to start Aerial Views. Check that it is enabled");
+            }
+        };
+        main.postDelayed(externalLaunch,ENTER_FADE_MS);
     }
     private String mediaKey(ScreensaverSettings value,WallpaperCatalog catalog){
         if(value.rotating())return value.mode+":"+value.selection.ids+":"+value.imageSeconds;
@@ -186,6 +210,28 @@ final class ScreensaverController {
                 if(animation!=desktopFade)return;
                 desktopFade=null;
                 if(version==generation&&state==State.ACTIVE)host.desktopVisible(false);
+            }
+        });
+        desktopFade.start();
+    }
+    private void fadeInExternal(){
+        externalReturning=false;
+        host.desktopVisible(true);
+        stopDesktopFade();
+        int version=++generation;
+        host.desktopAlpha(0f);
+        desktopFade=ValueAnimator.ofFloat(0f,1f);
+        desktopFade.setDuration(ENTER_FADE_MS);
+        desktopFade.setInterpolator(new AccelerateDecelerateInterpolator());
+        desktopFade.addUpdateListener(a->{
+            if(a!=desktopFade||version!=generation)return;
+            host.desktopAlpha((float)a.getAnimatedValue());
+        });
+        desktopFade.addListener(new AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(animation!=desktopFade)return;
+                desktopFade=null;
+                if(version==generation)host.desktopAlpha(1f);
             }
         });
         desktopFade.start();
@@ -304,6 +350,7 @@ final class ScreensaverController {
     void settingsChanged(){
         ScreensaverSettings next=read();if(next==null)return;boolean changed=settings!=next;settings=next;updateFlipSound();
         if(state==State.OFF){if(changed)interaction();return;}if(state==State.EXITING)return;
+        if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){exit();return;}
         WallpaperCatalog catalog=media.snapshot();
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
             if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
@@ -332,6 +379,11 @@ final class ScreensaverController {
         stopRotation();
         stopDesktopFade();
         pendingExit=null;
+        if(externalLaunch!=null){
+            main.removeCallbacks(externalLaunch);externalLaunch=null;externalReturning=false;
+            host.desktopVisible(true);host.desktopAlpha(1f);
+        }
+        externalLaunching=false;
         hideWall();if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
         if(state!=State.OFF){state=State.OFF;hideInformation();host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
         // Retain held wake gestures across focus/lifecycle transitions until their releases arrive.

@@ -58,7 +58,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "catalog":return preview.signature().put("media",PhoneSettingsState.revision(library()));
                 case "quick":return new JSONObject().put("quickControls",new JSONArray(quick().read().ids));
                 case "movieWall":return new JSONObject().put("movieWall",FeiniuMovieWall.get(context).state());
-                case "screensaver":{WallpaperCatalog screensaverCatalog=WallpaperStore.get(context).snapshot();return saverValues(ScreensaverStore.get(context).snapshot(screensaverCatalog),screensaverCatalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()));}
+                case "screensaver":{WallpaperCatalog screensaverCatalog=WallpaperStore.get(context).snapshot();return saverValues(ScreensaverStore.get(context).snapshot(screensaverCatalog),screensaverCatalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()),ExternalScreensaver.available(context));}
                 case "uploads":return new JSONObject().put("policyVersion",1);
                 case "tasks":return tasks.snapshot(scope);
                 default:throw new IllegalArgumentException();
@@ -254,7 +254,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             waits[i]=saverIdleValue(seconds);
             labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
         }
-        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保模式",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙"});
+        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保模式",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.AERIAL_VIEWS},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙","Aeri屏保"});
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.hasVideo(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         range(fields,"saverVolume","screensaver","屏保音量",0,100,1,"%",1);
         fields.put("saverFlipSeconds",field("screensaver","显示秒","toggle")).put("saverFlipSound",field("screensaver","翻页声音","toggle"));
@@ -267,8 +267,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         fields.put("saverClock",field("screensaver","显示时钟","toggle")).put("saverWeather",field("screensaver","显示天气","toggle")).put("saverMedia",field("screensaver","屏保素材","select"));
         choice(fields,"saverClockPosition","screensaver","时钟位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});choice(fields,"saverWeatherPosition","screensaver","天气位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});
     }
-    static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog,boolean longBack)throws JSONException{
-        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
+    static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog,boolean longBack,boolean externalAvailable)throws JSONException{
+        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverExternalAvailable",externalAvailable).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverRotationIds",new JSONArray(saver.selection.ids)).put("saverRotating",saver.rotating())
             .put("saverImageSeconds",saver.imageSeconds).put("saverImageInterval",saver.rotating()&&saver.selection.has(catalog,false))
             .put("saverFadeMillis",saver.fadeMillis)
@@ -556,18 +556,34 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             ScreensaverSettings current=store.snapshot(catalog);
             DesktopSettingsStore desktop=new DesktopSettingsStore(context);
             try{
-                if(!PhoneSettingsState.revision(saverValues(current,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()))).equals(expected))throw new PhoneSettingsServer.Conflict();
+                boolean externalAvailable=ExternalScreensaver.available(context);
+                if(!PhoneSettingsState.revision(saverValues(current,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()),externalAvailable)).equals(expected))throw new PhoneSettingsServer.Conflict();
                 ScreensaverSettings next;
                 switch(field){
-                    case "idle":next=current.waitSeconds(IDLE_HALF_MINUTE.equals(value)?ScreensaverSettings.HALF_MINUTE:integer(value,0,30)*60);break;
+                    case "idle":{
+                        int seconds=IDLE_HALF_MINUTE.equals(value)?ScreensaverSettings.HALF_MINUTE:integer(value,0,30)*60;
+                        if(ScreensaverSettings.AERIAL_VIEWS.equals(current.mode)){
+                            seconds=ExternalScreensaver.safeIdleSeconds(context,seconds);
+                            if(seconds<0)throw new PhoneSettingsServer.Rejected("系统屏保等待时间过短，无法安全启动 Aerial Views");
+                        }
+                        next=current.waitSeconds(seconds);break;
+                    }
                     case "saverDoubleOk":{
                         boolean enabled=(Boolean)value;
                         if(!active.valid())throw new PhoneSettingsServer.Ended();
                         desktop.savePhoneValue(DesktopSettingsStore.LONG_BACK_ACTION,enabled?DesktopKeyActions.SCREENSAVER:DesktopKeyActions.NONE);
                         changed.run();
-                        return new PhoneSettingsState.Result(saverValues(current,catalog,enabled));
+                        return new PhoneSettingsState.Result(saverValues(current,catalog,enabled,externalAvailable));
                     }
-                    case "saverContent":if(!(value instanceof String))throw new IllegalArgumentException();next=current.content((String)value);break;
+                    case "saverContent":
+                        if(!(value instanceof String))throw new IllegalArgumentException();
+                        if(ScreensaverSettings.AERIAL_VIEWS.equals(value)){
+                            if(!externalAvailable)throw new PhoneSettingsServer.Rejected("请先安装 Aerial Views 屏保程序");
+                            int idle=ExternalScreensaver.safeIdleSeconds(context,current.idleSeconds);
+                            if(idle<0)throw new PhoneSettingsServer.Rejected("系统屏保等待时间过短，无法安全启动 Aerial Views");
+                            next=current.content((String)value).waitSeconds(idle);
+                        }else next=current.content((String)value);
+                        break;
                     case "saverClock":next=current.time((Boolean)value);break;
                     case "saverFlipSeconds":next=current.flipSeconds((Boolean)value);break;
                     case "saverFlipSound":next=current.flipSound((Boolean)value);break;
@@ -591,7 +607,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                         if(!active.valid())throw new PhoneSettingsServer.Ended();
                         WallpaperStore.get(context).selectedRotation(chosen,true);
                         changed.run();
-                        return new PhoneSettingsState.Result(saverValues(store.current(),catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction())));
+                        return new PhoneSettingsState.Result(saverValues(store.current(),catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()),externalAvailable));
                     }
                     case "saverImageSeconds":
                         if(!current.rotating()||!current.selection.has(catalog,false))throw new PhoneSettingsServer.Conflict();
@@ -602,7 +618,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                     case "saverMedia":if(!(value instanceof String)||WallpaperCatalog.DEFAULT.equals(value)||catalog.builtinHidden((String)value,true)||catalog.find((String)value)==null)throw new IllegalArgumentException();next=current.media((String)value);break;
                     default:throw new IllegalArgumentException();
                 }
-                if(!active.valid())throw new PhoneSettingsServer.Ended();store.save(next);changed.run();return new PhoneSettingsState.Result(saverValues(next,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction())));
+                if(!active.valid())throw new PhoneSettingsServer.Ended();store.save(next);changed.run();return new PhoneSettingsState.Result(saverValues(next,catalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()),externalAvailable));
             }catch(JSONException e){throw new IOException(e);}
         }
     }

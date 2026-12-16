@@ -145,6 +145,12 @@ The first ordinary key or click only wakes Home, consuming the complete down/up 
 
 Standard and Android 4.x share configuration, state and input logic, with Media3 or platform MediaPlayer playback and system-software fallback on API16–19. Sony remote feel, duplicate reports, sustained playback and standby wake still require target-TV acceptance. This source documentation does not indicate that published APKs include the feature.
 
+### Aerial Views saver
+
+The Screensaver mode list also provides Aerial Views. Install and enable [Aerial Views](https://github.com/theothernt/AerialViews) (`com.neilturner.aerialviews`) first; selecting the mode without it shows an installation prompt. Quiet TV starts Aerial Views through its public test activity when the desktop idle timeout, long Back action or quick control starts the screensaver. It does not change Dream settings, `screensaver_components` or the default Dream component.
+
+The desktop idle timeout must be shorter than Xiaomi's system screensaver timeout. Quiet TV changes an unsafe value to 30 seconds, or refuses the mode when no safe value is available. This mode is triggered only inside Quiet TV; exiting Aerial Views returns to the desktop. Keep `com.android.dreams.basic` enabled as the system Dream fallback. Keep the Xiaomi dynamic screensaver disabled.
+
 ## Desktop settings
 
 Open Desktop Settings from All Apps. Current source shares seven tabs in this order: Desktop, Quick controls, Apps & icons, Child mode, Common tools, General, and Updates & help. Common tools groups File transfer, App folders, My notes and Tailscale networking; General groups Weather, Desktop management, Desktop backup and restore, Startup destination, Startup ads, ADB management, Input configuration, TV system settings and Clear cache; Updates & help groups Software updates (with Automatic updates), Diagnostic logs (`QuietTV-diagnostics.zip`), Join the community and About Quiet TV. Home apps and App order tabs have been removed; use the desktop long-press menu to add, replace, remove or move apps. Old page entries and saved page states open the corresponding section while retaining favorites and ordering. Computer AI handles technical setup. Historical 1.2.4 standard APKs also have Home setup. Use General → Desktop management or More → Help and recovery (Set as Home in Desktop's More menu) to pause or restore the original launcher. A pause does not change system HOME, and restoration retains a previously selected ADB-retention preference. See [setup and recovery](SETUP.md).

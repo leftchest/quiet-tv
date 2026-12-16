@@ -77,7 +77,7 @@ final class PhoneSettingsMedia {
                 committing=true;WallpaperCatalog.Entry entry=prepared.save(upload.displayName,valid);WallpaperStore store=WallpaperStore.get(context);boolean applied=false;
                 try{if(upload.apply&&valid.valid())synchronized(store){
                     if(upload.target.startsWith("screensaver:")){
-                        ScreensaverStore savers=ScreensaverStore.get(context);synchronized(savers){WallpaperCatalog catalog=store.snapshot();ScreensaverSettings current=savers.snapshot(catalog);if(PhoneSettingsState.revision(PhoneSettingsConfiguration.saverValues(current,catalog,DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(context).longBackAction()))).equals(upload.target.substring(12))&&valid.valid()){savers.save(current.media(entry.id));applied=true;}}
+                        ScreensaverStore savers=ScreensaverStore.get(context);synchronized(savers){WallpaperCatalog catalog=store.snapshot();ScreensaverSettings current=savers.snapshot(catalog);if(PhoneSettingsState.revision(PhoneSettingsConfiguration.saverValues(current,catalog,DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(context).longBackAction()),ExternalScreensaver.available(context))).equals(upload.target.substring(12))&&valid.valid()){savers.save(current.media(entry.id));applied=true;}}
                     }else if(store.manualVersion()==upload.manualVersion&&valid.valid()){store.select(entry.id);applied=true;}
                 }}
                 catch(IOException e){tasks.unknown(job,new JSONObject().put("mediaId",entry.id).put("saved",true).put("requiresReview",true),"素材已保存，应用结果待核对，请从素材库重新读取");changed.run();return tasks.receipt(job);}
