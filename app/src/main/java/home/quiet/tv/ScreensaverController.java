@@ -14,7 +14,7 @@ import java.util.*;
 
 /** In-desktop screensaver; the wallpaper controller remains the sole owner of playback. */
 final class ScreensaverController {
-    private static final int ENTER_FADE_MS=1200;
+    private static final int ENTER_FADE_MS=600;
     interface Host {
         boolean allowed();
         void captureFocus();
@@ -131,7 +131,10 @@ final class ScreensaverController {
         stopRotation();
         ensureViews();
         information.active(false);state=State.ENTERING;enterFade=fromDesktop?ENTER_FADE_MS:0;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
-        if(fromDesktop&&enterFade>0)startDesktopFade(version,enterFade);
+        if(fromDesktop){
+            if(enterFade>0)startDesktopFade(version,enterFade);
+            showInformation(enterFade);
+        }
         WallpaperCatalog catalog=media.snapshot();mediaKey=mediaKey(settings,catalog);Runnable prepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
             DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");state=State.ACTIVE;if(desktopFade==null||!desktopFade.isRunning())host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();refreshQuote(true);
@@ -157,7 +160,7 @@ final class ScreensaverController {
                     if(version==generation&&state==State.ENTERING)prepared.run();
                 }).start();
             }else prepared.run();
-        });
+        },enterFade);
         wall.setVisibility(View.INVISIBLE);
         wall.show(ids,settings.movieWall(),settings.movieWall()?movieWall().revision():"");
         wall.active(true);
@@ -179,6 +182,21 @@ final class ScreensaverController {
             }
         });
         desktopFade.start();
+    }
+    private void showInformation(int duration){
+        information.animate().cancel();
+        information.setVisibility(View.VISIBLE);
+        information.setAlpha(duration>0?0f:1f);
+        information.active(true);
+        refreshClock();
+        refreshQuote(true);
+        if(duration>0)information.animate().alpha(1f).setDuration(duration).start();
+    }
+    private void hideInformation(){
+        if(information==null)return;
+        information.animate().cancel();
+        information.setAlpha(1f);
+        information.setVisibility(View.GONE);
     }
     private void stopDesktopFade(){
         if(desktopFade!=null){
@@ -227,7 +245,7 @@ final class ScreensaverController {
     }
     private void prepareBackground(WallpaperCatalog catalog,Runnable prepared,int fadeMillis){
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
-        if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared);
+        if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared,fadeMillis);
         else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WeatherWallpaperMode.ready(activity),
             catalog.weatherDayNight,videoVolume(catalog),fadeMillis,prepared);
     }
@@ -288,7 +306,7 @@ final class ScreensaverController {
         DiagnosticLog.info("screensaver.transition","state=exiting");if(wall!=null)wall.active(false);if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);state=State.EXITING;int version=++generation;stopDesktopFade();main.removeCallbacks(tick);host.weatherDemand(false);
         wallpapers.restoreDesktop(()->{
             if(version!=generation||state!=State.EXITING)return;
-            hideWall();if(information!=null)information.setVisibility(View.GONE);host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
+            hideWall();hideInformation();host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
             Runnable done=pendingExit;pendingExit=null;if(done!=null)done.run();
         });
     }
@@ -297,7 +315,7 @@ final class ScreensaverController {
         stopDesktopFade();
         pendingExit=null;
         hideWall();if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
-        if(state!=State.OFF){state=State.OFF;if(information!=null)information.setVisibility(View.GONE);host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
+        if(state!=State.OFF){state=State.OFF;hideInformation();host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
         // Retain held wake gestures across focus/lifecycle transitions until their releases arrive.
     }
     static boolean systemKey(int key){return key==KeyEvent.KEYCODE_HOME||key==KeyEvent.KEYCODE_POWER||key==KeyEvent.KEYCODE_TV_POWER||key==KeyEvent.KEYCODE_STB_POWER||key==KeyEvent.KEYCODE_AVR_POWER||key==KeyEvent.KEYCODE_SLEEP||key==KeyEvent.KEYCODE_WAKEUP||key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_MUTE||key==KeyEvent.KEYCODE_MUTE;}
@@ -335,13 +353,13 @@ final class ScreensaverController {
         refreshClock();
     }
     private void refreshClock(){
-        if(state!=State.ACTIVE)return;
+        if(state!=State.ACTIVE&&state!=State.ENTERING)return;
         long now=System.currentTimeMillis();
         render(now);
         scheduleTick(now);
     }
     void refreshQuote(boolean retry){
-        if(state==State.ACTIVE)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
+        if(state==State.ACTIVE||state==State.ENTERING)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
     }
     private void render(long now){
         if(settings==null)return;
