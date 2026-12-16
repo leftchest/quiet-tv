@@ -15,16 +15,14 @@ final class PhoneSettingsGeneral {
     JSONObject weather()throws JSONException{
         WeatherStore store=new WeatherStore(context);WeatherData data=store.cached(true);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
     }
-    JSONObject weatherInfo(DesktopSettingsStore desktop)throws JSONException{
+    JSONObject weatherInfo()throws JSONException{
         WeatherData data=new WeatherStore(context).cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
-        JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
+        JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherCondition",data==null?"":data.description).put("weatherTemperature",data==null?"":data.temperatureText()).put("weatherIcon",data==null?"":data.icon).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
         value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
-        if(desktop.showForecast(WallpaperStore.get(context).weatherEnabled())){
-            WeatherForecast pair=store.forecast(data,now);
-            if(pair!=null)value.put("forecast",pair.json());
-        }
+        WeatherForecast pair=store.forecast(data,now);
+        if(pair!=null)value.put("forecast",pair.json());
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
         value.put("weatherSceneLabel",WeatherWallpaperScene.name((data==null?"cloudy":WeatherWallpaperScene.key(data)),true))

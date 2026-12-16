@@ -23,21 +23,17 @@ final class HomeHeaderView extends FrameLayout {
     private final FrameLayout clockHost;
     private final AnalogClockView analogClock;
     private String previewClockStyle;
-    private final TextView lunarDate;
+    private final TextView lunarDate,tomorrowPrefix,tomorrowWeather;
     private final GreetingAvatarView avatar;
     private final GreetingAvatarStore avatars;
-    private final View divider;
+    private final View divider,weatherDivider;
     private final TextView movieTitle,movieSummary;
     private final LinearLayout shelfCaption;
     private final TextView shelfSource,shelfTitle;
     private final LinearLayout movie;
     private final DailyQuoteView quote;
-    private LinearLayout forecastCard;
-    private WallpaperController headerWallpaper;
-    private View backdropOrigin;
     private GlassStyle.Mode glassPreview;
     private final WeatherStore weatherStore;
-    private Boolean previewWeather;
     private DailyQuote.Entry quoteEntry, appliedQuote;
     private String movieKey="";
     private HomeHeaderGlass rowGlass;
@@ -49,6 +45,7 @@ final class HomeHeaderView extends FrameLayout {
     private Map<String,?> appliedSettings;private String appliedHeader;
     private float applicationAreaTop=386;
     private boolean weatherAvailable;
+    private WeatherData weatherData;
     private boolean clockActive;
     private boolean fixedGreeting;
     private boolean controlExpanded=true;
@@ -83,7 +80,13 @@ final class HomeHeaderView extends FrameLayout {
         greetingRow.addView(greeting,new LinearLayout.LayoutParams(-2,-1));
         weather=text("",14,400,UiPalette.TEXT);weather.setCompoundDrawablePadding(px(6));
         weatherRow=new LinearLayout(context);weatherRow.setGravity(Gravity.CENTER_VERTICAL);
-        weatherRow.addView(weather,new LinearLayout.LayoutParams(-2,-1,1));
+        weatherRow.addView(weather,new LinearLayout.LayoutParams(-2,-1));
+        weatherDivider=new View(context);weatherDivider.setBackgroundColor(0x70ffffff);
+        LinearLayout.LayoutParams weatherDividerPosition=new LinearLayout.LayoutParams(px(1),px(12));weatherDividerPosition.leftMargin=px(10);weatherDividerPosition.rightMargin=px(10);weatherRow.addView(weatherDivider,weatherDividerPosition);
+        tomorrowPrefix=text(tr("明日：","Tomorrow "),14,400,UiPalette.TEXT);
+        weatherRow.addView(tomorrowPrefix,new LinearLayout.LayoutParams(-2,-1));
+        tomorrowWeather=text("",14,400,UiPalette.TEXT);tomorrowWeather.setCompoundDrawablePadding(px(5));
+        weatherRow.addView(tomorrowWeather,new LinearLayout.LayoutParams(0,-1,1));
         clock=text("",50,500,UiPalette.TEXT);
         clock.setTypeface(outfitTypeface(context));
         if(Build.VERSION.SDK_INT>=26)clock.setFontVariationSettings("'wght' 500");
@@ -104,7 +107,7 @@ final class HomeHeaderView extends FrameLayout {
         }
         movie=new LinearLayout(context);movie.setOrientation(LinearLayout.VERTICAL);movie.setFocusable(false);movie.setVisibility(GONE);place(movie,360,-2,CLASSIC_INFORMATION_LEFT,148);
         movieTitle=text("",24,500,UiPalette.TEXT);movieTitle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);movieSummary=text("",14,400,UiPalette.TEXT);movieSummary.setSingleLine(false);movieSummary.setMaxLines(3);movieSummary.setLineSpacing(px(3),1);movieSummary.setGravity(Gravity.START|Gravity.TOP);
-        for(TextView value:new TextView[]{greeting,weather,date,lunarDate,movieTitle,movieSummary}){
+        for(TextView value:new TextView[]{greeting,weather,date,lunarDate,tomorrowPrefix,tomorrowWeather,movieTitle,movieSummary}){
             value.setShadowLayer(2.25f*unit,0,unit,UiPalette.INK);
         }
         clock.setShadowLayer(3.25f*unit,0,unit,UiPalette.INK);
@@ -124,7 +127,7 @@ final class HomeHeaderView extends FrameLayout {
         boolean bright=luminance>=.62f;
         if(bright==brightWallpaper)return;
         brightWallpaper=bright;
-        for(TextView text:new TextView[]{greeting,weather,date,lunarDate})
+        for(TextView text:new TextView[]{greeting,weather,date,lunarDate,tomorrowPrefix,tomorrowWeather})
             text.setShadowLayer((bright?4f:2.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
         clock.setShadowLayer((bright?5f:3.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
     }
@@ -165,24 +168,12 @@ final class HomeHeaderView extends FrameLayout {
     void setPillIcon(TextView pill,int resource){setPillIcon(pill,resource==R.drawable.ic_wifi?"header-wifi":resource==R.drawable.ic_ethernet?"header-ethernet":"header-wifi-off");}
     private String headerGlyph(String id){return HomeButtonStore.glyph(id);}
     void buttonBackdrop(WallpaperController wallpaper,View origin){
-        headerWallpaper=wallpaper;
-        backdropOrigin=origin;
         buttonBackdrop(wallpaper::drawDockBackground, wallpaper::drawGlassBackground, origin);
-        bindForecastGlass();
-    }
-    private void bindForecastGlass(){
-        // In the settings preview a cached forecast can arrive before the wallpaper is bound.
-        if(forecastCard==null||headerWallpaper==null)return;
-        DockBackdropDrawable surface=DockBackdropDrawable.wallpaperCard(headerWallpaper,forecastCard,backdropOrigin,unit,0x44000000);
-        surface.previewGlass(glassPreview);
-        forecastCard.setBackgroundDrawable(surface);
     }
     void previewGlass(GlassStyle.Mode draft){
         glassPreview=draft;
         for(TextView pill:pills)if(pill.getBackground() instanceof DockBackdropDrawable)
             ((DockBackdropDrawable)pill.getBackground()).previewGlass(draft);
-        if(forecastCard!=null&&forecastCard.getBackground() instanceof DockBackdropDrawable)
-            ((DockBackdropDrawable)forecastCard.getBackground()).previewGlass(draft);
     }
     void buttonBackdrop(DockBackdropDrawable.Background background, View origin){
         buttonBackdrop(background, background, origin);
@@ -199,70 +190,41 @@ final class HomeHeaderView extends FrameLayout {
     void invalidateButtonBackdrops(){
         if(rowGlass!=null)rowGlass.invalidateBackdrop();
         for(TextView pill:pills)pill.invalidate();
-        if(hasForecastCard())forecastCard.invalidate();
     }
     private void detach(View v){if(v.getParent()!=null)((android.view.ViewGroup)v.getParent()).removeView(v);}
     private void add(LinearLayout parent,View v,int width,int height,int top){detach(v);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:px(width),height<0?height:px(height));p.topMargin=px(top);parent.addView(v,p);}
-    void previewWeather(boolean value){previewWeather=value;}
-    private void renderForecast(WeatherForecast pair){
-        if(pair==null){
-            if(forecastCard!=null)forecastCard.setVisibility(GONE);
-            return;
+    private void renderWeather(WeatherForecast forecast){
+        if(weatherData==null){
+            weather.setText("");weather.setCompoundDrawables(null,null,null,null);
+        }else{
+            WeatherIcon icon=new WeatherIcon(weatherData.icon);icon.setBounds(0,0,px(18),px(18));
+            weather.setCompoundDrawables(icon,null,null,null);
+            weather.setText(weatherData.description+"  "+weatherData.temperatureText());
         }
-        if(forecastCard==null){
-            forecastCard=new LinearLayout(getContext());
-            forecastCard.setOrientation(LinearLayout.VERTICAL);
-            forecastCard.setPadding(px(15),px(7),px(15),px(7));
-            bindForecastGlass();
-            for(String day:new String[]{tr("今天","Today"),tr("明天","Tomorrow")}){
-                LinearLayout row=new LinearLayout(getContext());
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                TextView label=text(day,14,500,UiPalette.TEXT);
-                row.addView(label,new LinearLayout.LayoutParams(px(chinese?52:86),-1));
-                TextView condition=text("",14,400,UiPalette.TEXT);
-                condition.setCompoundDrawablePadding(px(7));
-                row.addView(condition,new LinearLayout.LayoutParams(0,-1,1));
-                TextView range=text("",15,500,UiPalette.TEXT);
-                for(TextView value:new TextView[]{label,condition,range})value.setShadowLayer(2.25f*unit,0,unit,UiPalette.INK);
-                range.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-                if(Build.VERSION.SDK_INT>=21)range.setFontFeatureSettings("tnum");
-                row.addView(range,new LinearLayout.LayoutParams(-2,-1));
-                forecastCard.addView(row,new LinearLayout.LayoutParams(-1,px(33)));
-            }
-        }
-        boolean longCondition=pair.today.condition.length()>4||pair.tomorrow.condition.length()>4;
-        int width=chinese?(longCondition?312:252):376;
-        if(forecastCard.getParent()==null)add(information,forecastCard,width,-2,12);
-        else if(forecastCard.getLayoutParams().width!=px(width)){
-            ViewGroup.LayoutParams bounds=forecastCard.getLayoutParams();
-            bounds.width=px(width);
-            forecastCard.setLayoutParams(bounds);
-        }
-        forecastCard.setVisibility(VISIBLE);
-        for(int i=0;i<2;i++){
-            WeatherForecast.Day day=i==0?pair.today:pair.tomorrow;
-            LinearLayout row=(LinearLayout)forecastCard.getChildAt(i);
-            TextView condition=(TextView)row.getChildAt(1);
-            WeatherIcon icon=new WeatherIcon(day.icon);
-            icon.setBounds(0,0,px(19),px(19));
-            condition.setCompoundDrawables(icon,null,null,null);
-            condition.setText(day.condition);
-            ((TextView)row.getChildAt(2)).setText(day.range());
+        WeatherForecast.Day tomorrow=forecast==null?null:forecast.tomorrow;
+        weatherDivider.setVisibility(tomorrow==null?GONE:VISIBLE);
+        tomorrowPrefix.setVisibility(tomorrow==null?GONE:VISIBLE);
+        tomorrowWeather.setVisibility(tomorrow==null?GONE:VISIBLE);
+        if(tomorrow==null){tomorrowWeather.setText("");tomorrowWeather.setCompoundDrawables(null,null,null,null);}
+        else{
+            WeatherIcon icon=new WeatherIcon(tomorrow.icon);icon.setBounds(0,0,px(18),px(18));
+            tomorrowWeather.setCompoundDrawables(icon,null,null,null);
+            tomorrowWeather.setText(tomorrow.condition+"  "+tomorrow.range());
         }
     }
     void previewClockStyle(String value){previewClockStyle=value;}
     // Return 960-wide logical coordinates for both HOME and the scaled settings preview.
     float greetingTop(){return information.getVisibility()==VISIBLE?Math.max(66,information.getBottom()/unit+4):66;}
     float greetingBottom(){return applicationAreaTop-6;}
-    boolean hasForecastCard(){return forecastCard!=null&&forecastCard.getVisibility()==VISIBLE;}
     void applicationAreaTop(float value){if(applicationAreaTop!=value){applicationAreaTop=value;apply();}}
     void apply(){
         Map<String,?> values=getContext().getSharedPreferences("desktop-settings",0).getAll();
         WallpaperStore wallpaper=WallpaperStore.get(getContext());
         boolean movieWallpaper=wallpaper.dailyMovieSelected();
-        boolean forecastVisible=!hasTopShelf()&&!Boolean.FALSE.equals(previewWeather)&&settings.showForecast(wallpaper.weatherEnabled());
-        WeatherForecast forecast=forecastVisible?weatherStore.forecast(weatherStore.cached(chinese),System.currentTimeMillis()):null;
-        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+previewClockStyle+":"+weatherAvailable+":"+weatherStore.enabled()+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0);
+        boolean weatherSelected=weatherStore.enabled();
+        WeatherForecast forecast=weatherSelected&&weatherAvailable&&weatherData!=null?weatherStore.forecast(weatherData,System.currentTimeMillis()):null;
+        String weatherKey=weatherData==null?"":weatherData.fetchedAt+":"+weatherData.description+":"+weatherData.icon+":"+weatherData.temperature;
+        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+previewClockStyle+":"+weatherAvailable+":"+weatherSelected+":"+weatherKey+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0);
         if(values.equals(appliedSettings)&&header.equals(appliedHeader)&&appliedQuote==quoteEntry)return;
         appliedQuote=quoteEntry;
         appliedSettings=new HashMap<>(values);appliedHeader=header;
@@ -301,21 +263,22 @@ final class HomeHeaderView extends FrameLayout {
             FrameLayout.LayoutParams textPosition=(FrameLayout.LayoutParams)clock.getLayoutParams();textPosition.width=gallery?-1:-2;clock.setLayoutParams(textPosition);
             arranged=arrangement;
         }
-        renderForecast(forecast);
         information.setGravity((gallery?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.TOP);
-        for(TextView v:new TextView[]{greeting,clock,date,lunarDate,weather})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        for(TextView v:new TextView[]{greeting,clock,date,lunarDate,weather,tomorrowPrefix,tomorrowWeather})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
         clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
         lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?13:12));
-        greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
+        greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowPrefix.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowWeather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
+        LinearLayout.LayoutParams weatherLine=(LinearLayout.LayoutParams)weatherDivider.getLayoutParams();int weatherLineHeight=px(gallery?13:12);if(weatherLine.height!=weatherLineHeight){weatherLine.height=weatherLineHeight;weatherDivider.setLayoutParams(weatherLine);}
         UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);
         FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)information.getLayoutParams();int width=px(gallery?538:510),left=px(gallery?211:CLASSIC_INFORMATION_LEFT);
         float galleryTop=galleryMovie?8+galleryOffset:settings.showTime()?(analog?24:75):97;
         if(galleryQuote)galleryTop=Math.min(galleryTop,Math.max(8,applicationAreaTop-258));
         int top=px(gallery?galleryTop:32);
         if(ip.width!=width||ip.leftMargin!=left||ip.topMargin!=top){ip.width=width;ip.leftMargin=left;ip.topMargin=top;information.setLayoutParams(ip);}
-        boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherSelected=weatherStore.enabled(),weatherVisible=weatherAvailable&&weatherSelected;
+        boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherVisible=weatherAvailable&&weatherSelected;
         boolean lunarVisible=showDate&&settings.showLunarDate()&&!weatherSelected&&lunarDate.length()>0;
+        renderWeather(forecast);
         greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clockHost.setVisibility(showTime?VISIBLE:GONE);clock.setVisibility(analog?GONE:VISIBLE);analogClock.setVisibility(analog?VISIBLE:GONE);analogClock.style(style);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
         avatar.show(settings.avatarEnabled()?avatars.existing(settings.avatarFile()):null,settings.avatarEnabled());
         boolean hasAvatar=avatar.getVisibility()==VISIBLE,hasGreeting=settings.greetingEnabled()||hasAvatar;
@@ -345,7 +308,7 @@ final class HomeHeaderView extends FrameLayout {
             intro.setVisibility(hasGreeting?VISIBLE:GONE);
             timeRow.setVisibility(showTime||showDate||weatherVisible?VISIBLE:GONE);divider.setVisibility(showTime&&dateColumn.getVisibility()==VISIBLE?VISIBLE:GONE);
         }
-        information.setVisibility(hasGreeting||dateColumn.getVisibility()==VISIBLE||showTime||quoteVisible||forecast!=null?VISIBLE:GONE);
+        information.setVisibility(hasGreeting||dateColumn.getVisibility()==VISIBLE||showTime||quoteVisible?VISIBLE:GONE);
         if(buttonIds.isEmpty())buttonIds.add("control");
         try{List<String> ids=HomeButtonStore.visibleIds(new HomeButtonStore(getContext()).read().ids);buttonIds.clear();buttonIds.addAll(ids);}catch(java.io.IOException error){DiagnosticLog.info("home.buttons.unavailable","keep existing view");}
         int count=buttonIds.size();
@@ -427,14 +390,7 @@ final class HomeHeaderView extends FrameLayout {
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);syncClock();}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);controlVisibility();syncClock();}
     void weather(WeatherData data){
-        weatherAvailable=data!=null;
-        if(data==null){
-            weather.setText("");weather.setCompoundDrawables(null,null,null,null);
-        }else{
-            WeatherIcon icon=new WeatherIcon(data.icon);icon.setBounds(0,0,px(18),px(18));
-            weather.setCompoundDrawables(icon,null,null,null);
-            weather.setText(String.format(Locale.ROOT,"%s  %s  %s",data.temperatureText(),data.description,data.city));
-        }
+        weatherAvailable=data!=null;weatherData=data;
         apply();
     }
 }

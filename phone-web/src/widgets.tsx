@@ -57,17 +57,10 @@ export function Setting({client,name,title,titleAccessory,onSelect,inline=false,
       onChange={value=>client.update(name,value,120)} onEnd={()=>client.flush(name)}/>;
   }
   if(inline&&name!=='boot'&&f.type==='select'&&f.options?.length&&f.options.length<=3)return <ChoiceField title={f.title} icon={icon} options={f.options} value={f.options.some(option=>option.value===value)?value:f.options.some(option=>option.value==='custom')?'custom':value} disabled={blocked||!!f.disabledReason} hint={f.disabledReason} onChange={value=>onChoose?onChoose(name,value):client.update(name,value)}/>;
-  const weather=client.value('wallMode')==='weather',classic=client.value('layout')==='classic';
-  const forecastActive=weather&&classic&&!!client.value('showForecast')&&!client.value('showHomeQuote');
   let disabledReason=f.disabledReason;
-  if(name==='showForecast'&&!classic)disabledReason='仅经典布局可用';
-  else if((name==='showForecast'||name==='showMovieInfo')&&client.value('showHomeQuote'))disabledReason='请先关闭每日格言';
-  else if(name==='showHomeQuote'){
-    if(client.value('wallMode')==='daily'&&client.value('dailySource')==='movie-daily'&&client.value('showMovieInfo'))disabledReason='请先关闭影片信息';
-    else if(forecastActive)disabledReason='请先关闭预报卡片';
-  }
-  const source=name==='showForecast'?(client.value('provider')==='openmeteo'?'Open-Meteo':'UAPI'):undefined;
-  return <Row title={f.title} titleAccessory={titleAccessory} icon={icon} hint={disabledReason||source} value={f.type==='select'?f.options?.find(option=>option.value===value)?.title||String(value):undefined} navigate={f.type==='select'} onClick={f.type==='select'?()=>onSelect(name):undefined} disabled={!!disabledReason}>{f.type==='toggle'&&<Switch title={f.title} checked={name==='showForecast'?forecastActive:!!value} disabled={blocked||!!disabledReason} onChange={()=>client.update(name,!value)}/>}</Row>;
+  if(name==='showMovieInfo'&&client.value('showHomeQuote'))disabledReason='请先关闭每日格言';
+  else if(name==='showHomeQuote'&&client.value('wallMode')==='daily'&&client.value('dailySource')==='movie-daily'&&client.value('showMovieInfo'))disabledReason='请先关闭影片信息';
+  return <Row title={f.title} titleAccessory={titleAccessory} icon={icon} hint={disabledReason} value={f.type==='select'?f.options?.find(option=>option.value===value)?.title||String(value):undefined} navigate={f.type==='select'} onClick={f.type==='select'?()=>onSelect(name):undefined} disabled={!!disabledReason}>{f.type==='toggle'&&<Switch title={f.title} checked={!!value} disabled={blocked||!!disabledReason} onChange={()=>client.update(name,!value)}/>}</Row>;
 }
 export function Range({field:f,value,onChange,onEnd,icon,percent=false,disabled=false,inline=false}:{field:Field;icon?:string;disabled?:boolean;inline?:boolean;value:number;onChange:(value:number)=>void;onEnd:()=>void;percent?:boolean}){
   const divisor=f.divisor||1,display=(number:number)=>percent?`${Math.round(100*number/Math.max(1,Number(f.max)))}%`:`${Number((number/divisor).toFixed(2))}${f.unit||''}`;return <label className={inline?'range-field range-field-inline':'range-field'}><span className="range-heading"><span>{icon&&<Icon name={icon} className="row-icon"/>}{f.title}</span><output>{display(value)}</output></span><input aria-label={f.title} type="range" min={f.min} max={f.max} step={f.step||1} disabled={disabled||!!f.disabledReason} value={value} style={{'--range-percent':`${(value-(f.min||0))/((f.max||100)-(f.min||0))*100}%`} as CSSProperties} onChange={event=>onChange(Number(event.target.value))} onPointerUp={onEnd} onKeyUp={onEnd} onBlur={onEnd}/><span className="range-endpoints"><span>{display(Number(f.min))}</span><span>{display(Number(f.max))}</span></span>{f.disabledReason&&<small>{f.disabledReason}</small>}</label>;

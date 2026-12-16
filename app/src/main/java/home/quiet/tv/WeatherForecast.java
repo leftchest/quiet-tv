@@ -27,13 +27,12 @@ final class WeatherForecast {
         Day(JSONObject data)throws JSONException{
             this(data.getString("condition"),data.getString("icon"),data.getDouble("low"),data.getDouble("high"));
         }
-        String range(){return low+" – "+high+"°C";}
+        String range(){return low+"°C-"+high+"°C";}
         JSONObject json()throws JSONException{
             return new JSONObject().put("condition",condition).put("icon",icon).put("low",low).put("high",high);
         }
     }
 
-    static String source(String provider){return "openmeteo".equals(provider)?"Open-Meteo":"UAPI";}
     private WeatherForecast(long fetchedAt,long start,long end,Day today,Day tomorrow){
         this.fetchedAt=fetchedAt;dayStart=start;dayEnd=end;this.today=today;this.tomorrow=tomorrow;
     }

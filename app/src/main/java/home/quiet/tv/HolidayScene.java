@@ -79,7 +79,7 @@ final class HolidayScene {
     // The phone places its local animation using the same geometry as the TV frame.
     static final class Placement {
         float x,y,scale;
-        void measure(int width,int height,float top,float bottom,boolean forecastVisible){
+        void measure(int width,int height,float top,float bottom){
             // Scale the complete composition uniformly into the gap left by the clock and Dock.
             float unit=Math.min(width/960f,height/540f);
             bottom=Math.min(height/unit-12,bottom);
@@ -87,17 +87,17 @@ final class HolidayScene {
             boolean narrow=room<148;
             if(narrow)scale=Math.min(.30f,Math.max(.18f,(bottom-68)/520f));
             float center=narrow?Math.max(120,(68+bottom)*.5f):(bottom+top)*.5f;
-            x=narrow?width*(forecastVisible?.792f:.208f):width*.5f;
+            x=narrow?width*.208f:width*.5f;
             y=unit*center;
             this.scale=scale*unit;
         }
     }
     private final Placement placement=new Placement();
-    void draw(Canvas target,int width,int height,int elapsed,float top,float bottom,boolean forecastVisible){
+    void draw(Canvas target,int width,int height,int elapsed,float top,float bottom){
         canvas=target;t=elapsed*.001f;
         opacity=rise(0,.26f)*(1-rise(7.65f,1.35f));
         int save=canvas.save();
-        placement.measure(width,height,top,bottom,forecastVisible);
+        placement.measure(width,height,top,bottom);
         if(!simple){
             canvas.save();canvas.scale(width/1280f,height/720f);
             shade(wash,.66f);canvas.drawRect(0,0,1280,720,paint);canvas.restore();

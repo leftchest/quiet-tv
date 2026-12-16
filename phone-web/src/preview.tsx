@@ -71,21 +71,18 @@ function Quote({quote}:{quote:NonNullable<ReturnType<typeof quoteFor>>}){
 }
 type ForecastDay={condition:string;icon:string;low:number;high:number};
 type ForecastPair={today:ForecastDay;tomorrow:ForecastDay;start:number;end:number;fetchedAt:number};
-function ForecastRow({label,day}:{label:string;day:ForecastDay}){
-  const code=Number(day.icon);
-  return <div className="tv-forecast-day">
-    <span>{label}</span>
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      {code===100?<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>
-        :code===999?<><circle cx="12" cy="12" r="9"/><path d="M12 6v7m0 4h.1"/></>
-        :code>=500?<path d="M3 5h15M6 10h15M3 15h15M6 20h15"/>
-        :<><path transform={code<300?'translate(0 3)':undefined} d="M5 15C-1 14 1 7 6 8C6 1 16 1 18 8C24 7 25 15 19 15Z"/>
-        {code>=400?<path d="M6 18v4m-2-2h4m4-2v4m-2-2h4m4-2v4m-2-2h4"/>
-          :code>=302&&code<=304?<path d="M13 16l-4 4h5l-3 4"/>
-          :code>=300?<path d="M7 18l-2 4m7-4-2 4m7-4-2 4"/>:null}</>}
-    </svg>
-    <span>{day.condition}</span><strong>{day.low} – {day.high}°C</strong>
-  </div>;
+function WeatherGlyph({code}:{code:string}){
+  const value=Number(code);
+  return <svg className="tv-weather-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    {value===100?<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>
+      :value===150?<path d="M16 3C4 2 1 18 12 21c4 1 8-2 9-6-8 3-12-7-5-12Z"/>
+      :value===999?<><circle cx="12" cy="12" r="9"/><path d="M12 6v7m0 4h.1"/></>
+      :value>=500?<path d="M3 5h15M6 10h15M3 15h15M6 20h15"/>
+      :<><path transform={value<300?'translate(0 3)':undefined} d="M5 15C-1 14 1 7 6 8C6 1 16 1 18 8C24 7 25 15 19 15Z"/>
+      {value>=400?<path d="M6 18v4m-2-2h4m4-2v4m-2-2h4m4-2v4m-2-2h4"/>
+        :value>=302&&value<=304?<path d="M13 16l-4 4h5l-3 4"/>
+        :value>=300?<path d="M7 18l-2 4m7-4-2 4m7-4-2 4"/>:null}</>}
+  </svg>;
 }
 export function Preview({client,page,suspended=false,children}:{client:PhoneClient;page:string;suspended?:boolean;children?:React.ReactNode}){
   const [problem,setProblem]=useState(''),[retry,setRetry]=useState(0);const [,tick]=useState(0);
@@ -97,9 +94,9 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const analog=gallery&&(v.clockStyle==='analog-light'||v.clockStyle==='analog-dark'),showSeconds=!!v.showSeconds;
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
-    const refresh=()=>{if(timer!==undefined)clearTimeout(timer);if(document.hidden||suspended||second||(!v.showTime&&!v.showHomeQuote&&!v.showForecast))return;tick(n=>n+1);const period=showSeconds?1000:60000,offset=Number(client.metadata?.clockOffsetMs||0);timer=setTimeout(refresh,period-((Date.now()+offset)%period));};
+    const refresh=()=>{if(timer!==undefined)clearTimeout(timer);if(document.hidden||suspended||second||(!v.showTime&&!v.showHomeQuote&&!v.weatherEnabled))return;tick(n=>n+1);const period=showSeconds?1000:60000,offset=Number(client.metadata?.clockOffsetMs||0);timer=setTimeout(refresh,period-((Date.now()+offset)%period));};
     refresh();document.addEventListener('visibilitychange',refresh);return()=>{if(timer!==undefined)clearTimeout(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[suspended,second,v.showTime,v.showHomeQuote,v.showForecast,showSeconds,client.metadata?.clockOffsetMs]);
+  },[suspended,second,v.showTime,v.showHomeQuote,v.weatherEnabled,showSeconds,client.metadata?.clockOffsetMs]);
   const apps=(client.metadata?.homeApps||[]) as App[],order=(v.gridOrder||[]) as string[];
   const visible=apps.filter(app=>!app.hidden&&!app.disabled&&!app.removed),grid=order.map(id=>visible.find(app=>app.id===id)).filter((app):app is App=>!!app);
   for(const app of visible)if(!grid.some(item=>item.id===app.id))grid.push(app);
@@ -127,12 +124,12 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const now=new Date(Date.now()+Number(client.metadata?.clockOffsetMs||0)),zone=client.metadata?.timeZone||'UTC';
   let clockParts:{hour:number;minute:number;second:number}|undefined;
   let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');clockParts={hour:Number(parts.find(p=>p.type==='hour')?.value),minute:Number(parts.find(p=>p.type==='minute')?.value),second:Number(parts.find(p=>p.type==='second')?.value)};}catch{time='时间暂不可用';}
-  const lunar=v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
-  const showWeather=!!v.weatherEnabled&&!!v.weatherText;
-  const galleryLabels=(v.showAvatar?36:v.showGreeting?30:0)+(v.showDate?(lunar?50:30):0)+(showWeather?34:0);
+  const lunar=!v.weatherEnabled&&v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
+  const showWeather=!!v.weatherEnabled&&v.weatherPreviewAvailable!==false&&!!v.weatherCondition&&!!v.weatherTemperature;
+  const galleryLabels=(v.showAvatar?36:v.showGreeting?30:0)+((v.showDate||showWeather)?(v.showDate?22:0)+(lunar||showWeather?20:0)+8:0);
   const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
-  const forecast=!gallery&&!second&&!movie&&!v.showHomeQuote&&v.wallMode==='weather'&&v.showForecast
-    ?v.forecast as ForecastPair|undefined:undefined;
+  const forecast=showWeather?v.forecast as ForecastPair|undefined:undefined;
+  const tomorrow=forecast&&forecast.start<=now.getTime()&&now.getTime()<forecast.end&&now.getTime()-forecast.fetchedAt<6*3600000?forecast.tomorrow:undefined;
   const galleryDial=movie?80:Math.max(80,Math.min(136,Math.floor(applicationTop-36-galleryLabels-(quote?66:0))));
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
   const folderOutlines=client.metadata?.folderFocusOutlines as Record<string,FolderOutlineGeometry>|undefined;
@@ -160,18 +157,16 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
       <div className="tv-information" style={quoteTop?{top:quoteTop}:undefined}>
         <div className="tv-intro">
           {(v.showGreeting||v.showAvatar)&&<span className="tv-greeting">{!!v.showAvatar&&!!v.avatar&&<ResourceImage src={client.resource(String(v.avatar))} alt="头像"/>}{!!v.showGreeting&&<span>{String(v.greeting||v.automaticGreeting||'')}</span>}</span>}
-          {showWeather&&<div className="tv-weather-row">
-            <span className="tv-weather">{String(v.weatherText)}</span>
-          </div>}
         </div>
-        <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&v.showDate&&<span className="tv-time-divider"/>}{v.showDate&&<span className="tv-calendar"><span className="tv-date">{date}</span>{lunar&&<span className="tv-lunar-date">{lunar}</span>}</span>}</div>
-        {quote&&<Quote quote={quote}/>}
-        {forecast&&forecast.start<=now.getTime()&&now.getTime()<forecast.end&&now.getTime()-forecast.fetchedAt<6*3600000&&
-          <div className={forecast.today.condition.length>4||forecast.tomorrow.condition.length>4?'tv-forecast tv-forecast-wide':'tv-forecast'} role="group" aria-label="今明天气预报">
-            {glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness}
-              blur={progressive?0:blur*.48} suspended={suspended} surface="card"/>}
-            <ForecastRow label="今天" day={forecast.today}/><ForecastRow label="明天" day={forecast.tomorrow}/>
+        <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
+          {v.showDate&&<span className="tv-date">{date}</span>}
+          {v.showDate&&lunar&&<span className="tv-lunar-date">{lunar}</span>}
+          {showWeather&&<div className="tv-weather-row" role="group" aria-label={tomorrow?'当前和明日天气':'当前天气'}>
+            <span className="tv-weather"><WeatherGlyph code={String(v.weatherIcon||'')}/><span>{String(v.weatherCondition)}  {String(v.weatherTemperature)}</span></span>
+            {tomorrow&&<><span className="tv-weather-divider"/><span className="tv-tomorrow-prefix">明日：</span><span className="tv-tomorrow"><WeatherGlyph code={tomorrow.icon}/><span className="tv-tomorrow-text">{tomorrow.condition}  {tomorrow.low}°C-{tomorrow.high}°C</span></span></>}
           </div>}
+        </span>}</div>
+        {quote&&<Quote quote={quote}/>}
       </div>
       <div className="tv-entries">{buttonIds.map(id=><span key={id} className="tv-entry" data-entry={id} aria-label={isFolderShortcut(id)?shortcutFolders.find(folder=>folder.id===id)?.name||'文件夹':undefined}>
         {glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness}

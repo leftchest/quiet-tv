@@ -124,7 +124,6 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         band.setVisibility(!secondScreen&&settings.showHomeApps()?VISIBLE:GONE);
         updateTopShelfDemo(settings);
         if(applied!=null)renderAppearance(applied);
-        header.previewWeather(mediaPreview==null?media.weather:previewWeather);
         header.previewControlVisibility((String)appearancePreview.get("quick-control-visibility"));header.previewClockStyle((String)appearancePreview.get("clock-style"));header.updateClock(fixedGreeting);WeatherStore weather=new WeatherStore(getContext());WeatherData data=weather.enabled()?weather.cached(chinese):null;header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);header.movie(backgrounds.displayedMovie());refreshQuote(false);
         android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getContext().getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();
         TextView pill=null;for(int i=0;i<header.buttonIds.size();i++)if("network".equals(header.buttonIds.get(i)))pill=header.pills.get(i);if(pill!=null){boolean connected=network!=null&&network.isConnected();int icon=R.drawable.ic_wifi_off;String label=chinese?"Wi-Fi 未连接":"Wi-Fi offline";

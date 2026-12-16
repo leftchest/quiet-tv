@@ -584,7 +584,6 @@ export function App(){
             {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
             <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
               navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
-            {metadata?.fields.showForecast&&inlineControls(['showForecast'])}
           </>}
           {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
           {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}

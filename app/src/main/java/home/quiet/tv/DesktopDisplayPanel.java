@@ -684,7 +684,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(wallControls!=null&&wallControls.contains(control)){if(preview!=null)preview.topShelfDemo(false);wallScene=true;saverScene=false;wallControls.showPreview();return;}
         if(wallScene){wallScene=false;if(preview!=null)preview.clearBackgroundPreview();}
         if(saverControls!=null&&saverControls.contains(control)){saverScene=true;saverControls.showPreview();renderPreviewFeedback();return;}
-        weatherEditor.wallpaperPreview(WallpaperStore.get(activity).snapshot().weather);saverScene=false;releaseSaverPreview();saverError.setVisibility(View.GONE);resumeMediaPreview();
+        weatherEditor.wallpaperPreview(WallpaperStore.get(activity).snapshot().weather||weatherStore.enabled());saverScene=false;releaseSaverPreview();saverError.setVisibility(View.GONE);resumeMediaPreview();
         String tag=control!=null&&control.getTag() instanceof String?(String)control.getTag():"";
         boolean second=control==choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME)||control==choices.get("all-apps-names")||control==choices.get("hide-home-apps-on-second-screen")||control==choices.get("recent-apps")||control==secondBlur||control==secondBrightness||control==secondFade
                 ||tag.startsWith("appearance-second-grid-limit")||tag.startsWith("appearance-second-icon-shape")||tag.startsWith("appearance-second-app-focus-style");
@@ -695,7 +695,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     }
     private void showWallpaperPreview(String id,boolean weather,boolean dayNight,boolean muted,String error){
         if(!wallScene||!previewReady||!mediaResumed)return;View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!wallControls.contains(focus))return;
-        releaseSaverPreview();previewSecond=false;ensureDesktopPreview();weatherEditor.wallpaperPreview(weather);previewTitle.setText(tr("桌面预览","Desktop preview"));preview.showSecondScreen(false);preview.previewBackground(id,weather,dayNight,muted);resumeMediaPreview();previewNotice(error);renderPreviewFeedback();
+        releaseSaverPreview();previewSecond=false;ensureDesktopPreview();weatherEditor.wallpaperPreview(weather||weatherStore.enabled());previewTitle.setText(tr("桌面预览","Desktop preview"));preview.showSecondScreen(false);preview.previewBackground(id,weather,dayNight,muted);resumeMediaPreview();previewNotice(error);renderPreviewFeedback();
     }
     private void showSaverPreview(ScreensaverSettings settings,String candidate){
         if(!saverScene||previewHost==null)return;View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!saverControls.contains(focus))return;
@@ -744,7 +744,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.contains("wallpaper-fade"))return tr("调整桌面淡入时间。","Adjust the desktop fade-in duration.");
         if(tag.contains("home-blur-mode"))return tr("选择背景的模糊方式。","Choose how the background is blurred.");
         if(tag.equals("display-"+DesktopSettingsStore.TOP_SHELF))return tr("选中支持的首页应用时，内容封面覆盖首屏壁纸。","Show content as the wallpaper when a supported home app is focused.");
-        if(tag.equals("wall-home-quote"))return tr("在首屏显示每日格言，与预报卡片、影片信息二选一。","Show the daily quote on Home; use it instead of the forecast card or movie information.");
+        if(tag.equals("wall-home-quote"))return tr("在首屏显示每日格言，与影片信息二选一。","Show the daily quote on Home; use it instead of movie information.");
         if(tag.equals("display-"+DesktopSettingsStore.SECOND_FOLLOW_HOME))return tr("第二屏与首屏使用相同的列数、图标外形、Dock 大小和聚焦放大。","Use the Home screen's columns, icon shape, Dock size and focus magnification on the second screen.");
         if(tag.equals("display-hide-home-apps-on-second-screen")||tag.equals("display-recent-apps"))return tr("调整第二屏的应用显示与排序。","Adjust apps and sorting on the second screen.");
         if(tag.startsWith("appearance-second-grid-limit"))return tr("关闭图标布局静态跟随主屏后，单独设置图标显示列数。","Set the icon column count when Follow Home icon layout is off.");
@@ -766,6 +766,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(hideSecond!=null)hideSecond.available(desktopStore.showHomeApps());
         refreshWeatherRow();
         boolean weatherVisible=weatherStore.enabled(),timeVisible=desktopStore.showTime(),dateVisible=desktopStore.showDate();
+        if(showing&&!wallScene&&!saverScene)weatherEditor.wallpaperPreview(WallpaperStore.get(activity).snapshot().weather||weatherVisible);
         weatherRow.setVisibility(weatherVisible?View.VISIBLE:View.GONE);
         choices.get("seconds").setVisibility(timeVisible?View.VISIBLE:View.GONE);
         choices.get("lunar-date").setVisibility(dateVisible?View.VISIBLE:View.GONE);

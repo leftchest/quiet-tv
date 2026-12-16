@@ -94,7 +94,7 @@ final class HolidayOverlay extends View {
     @Override protected void onDraw(Canvas canvas){
         if(scene==null)return;
         int elapsed=still?scene.still():(int)(SystemClock.uptimeMillis()-start);
-        scene.draw(canvas,getWidth(),getHeight(),elapsed,header.greetingTop(),header.greetingBottom(),header.hasForecastCard());
+        scene.draw(canvas,getWidth(),getHeight(),elapsed,header.greetingTop(),header.greetingBottom());
         if(progress!=null)progress.setScaleX(Math.min(1,elapsed/(float)DURATION));
         if(elapsed>=100)displayed=true;
         if(!still)postInvalidateDelayed(Build.VERSION.SDK_INT<21?32:16);

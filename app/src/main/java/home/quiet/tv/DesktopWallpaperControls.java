@@ -31,7 +31,7 @@ final class DesktopWallpaperControls {
     private final Runnable dailyStateChanged=this::scheduleDailyRefresh;
     private final WeatherSettingsSheet weatherEditor;
     private DisplayAppearanceChoice modeChoice,sourceChoice,qualityChoice;
-    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,homeQuote,forecast,sharedWeather,sound,volume,component,staticComponent,intervalRow;
+    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,homeQuote,sharedWeather,sound,volume,component,staticComponent,intervalRow;
     private boolean componentsListening;
     private final home.quiet.components.ComponentRepository.Listener componentsChanged=this::refreshComponent;
     private TextView rotationNote,lowNote,summary,summaryDetail;
@@ -106,7 +106,6 @@ final class DesktopWallpaperControls {
         group.addView(qualityChoice);
         dayNight=row(tr("随昼夜变化","Follow day and night"),"wall-day-night",()->{followDayNight=!followDayNight;touched=true;refresh();scene();apply();});
         sharedWeather=row(tr("天气设置","Weather settings"),"wall-weather-settings",weatherEditor::showDetails);sharedWeather.tail("arrow");
-        forecast=row(tr("显示预报卡片","Show forecast card"),"wall-forecast",()->saveHomeContent(DesktopSettingsStore.FORECAST,!forecast.checked()));
         rotationNote=note("");group.addView(rotationNote);
         sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});
         String volumeTitle=tr("壁纸音量","Wallpaper volume");
@@ -147,16 +146,9 @@ final class DesktopWallpaperControls {
         movieInfo.checked(movie);
         movieInfo.available(!quote);
         movieInfo.value(quote?tr("请先关闭每日格言","Turn off daily quote first"):"");
-        boolean forecastOn=desktop.showForecast(state.weather);
-        forecast.setVisibility(weather?View.VISIBLE:View.GONE);
-        forecast.checked(forecastOn);
-        forecast.available(state.weather&&!desktop.galleryLayout()&&!quote);
-        forecast.value(desktop.galleryLayout()?tr("仅经典布局可用","Classic layout only"):
-            quote?tr("请先关闭每日格言","Turn off daily quote first"):WeatherForecast.source(new WeatherStore(ui).provider()));
         homeQuote.checked(quote);
-        homeQuote.available(!movie&&!forecastOn);
-        homeQuote.value(movie?tr("请先关闭影片信息","Turn off movie information first"):
-            forecastOn?tr("请先关闭预报卡片","Turn off forecast card first"):"");
+        homeQuote.available(!movie);
+        homeQuote.value(movie?tr("请先关闭影片信息","Turn off movie information first"):"");
         choose.setVisibility(picking?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");WallpaperCatalog.Entry item=state.find(candidate);choose.value(rotating&&state.subset()&&!pending()?tr("已选 "+state.selection.ids.size()+" 项",state.selection.ids.size()+" selected"):item==null?tr("素材不可用","Unavailable"):item.label(ui.chinese()));dailyDetails.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);sourceChoice.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);dailyDetails.value("");sourceChoice.available(store.dailyPending().isEmpty());sourceChoice.refreshConfirmed();media.visible(picking&&expanded);
         String selected=state.weather?WeatherWallpaperMode.selected(ui):"";
         componentLabels(selected);

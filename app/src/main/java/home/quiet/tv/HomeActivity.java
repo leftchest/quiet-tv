@@ -562,7 +562,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void syncWallpaperWeatherDemand(){
         if(weather==null)return;
         boolean selected=WallpaperStore.get(this).weatherEnabled();
-        boolean forecast=desktopSettings.showForecast(selected);
+        boolean forecast=new WeatherStore(this).enabled();
         weather.wallpaperWeather(selected&&(forecast||WeatherWallpaperMode.ready(this)),forecast?homeHeader::apply:null);
     }
     private void applyDesktopSettings(){applyDesktopSettings(true);}
@@ -1555,10 +1555,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(home.homeHeader!=null){
                 Typeface headerTypeface=home.chinese?Typeface.create("sans-serif",Typeface.NORMAL):HomeHeaderView.outfitTypeface(home);
                 HomeHeaderView header=new HomeHeaderView(home,1,home.chinese,headerTypeface,false);
-                WallpaperCatalog media=WallpaperStore.get(home).snapshot();
                 WeatherStore weatherStore=new WeatherStore(home);
                 WeatherData data=weatherStore.enabled()?weatherStore.cached(home.chinese):null;
-                header.previewWeather(media.weather);
                 header.updateClock(home.fixedGreeting);
                 header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);
                 header.movie(home.wallpapers.displayedMovie());
@@ -2811,7 +2809,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(resumed&&!wasRecent&&desktopSettings.recentApps())refreshRecentUsage();
             updateClock();updateNetwork();
         }
-        WeatherStore phoneWeather=new WeatherStore(this);WeatherData cachedWeather=phoneWeather.cached(chinese);String weatherKey=phoneWeather.key(chinese)+phoneWeather.enabled()+":"+(cachedWeather==null?0:cachedWeather.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}if(ready&&(resumed||root.getWindowVisibility()==View.VISIBLE))loadApps("phone_settings");WallpaperStore media=WallpaperStore.get(this);WallpaperCatalog catalog=media.snapshot();String key=catalog.current+catalog.rotating+catalog.sound+catalog.weather+catalog.weatherDayNight+":"+catalog.rotationSeconds+":"+media.imageKey(catalog.current)+":"+media.manualVersion();if(!key.equals(phoneWallpaperKey)){phoneWallpaperKey=key;syncWallpaperWeatherDemand();homeHeader.apply();wallpapers.settingsChanged();}else wallpapers.updateVideoVolume();if(screensaver!=null)screensaver.settingsChanged();updateTopShelf();DiagnosticLog.info("home.configuration.applied","parent="+DiagnosticOperation.current()+" evidence=configuration_callback_not_presentation");}
+        WeatherStore phoneWeather=new WeatherStore(this);WeatherData cachedWeather=phoneWeather.cached(chinese);String weatherKey=phoneWeather.key(chinese)+phoneWeather.enabled()+":"+(cachedWeather==null?0:cachedWeather.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;syncWallpaperWeatherDemand();weather.settingsChanged();homeHeader.apply();}if(ready&&(resumed||root.getWindowVisibility()==View.VISIBLE))loadApps("phone_settings");WallpaperStore media=WallpaperStore.get(this);WallpaperCatalog catalog=media.snapshot();String key=catalog.current+catalog.rotating+catalog.sound+catalog.weather+catalog.weatherDayNight+":"+catalog.rotationSeconds+":"+media.imageKey(catalog.current)+":"+media.manualVersion();if(!key.equals(phoneWallpaperKey)){phoneWallpaperKey=key;syncWallpaperWeatherDemand();homeHeader.apply();wallpapers.settingsChanged();}else wallpapers.updateVideoVolume();if(screensaver!=null)screensaver.settingsChanged();updateTopShelf();DiagnosticLog.info("home.configuration.applied","parent="+DiagnosticOperation.current()+" evidence=configuration_callback_not_presentation");}
     static boolean phoneAction(Context context,String id,PhoneSettingsServer.Active authority){HomeActivity home=liveHome.get();if(home==null||!home.ready||UiCompat.destroyed(home)||(!"screensaver".equals(id)&&!"source".equals(id)&&!(id.startsWith("input:")&&id.length()>6)&&!(id.startsWith("app:")&&AppCoverStore.packageName(id.substring(4))))||!home.pendingHomeAction.isEmpty()||!authority.valid())return false;home.pendingHomeAction=id;home.phoneActionAuthority=authority;try{context.startActivity(new Intent(context,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));home.main.post(home::runPendingHomeAction);return true;}catch(RuntimeException unavailable){home.pendingHomeAction="";home.phoneActionAuthority=null;return false;}}
     static Bitmap previewArtwork(Context context,String pkg){HomeActivity home=liveHome.get();if(home==null||home.previewCatalogRevision!=home.packageRevision||UiCompat.destroyed(home))return null;App app=home.previewCatalog.get(pkg);return app!=null&&!app.trialArtwork&&(app.members!=null||AppCoverStore.get(context).key(pkg).equals(app.coverKey))&&!app.banner.isRecycled()?app.banner:null;}
     static byte[] phoneBackground()throws java.io.IOException {HomeActivity home=liveHome.get();if(home==null||home.root==null||home.root.getWidth()<1)throw new java.io.IOException("背景预览不可用");Bitmap image=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,85,output);image.recycle();return output.toByteArray();}
@@ -2837,7 +2835,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 canvas.translate(home.list.getLeft(),home.list.getTop());
                 home.drawSnapshotView(home.list,canvas);
                 HomeHeaderView header=home.homeHeader;
-                placement.measure(width,height,header.greetingTop(),header.greetingBottom(),header.hasForecastCard());
+                placement.measure(width,height,header.greetingTop(),header.greetingBottom());
                 placement.x/=width;placement.y/=height;placement.scale/=width;
             }catch(RuntimeException|OutOfMemoryError unavailable){image.recycle();callback.ready(null);return;}
             callback.ready(image);

@@ -277,7 +277,7 @@ final class WeatherSettingsSheet {
     void settingsChanged(){if(sheet!=null){manualRefresh=false;controller.settingsChanged();refresh();}}
     private void updateDemand(){
         boolean needed=sheet!=null||wallpaperPreview;
-        boolean forecast=wallpaperPreview&&new DesktopSettingsStore(ui).showForecast(WallpaperStore.get(ui).weatherEnabled());
+        boolean forecast=wallpaperPreview&&store.enabled();
         controller.wallpaperWeather(needed,forecast?changed:null);
         if(active&&needed)controller.resume();else controller.pause();
     }
