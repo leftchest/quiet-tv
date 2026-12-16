@@ -27,7 +27,7 @@ final class WeatherForecast {
         Day(JSONObject data)throws JSONException{
             this(data.getString("condition"),data.getString("icon"),data.getDouble("low"),data.getDouble("high"));
         }
-        String range(){return low+"°C-"+high+"°C";}
+        String range(){return low+"°C - "+high+"°C";}
         JSONObject json()throws JSONException{
             return new JSONObject().put("condition",condition).put("icon",icon).put("low",low).put("high",high);
         }

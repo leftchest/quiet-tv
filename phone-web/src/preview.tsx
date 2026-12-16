@@ -161,9 +161,9 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
         <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
           {v.showDate&&<span className="tv-date">{date}</span>}
           {v.showDate&&lunar&&<span className="tv-lunar-date">{lunar}</span>}
-          {showWeather&&<div className="tv-weather-row" role="group" aria-label={tomorrow?'当前和明日天气':'当前天气'}>
+          {showWeather&&<div className="tv-weather-row" role="group" aria-label={tomorrow?'当前和明天天气':'当前天气'}>
             <span className="tv-weather"><WeatherGlyph code={String(v.weatherIcon||'')}/><span>{String(v.weatherCondition)}  {String(v.weatherTemperature)}</span></span>
-            {tomorrow&&<><span className="tv-weather-divider"/><span className="tv-tomorrow-prefix">明日：</span><span className="tv-tomorrow"><WeatherGlyph code={tomorrow.icon}/><span className="tv-tomorrow-text">{tomorrow.condition}  {tomorrow.low}°C-{tomorrow.high}°C</span></span></>}
+            {tomorrow&&<><span className="tv-tomorrow-prefix">明天</span><span className="tv-tomorrow"><WeatherGlyph code={tomorrow.icon}/><span className="tv-tomorrow-text">{`${tomorrow.condition}  ${tomorrow.low}°C - ${tomorrow.high}°C`}</span></span></>}
           </div>}
         </span>}</div>
         {quote&&<Quote quote={quote}/>}

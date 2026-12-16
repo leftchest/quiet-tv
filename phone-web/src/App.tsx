@@ -428,14 +428,14 @@ export function App(){
     else client.update(key,value);
     return true;
   }
-  function controls(keys:string[],inline=false,titles?:Record<string,string>){
+  function controls(keys:string[],inline=false,titles?:Record<string,string>,hints?:Record<string,string>){
     return keys.filter(name=>name!=='clockStyle'||v.layout==='gallery').map(name=>{
       const maximum=name==='dockScale'?dockGeometry(dockEntries((metadata?.homeApps||[]) as TvApp[],v).length,v).maximum:undefined;
-      return <Setting key={name} client={client} name={name} title={titles?.[name]} onSelect={choose} inline={inline}
+      return <Setting key={name} client={client} name={name} title={titles?.[name]} hint={hints?.[name]} onSelect={choose} inline={inline}
         onChoose={selectValue} maximum={maximum}/>;
     });
   }
-  function inlineControls(keys:string[]){return controls(keys,true);}
+  function inlineControls(keys:string[],hints?:Record<string,string>){return controls(keys,true,undefined,hints);}
   const rotationKey=metadata?.fields.rotationSeconds?'rotationSeconds':'rotation';
   const rotationField=metadata?.fields[rotationKey],rotationValue=v[rotationKey];
   async function applyRotation(value:number){
@@ -589,7 +589,6 @@ export function App(){
           {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
           {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
             onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
         </Group>
         <Group>
           <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
@@ -606,21 +605,23 @@ export function App(){
         {metadata?.fields.showTime?<>
           <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
+          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
           {holidayEntry}
         </>:<>
           {metadata?.fields.showGreeting&&controls(['showGreeting'])}
           <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
             navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
+          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
           {holidayEntry}
         </>}
-        {controls(['weatherEnabled'])}
+        {controls(['weatherEnabled'],false,undefined,{weatherEnabled:'开启会自动关闭农历显示'})}
         {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
           navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         {metadata?.fields.showTime&&<>
           {controls(['showTime'])}
           {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
           {controls(['showDate'])}
-          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
+          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气显示'})}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
         </>}

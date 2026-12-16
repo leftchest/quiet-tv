@@ -26,7 +26,7 @@ final class HomeHeaderView extends FrameLayout {
     private final TextView lunarDate,tomorrowPrefix,tomorrowWeather;
     private final GreetingAvatarView avatar;
     private final GreetingAvatarStore avatars;
-    private final View divider,weatherDivider;
+    private final View divider;
     private final TextView movieTitle,movieSummary;
     private final LinearLayout shelfCaption;
     private final TextView shelfSource,shelfTitle;
@@ -81,10 +81,8 @@ final class HomeHeaderView extends FrameLayout {
         weather=text("",14,400,UiPalette.TEXT);weather.setCompoundDrawablePadding(px(6));
         weatherRow=new LinearLayout(context);weatherRow.setGravity(Gravity.CENTER_VERTICAL);
         weatherRow.addView(weather,new LinearLayout.LayoutParams(-2,-1));
-        weatherDivider=new View(context);weatherDivider.setBackgroundColor(0x70ffffff);
-        LinearLayout.LayoutParams weatherDividerPosition=new LinearLayout.LayoutParams(px(1),px(12));weatherDividerPosition.leftMargin=px(10);weatherDividerPosition.rightMargin=px(10);weatherRow.addView(weatherDivider,weatherDividerPosition);
-        tomorrowPrefix=text(tr("明日：","Tomorrow "),14,400,UiPalette.TEXT);
-        weatherRow.addView(tomorrowPrefix,new LinearLayout.LayoutParams(-2,-1));
+        tomorrowPrefix=text(tr("明天","Tomorrow"),14,400,UiPalette.TEXT);
+        LinearLayout.LayoutParams tomorrowPrefixPosition=new LinearLayout.LayoutParams(-2,-1);tomorrowPrefixPosition.leftMargin=px(10);tomorrowPrefixPosition.rightMargin=px(5);weatherRow.addView(tomorrowPrefix,tomorrowPrefixPosition);
         tomorrowWeather=text("",14,400,UiPalette.TEXT);tomorrowWeather.setCompoundDrawablePadding(px(5));
         weatherRow.addView(tomorrowWeather,new LinearLayout.LayoutParams(0,-1,1));
         clock=text("",50,500,UiPalette.TEXT);
@@ -202,7 +200,6 @@ final class HomeHeaderView extends FrameLayout {
             weather.setText(weatherData.description+"  "+weatherData.temperatureText());
         }
         WeatherForecast.Day tomorrow=forecast==null?null:forecast.tomorrow;
-        weatherDivider.setVisibility(tomorrow==null?GONE:VISIBLE);
         tomorrowPrefix.setVisibility(tomorrow==null?GONE:VISIBLE);
         tomorrowWeather.setVisibility(tomorrow==null?GONE:VISIBLE);
         if(tomorrow==null){tomorrowWeather.setText("");tomorrowWeather.setCompoundDrawables(null,null,null,null);}
@@ -269,7 +266,6 @@ final class HomeHeaderView extends FrameLayout {
         clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
         lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?13:12));
         greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowPrefix.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));tomorrowWeather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
-        LinearLayout.LayoutParams weatherLine=(LinearLayout.LayoutParams)weatherDivider.getLayoutParams();int weatherLineHeight=px(gallery?13:12);if(weatherLine.height!=weatherLineHeight){weatherLine.height=weatherLineHeight;weatherDivider.setLayoutParams(weatherLine);}
         UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);
         FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)information.getLayoutParams();int width=px(gallery?538:510),left=px(gallery?211:CLASSIC_INFORMATION_LEFT);
         float galleryTop=galleryMovie?8+galleryOffset:settings.showTime()?(analog?24:75):97;

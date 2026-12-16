@@ -31,7 +31,7 @@ final class DesktopWallpaperControls {
     private final Runnable dailyStateChanged=this::scheduleDailyRefresh;
     private final WeatherSettingsSheet weatherEditor;
     private DisplayAppearanceChoice modeChoice,sourceChoice,qualityChoice;
-    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,homeQuote,sharedWeather,sound,volume,component,staticComponent,intervalRow;
+    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,sharedWeather,sound,volume,component,staticComponent,intervalRow;
     private boolean componentsListening;
     private final home.quiet.components.ComponentRepository.Listener componentsChanged=this::refreshComponent;
     private TextView rotationNote,lowNote,summary,summaryDetail;
@@ -117,7 +117,6 @@ final class DesktopWallpaperControls {
                     PhoneSettingsSession.get(ui).configurationChanged();
                 }));
         lowNote=note(tr("此设备不支持天气动态效果，保留静态背景","Weather effects are unavailable on this device. Static backgrounds remain available."));group.addView(lowNote);
-        homeQuote=row(tr("显示每日格言","Show daily quote"),"wall-home-quote",()->saveHomeContent(DailyQuote.HOME,!homeQuote.checked()));
         for(DesktopSettingsRow arrow:new DesktopSettingsRow[]{choose,sharedWeather,dailyDetails})arrow.getLayoutParams().height=ui.px(44.72f);
         if(WallpaperGpuSupport.available(ui)){
             component=row(OptionalComponentsUi.title(ui,"weather"),"wall-weather-component",()->ui.componentSettings("weather"));
@@ -146,9 +145,6 @@ final class DesktopWallpaperControls {
         movieInfo.checked(movie);
         movieInfo.available(!quote);
         movieInfo.value(quote?tr("请先关闭每日格言","Turn off daily quote first"):"");
-        homeQuote.checked(quote);
-        homeQuote.available(!movie);
-        homeQuote.value(movie?tr("请先关闭影片信息","Turn off movie information first"):"");
         choose.setVisibility(picking?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");WallpaperCatalog.Entry item=state.find(candidate);choose.value(rotating&&state.subset()&&!pending()?tr("已选 "+state.selection.ids.size()+" 项",state.selection.ids.size()+" selected"):item==null?tr("素材不可用","Unavailable"):item.label(ui.chinese()));dailyDetails.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);sourceChoice.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);dailyDetails.value("");sourceChoice.available(store.dailyPending().isEmpty());sourceChoice.refreshConfirmed();media.visible(picking&&expanded);
         String selected=state.weather?WeatherWallpaperMode.selected(ui):"";
         componentLabels(selected);

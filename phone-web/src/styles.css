@@ -51,8 +51,7 @@
 .tv-weather,.tv-tomorrow { display:flex; align-items:center; min-width:0; }
 .tv-weather { flex:0 1 auto; }.tv-weather>span,.tv-tomorrow-text { overflow:hidden; text-overflow:ellipsis; white-space:pre; }
 .tv-weather-icon { flex:none; width:1.875cqw; height:1.875cqw; margin-right:.625cqw; }
-.tv-weather-divider { flex:none; width:.104167cqw; height:1.25cqw; margin:0 1.041667cqw; background:#ffffff70; }
-.tv-tomorrow-prefix { flex:none; }.tv-tomorrow { flex:1 1 auto; }.tv-tomorrow .tv-weather-icon { margin-right:.520833cqw; }
+.tv-tomorrow-prefix { flex:none; margin-left:1.041667cqw; margin-right:.520833cqw; }.tv-tomorrow { flex:1 1 auto; }.tv-tomorrow .tv-weather-icon { margin-right:.520833cqw; }
 .tv-time-row { display:flex; align-items:center; height:6.666667cqw; margin-top:.3125cqw; }
 .tv-time-row strong { flex:none; color:#fff; font-family:QuietFlipOutfit,sans-serif; font-size:5.208333cqw; line-height:1; font-weight:500; font-variant-numeric:tabular-nums; letter-spacing:normal; }
 .tv-time-divider { flex:none; width:.104167cqw; height:2.916667cqw; margin:0 1.666667cqw; background:#ffffff70; }
@@ -120,7 +119,7 @@
 .tv-empty-symbol { display:flex; align-items:center; justify-content:center; border-radius:50%; background:#ffffff0f; }.tv-empty-symbol>.glyph { width:40%; height:40%; filter:drop-shadow(var(--wallpaper-text-shadow)); }.tv-empty-title { line-height:1.2; white-space:nowrap; text-shadow:var(--wallpaper-text-shadow); }
 .gallery-layout .tv-information { top:13.888889%; left:21.979167%; width:56.041667%; align-items:center; gap:.833333cqw; }
 .gallery-layout .tv-intro,.gallery-layout .tv-time-row { display:contents; }
-.gallery-layout .tv-greeting { order:0; font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-time-row strong { order:1; font-size:8.229167cqw; line-height:8.958333cqw; }.gallery-layout .tv-calendar { flex:none; width:100%; order:2; align-items:center; }.gallery-layout .tv-lunar-date { font-size:1.354167cqw; }.gallery-layout .tv-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-weather-row { width:100%; justify-content:center; font-size:1.5625cqw; }.gallery-layout .tv-weather-divider { height:1.354167cqw; }.gallery-layout .tv-time-divider { display:none; }
+.gallery-layout .tv-greeting { order:0; font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-time-row strong { order:1; font-size:8.229167cqw; line-height:8.958333cqw; }.gallery-layout .tv-calendar { flex:none; width:100%; order:2; align-items:center; }.gallery-layout .tv-lunar-date { font-size:1.354167cqw; }.gallery-layout .tv-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-weather-row { width:100%; justify-content:center; font-size:1.5625cqw; }.gallery-layout .tv-time-divider { display:none; }
 .tv-analog-clock { display:block; flex:none; width:11.458333cqw; height:11.458333cqw; overflow:visible; text-shadow:none; }
 .analog-layout .tv-time-row { height:11.458333cqw; }
 .gallery-layout.analog-layout .tv-information { top:4.444444%; }
