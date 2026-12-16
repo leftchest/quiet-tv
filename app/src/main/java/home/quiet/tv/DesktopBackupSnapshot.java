@@ -173,11 +173,14 @@ final class DesktopBackupSnapshot {
             DesktopBackupRecord.validateConfig(config);
             synchronized(DesktopSettingsStore.MUTATIONS){
                 config=preserveFolders(config);
-                applyPreferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS,config.getJSONObject("desktop"),true);
+                JSONObject desktop=config.getJSONObject("desktop"),weather=config.getJSONObject("weather");
+                if(desktop.optBoolean("show-lunar-date",false)&&weather.optBoolean("enabled",true))desktop.put("show-lunar-date",false);
+                applyPreferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS,desktop,true);
                 applyPreferences("dock",DesktopBackupRecord.DOCK_KEYS,config.getJSONObject("dock"),false);
                 applyPreferences("home-order",DesktopBackupRecord.ORDER_KEYS,config.getJSONObject("order"),false);
             }
             applyPreferences("weather",DesktopBackupRecord.WEATHER_KEYS,config.getJSONObject("weather"),false);
+            DesktopSettingsStore.normalizeWeatherExclusive(context);
             QuickControlStore quick=new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));JSONArray ids=config.getJSONArray("shortcuts");List<String> values=new ArrayList<>();for(int i=0;i<ids.length();i++)values.add(ids.getString(i));quick.restore(quick.read().revision,values);
             WallpaperStore.get(context).restoreBackup(config.getJSONObject("wallpaper"));
             ScreensaverStore.get(context).save(ScreensaverSettings.read(config.getJSONObject("screensaver")));AppCoverStore.get(context).restoreBackup(config.getJSONObject("covers"));

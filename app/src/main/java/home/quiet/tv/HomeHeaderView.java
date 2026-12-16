@@ -93,6 +93,7 @@ final class HomeHeaderView extends FrameLayout {
         date=text("",14,500,UiPalette.TEXT);UiCompat.letterSpacing(date,.08f);
         lunarDate=text("",12,400,UiPalette.TEXT);dateColumn=new LinearLayout(context);dateColumn.setOrientation(LinearLayout.VERTICAL);dateColumn.setGravity(Gravity.CENTER_VERTICAL);
         dateColumn.addView(date,new LinearLayout.LayoutParams(-1,px(22)));LinearLayout.LayoutParams lunarPosition=new LinearLayout.LayoutParams(-1,px(18));lunarPosition.topMargin=px(2);dateColumn.addView(lunarDate,lunarPosition);
+        LinearLayout.LayoutParams weatherPosition=new LinearLayout.LayoutParams(-1,px(18));weatherPosition.topMargin=px(2);dateColumn.addView(weatherRow,weatherPosition);
         divider=new View(context);divider.setBackgroundColor(0x70ffffff);
         buttons=new FrameLayout(context);buttons.setClipChildren(false);buttons.setClipToPadding(false);place(buttons,125.76f,35.52f,0,24);
         for(int i=0;i<4;i++){
@@ -286,12 +287,12 @@ final class HomeHeaderView extends FrameLayout {
         LinearLayout.LayoutParams movieTitlePosition=(LinearLayout.LayoutParams)movieTitle.getLayoutParams(),movieSummaryPosition=(LinearLayout.LayoutParams)movieSummary.getLayoutParams();int titleHeight=px(gallery?26:32),summaryGap=px(gallery?4:6);
         if(movieTitlePosition.height!=titleHeight){movieTitlePosition.height=titleHeight;movieTitle.setLayoutParams(movieTitlePosition);}if(movieSummaryPosition.topMargin!=summaryGap){movieSummaryPosition.topMargin=summaryGap;movieSummary.setLayoutParams(movieSummaryPosition);}
         if(!arranged.equals(arrangement)){
-            for(View v:new View[]{greetingRow,weatherRow,clockHost,dateColumn,divider,intro,timeRow})detach(v);
+            for(View v:new View[]{greetingRow,clockHost,dateColumn,divider,intro,timeRow})detach(v);
             information.removeAllViews();
             if(gallery){
-                add(information,greetingRow,-2,28,0);add(information,clockHost,analog?112:-1,analog?112:86,0);add(information,dateColumn,-1,-2,0);add(information,weatherRow,-2,26,3);
+                add(information,greetingRow,-2,28,0);add(information,clockHost,analog?112:-1,analog?112:86,0);add(information,dateColumn,-1,-2,0);
             }else{
-                add(information,intro,-1,28,0);add(intro,greetingRow,-2,-1,0);intro.addView(weatherRow,new LinearLayout.LayoutParams(-2,-1,1));
+                add(information,intro,-1,28,0);add(intro,greetingRow,-2,-1,0);
                 add(information,timeRow,-1,64,3);add(timeRow,clockHost,-2,-1,0);add(timeRow,divider,1,28,0);LinearLayout.LayoutParams dp=(LinearLayout.LayoutParams)divider.getLayoutParams();dp.leftMargin=px(16);dp.rightMargin=px(16);
                 detach(dateColumn);timeRow.addView(dateColumn,new LinearLayout.LayoutParams(0,-1,1));
             }
@@ -313,7 +314,9 @@ final class HomeHeaderView extends FrameLayout {
         if(galleryQuote)galleryTop=Math.min(galleryTop,Math.max(8,applicationAreaTop-258));
         int top=px(gallery?galleryTop:32);
         if(ip.width!=width||ip.leftMargin!=left||ip.topMargin!=top){ip.width=width;ip.leftMargin=left;ip.topMargin=top;information.setLayoutParams(ip);}
-        greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clockHost.setVisibility(settings.showTime()?VISIBLE:GONE);clock.setVisibility(analog?GONE:VISIBLE);analogClock.setVisibility(analog?VISIBLE:GONE);analogClock.style(style);dateColumn.setVisibility(settings.showDate()?VISIBLE:GONE);lunarDate.setVisibility(settings.showLunarDate()&&lunarDate.length()>0?VISIBLE:GONE);
+        boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherSelected=weatherStore.enabled(),weatherVisible=weatherAvailable&&weatherSelected;
+        boolean lunarVisible=showDate&&settings.showLunarDate()&&!weatherSelected&&lunarDate.length()>0;
+        greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clockHost.setVisibility(showTime?VISIBLE:GONE);clock.setVisibility(analog?GONE:VISIBLE);analogClock.setVisibility(analog?VISIBLE:GONE);analogClock.style(style);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
         avatar.show(settings.avatarEnabled()?avatars.existing(settings.avatarFile()):null,settings.avatarEnabled());
         boolean hasAvatar=avatar.getVisibility()==VISIBLE,hasGreeting=settings.greetingEnabled()||hasAvatar;
         LinearLayout.LayoutParams gp=(LinearLayout.LayoutParams)greeting.getLayoutParams();int gap=hasAvatar&&settings.greetingEnabled()?px(8):0;
@@ -321,13 +324,12 @@ final class HomeHeaderView extends FrameLayout {
         LinearLayout.LayoutParams gr=(LinearLayout.LayoutParams)greetingRow.getLayoutParams();int rowHeight=hasAvatar?px(28):px(22);
         if(gallery&&gr.height!=rowHeight){gr.height=rowHeight;greetingRow.setLayoutParams(gr);}
         if(!gallery){LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)intro.getLayoutParams();if(p.height!=rowHeight){p.height=rowHeight;intro.setLayoutParams(p);}}
-        weatherRow.setVisibility(weatherAvailable&&weatherStore.enabled()?VISIBLE:GONE);
+        weatherRow.setVisibility(weatherVisible?VISIBLE:GONE);
         if(gallery){
             LinearLayout.LayoutParams clockPosition=(LinearLayout.LayoutParams)clockHost.getLayoutParams();
             int labels=0;
             if(hasGreeting)labels+=(hasAvatar?28:22)+8;
-            if(settings.showDate())labels+=22+(lunarDate.getVisibility()==VISIBLE?20:0)+8;
-            if(weatherRow.getVisibility()==VISIBLE)labels+=26+8;
+            if(dateColumn.getVisibility()==VISIBLE)labels+=(showDate?22:0)+(lunarVisible||weatherVisible?20:0)+8;
             // Preserve the compact Daily Movie composition and leave room before Dock/app title.
             int dial=px(galleryMovie?80:Math.max(80,Math.min(136,(int)Math.floor(applicationAreaTop-24-12-labels-(galleryQuote?66:0)))));
             int clockWidth=analog?dial:-1,clockHeight=analog?dial:px(galleryMovie?64:86);
@@ -335,16 +337,15 @@ final class HomeHeaderView extends FrameLayout {
                 clockPosition.width=clockWidth;clockPosition.height=clockHeight;clockHost.setLayoutParams(clockPosition);
             }
             boolean previous=false;
-            for(View item:new View[]{greetingRow,clockHost,dateColumn,weatherRow,quote}){
+            for(View item:new View[]{greetingRow,clockHost,dateColumn,quote}){
                 LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)item.getLayoutParams();int spacing=previous&&item.getVisibility()==VISIBLE?px(item==quote?18:galleryMovie?4:8):0;
                 if(p.topMargin!=spacing){p.topMargin=spacing;item.setLayoutParams(p);}if(item.getVisibility()==VISIBLE)previous=true;
             }
         }else{
-            intro.setVisibility(hasGreeting||weatherRow.getVisibility()==VISIBLE?VISIBLE:GONE);
-            timeRow.setVisibility(settings.showTime()||settings.showDate()?VISIBLE:GONE);divider.setVisibility(settings.showTime()&&settings.showDate()?VISIBLE:GONE);
-            LinearLayout.LayoutParams wp=(LinearLayout.LayoutParams)weatherRow.getLayoutParams();int margin=hasGreeting?px(16):0;if(wp.leftMargin!=margin){wp.leftMargin=margin;weatherRow.setLayoutParams(wp);}
+            intro.setVisibility(hasGreeting?VISIBLE:GONE);
+            timeRow.setVisibility(showTime||showDate||weatherVisible?VISIBLE:GONE);divider.setVisibility(showTime&&dateColumn.getVisibility()==VISIBLE?VISIBLE:GONE);
         }
-        information.setVisibility(hasGreeting||weatherRow.getVisibility()==VISIBLE||settings.showTime()||settings.showDate()||quoteVisible||forecast!=null?VISIBLE:GONE);
+        information.setVisibility(hasGreeting||dateColumn.getVisibility()==VISIBLE||showTime||quoteVisible||forecast!=null?VISIBLE:GONE);
         if(buttonIds.isEmpty())buttonIds.add("control");
         try{List<String> ids=HomeButtonStore.visibleIds(new HomeButtonStore(getContext()).read().ids);buttonIds.clear();buttonIds.addAll(ids);}catch(java.io.IOException error){DiagnosticLog.info("home.buttons.unavailable","keep existing view");}
         int count=buttonIds.size();
