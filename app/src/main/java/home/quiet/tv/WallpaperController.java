@@ -1765,7 +1765,8 @@ final class WallpaperController implements GlassStyle.Listener {
             if(transition==null&&incoming.getDrawable()==null)incomingBlur=null;
             WallpaperBackdropCache.clearAll();
         }
-        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&!active){
+        boolean retainStatic=canRetainStaticOnResume();
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!active&&!retainStatic){
             ++request;
             if(transition!=null){transition.cancel();transition.removeAllUpdateListeners();transition=null;}
             current.setImageDrawable(null);incoming.setImageDrawable(null);clearVideoTransition();

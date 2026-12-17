@@ -964,7 +964,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(wallpapers!=null)wallpapers.trimMemory(level);
         // An external saver covers the desktop only briefly; dropping the icons there would make
         // them reload asynchronously after the wallpaper is already back.
-        if(level>=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&!resumed&&!waitingForUnlock&&(screensaver==null||!screensaver.externalTrip()))releaseTransientArtwork();
+        if(level>=ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!resumed&&!waitingForUnlock&&(screensaver==null||!screensaver.externalTrip()))releaseTransientArtwork();
     }
 
     private void releaseTransientArtwork(){
