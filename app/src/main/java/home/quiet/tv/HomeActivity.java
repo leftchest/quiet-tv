@@ -761,7 +761,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }else if(ready)focusCurrent(false);
         updateClock();refreshDailyQuote(true);homeHeader.clockActive(true);updateNetwork();
         long desktopReadyAt=SystemClock.uptimeMillis();
-        wallpapers.resume();syncWallpaperWeatherDemand();weather.resume();screensaver.availabilityChanged();
+        if(screensaver==null||!screensaver.showing())wallpapers.resume();
+        syncWallpaperWeatherDemand();weather.resume();screensaver.availabilityChanged();
         long mediaReadyAt=SystemClock.uptimeMillis();
         if(quickSettingsOpening){quickSettingsOpening=false;closeQuickControls(false);}
         if(quickControls!=null)quickControls.resume();
@@ -942,7 +943,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         cancelInputWork(true);
         if(waitingForUnlock){super.onPause();return;}
         finishTileDrag();
-        cancelConfirm();screensaver.pause();topShelf.show(null);homeHeader.clockActive(false);
+        cancelConfirm();
+        boolean saverExit=screensaver!=null&&screensaver.embedded();
+        if(saverExit)screensaver.exit(()->{if(resumed)wallpapers.resume();});else screensaver.pause();
+        topShelf.show(null);homeHeader.clockActive(false);
         cancelFocusRestore("pause");
         root.removeCallbacks(checkHomeUpdates);main.removeCallbacks(homeTransitionWatch);main.removeCallbacks(showUpdateReminder);main.removeCallbacks(showFirstDesktopPrompt);UpdateRepository.get(this).remove(homeUpdateListener);homeReadyDrawn=false;
         if(!HomeGuardState.canShow(this))new HomeProxy(this).defer(getIntent());
@@ -951,7 +955,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         ++hdmiLaunchGeneration;new BootAppStore(this).cancelHdmiBoot();BootAppLifecycle.left(this);
         if(dockPress!=null)dockPress.cancel();updateDock(false);
         HomeGuardRecovery.leftHome(this);
-        resumed=false;DailyQuote.get(this).forget(dailyQuoteChanged);cancelUnshownLegacyTrial();main.removeCallbacks(confirmHold);heldPackage="";cancelMove();if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();flushFocusSave();wallpapers.pause();weather.pause();
+        resumed=false;DailyQuote.get(this).forget(dailyQuoteChanged);cancelUnshownLegacyTrial();main.removeCallbacks(confirmHold);heldPackage="";cancelMove();if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();flushFocusSave();if(!saverExit)wallpapers.pause();weather.pause();
         unregisterReceiver(usbMount);
         unregisterReceiver(timeReceiver);
         if(Build.VERSION.SDK_INT>=24)stopNetworkCallback.run();

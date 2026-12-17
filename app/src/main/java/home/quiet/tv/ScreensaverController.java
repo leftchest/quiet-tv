@@ -418,7 +418,12 @@ final class ScreensaverController {
     }
     static boolean systemKey(int key){return key==KeyEvent.KEYCODE_HOME||key==KeyEvent.KEYCODE_POWER||key==KeyEvent.KEYCODE_TV_POWER||key==KeyEvent.KEYCODE_STB_POWER||key==KeyEvent.KEYCODE_AVR_POWER||key==KeyEvent.KEYCODE_SLEEP||key==KeyEvent.KEYCODE_WAKEUP||key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_MUTE||key==KeyEvent.KEYCODE_MUTE;}
     boolean key(KeyEvent event){
-        int key=event.getKeyCode();if(systemKey(key)){interaction();return false;}
+        int key=event.getKeyCode();
+        if(key==KeyEvent.KEYCODE_HOME&&state!=State.OFF){
+            if(state!=State.EXITING&&event.getAction()==KeyEvent.ACTION_DOWN)exit();
+            return true;
+        }
+        if(systemKey(key)){interaction();return false;}
         Long held=wakeKeys.get(key);
         if(held!=null&&event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&event.getDownTime()!=held){wakeKeys.remove(key);held=null;}
         if(state==State.OFF&&held==null)return false;
@@ -437,6 +442,7 @@ final class ScreensaverController {
         if(state!=State.OFF&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){exit();return true;}return false;
     }
     boolean showing(){return state!=State.OFF;}
+    boolean embedded(){return state!=State.OFF&&!externalTrip();}
     /** True while an external saver is the configured mode; that trip is short, so icons must survive it. */
     boolean externalTrip(){
         ScreensaverSettings current=store.current();
