@@ -71,7 +71,6 @@ final class AppListPanel extends ManagementPanel {
     private View firstAction;
     private boolean compactAppSheet;
     private Sheet appSheet,detailSheet;
-    private Button appSheetClose;
     private String restoreAction="",restorePackage="",requestedPackage="";
     private String selected="";
     private boolean focusFirstAppOnEntry;
@@ -386,21 +385,20 @@ final class AppListPanel extends ManagementPanel {
         selected=app.pkg;
         Sheet sheet=new Sheet(activity.tr("管理此应用","Manage this app"));
         appSheet=sheet;
-        appSheetClose=sheet.delegate.settingsLayout(activity.tr("关闭","Close"),sheet.dialog::dismiss);
-        appSheetClose.setId(androidx.core.view.ViewCompat.generateViewId());
+        sheet.delegate.settingsLayout(null,sheet.dialog::dismiss);
         sheet.delegate.settingsActions(false);
         sheet.delegate.box.setTag("manage-app-sheet");
         details=sheet.body;
         sheet.dialog.setOnDismissListener(dialog->{
             if(appSheet!=sheet)return;
-            appSheet=null;details=null;appSheetClose=null;firstAction=null;
+            appSheet=null;details=null;firstAction=null;
             if(detailArtwork!=null)detailArtwork.cancelDecode();
             detailArtwork=null;
             restoreAction="";restorePackage="";
             focusList(true);
         });
         renderDetails();
-        sheet.show(firstAction==null?appSheetClose:firstAction);
+        sheet.show(firstAction==null?details:firstAction);
     }
     private AppRepository.App current(){for(AppRepository.App app:filtered)if(app.pkg.equals(selected))return app;return null;}
     private void focusList(){focusList(false);}
@@ -449,7 +447,6 @@ final class AppListPanel extends ManagementPanel {
         if(detailArtwork!=null){detailArtwork.cancelDecode();detailArtwork=null;}
         details.removeAllViews();
         firstAction=null;
-        appSheetClose.setNextFocusDownId(View.NO_ID);
         AppRepository.App app=current();
         if(app==null)return;
 
@@ -499,14 +496,22 @@ final class AppListPanel extends ManagementPanel {
         }
 
         if(firstAction!=null){
-            appSheetClose.setNextFocusDownId(firstAction.getId());
-            firstAction.setNextFocusUpId(appSheetClose.getId());
+            for(int i=actions.getChildCount()-1;i>=0;i--){
+                View last=actions.getChildAt(i);
+                if(!last.isFocusable())continue;
+                if(last!=firstAction){
+                    // Single-column menu wraps at both ends.
+                    last.setNextFocusDownId(firstAction.getId());
+                    firstAction.setNextFocusUpId(last.getId());
+                }
+                break;
+            }
         }
+        details.setFocusable(firstAction==null);
         if(appSheet.dialog.isShowing()&&detailSheet==null){
-            View target=previousFocus==appSheetClose?appSheetClose:
-                previousTag==null?null:details.findViewWithTag(previousTag);
-            if(target==null)target=firstAction==null?appSheetClose:firstAction;
-            target.requestFocus();
+            View target=previousTag==null?null:details.findViewWithTag(previousTag);
+            if(target==null)target=firstAction==null?details:firstAction;
+            if(target!=null)target.requestFocus();
         }
         refreshArtwork(app.pkg,false);
     }
@@ -687,8 +692,8 @@ final class AppListPanel extends ManagementPanel {
         if(details==null||busy||detailSheet!=null||restoreAction.isEmpty()||!active)return;
         details.post(()->{if(details==null||busy||detailSheet!=null||!active)return;View target=selected.equals(restorePackage)?details.findViewWithTag(restoreAction):null;restoreAction="";
             if(target!=null&&!target.isEnabled()&&target.getParent() instanceof ViewGroup){ViewGroup group=(ViewGroup)target.getParent();int index=group.indexOfChild(target);target=null;for(int offset=1;offset<group.getChildCount()&&target==null;offset++){int before=index-offset,after=index+offset;if(before>=0&&group.getChildAt(before).isEnabled()&&group.getChildAt(before).isFocusable())target=group.getChildAt(before);else if(after<group.getChildCount()&&group.getChildAt(after).isEnabled()&&group.getChildAt(after).isFocusable())target=group.getChildAt(after);}}
-            if(target==null||!target.isEnabled())target=firstAction==null?appSheetClose:firstAction;
-            if(target!=null)target.requestFocusFromTouch();});
+            if(target==null||!target.isEnabled())target=firstAction==null?details:firstAction;
+            if(target!=null&&target.isFocusable())target.requestFocusFromTouch();});
     }
     private void sheetBusy(Sheet sheet,boolean value){sheet.dialog.setCancelable(!value);sheet.delegate.box.setEnabled(!value);View close=sheet.delegate.box.findViewWithTag("sheet-close");if(close!=null)close.setEnabled(!value);for(int i=0;i<sheet.delegate.actions.getChildCount();i++)sheet.delegate.actions.getChildAt(i).setEnabled(!value);}
     private void confirmOperation(AppRepository.App app,AppOperations.Action action){

@@ -203,6 +203,15 @@ public final class HomeAppActionsActivity extends ManagementUi {
             b.setPadding(px(14),0,px(12),0);
             b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(16));
             b.setOnFocusChangeListener((view,focused)->menuBox.getBackground().invalidateSelf());
+            b.setOnKeyListener((view,key,event)->{
+                if(event.getAction()!=KeyEvent.ACTION_DOWN||key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+                int count=box.getChildCount(),index=box.indexOfChild(view),step=key==KeyEvent.KEYCODE_DPAD_UP?-1:1;
+                for(int i=1;i<=count;i++){
+                    View next=box.getChildAt(((index+step*i)%count+count)%count);
+                    if(next.isFocusable()&&next.isEnabled()&&next.getVisibility()==View.VISIBLE){next.requestFocus();break;}
+                }
+                return true;
+            });
             boolean uninstall=label.equals("卸载应用");
             b.setTextColor(new ColorStateList(
                     new int[][]{{-android.R.attr.state_enabled},{android.R.attr.state_focused},{}},
