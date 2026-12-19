@@ -30,6 +30,7 @@ final class AdbController implements Closeable {
     enum Stage { IDLE, KEYS, PAIRING, PORT, HANDSHAKE, LOCAL, SHELL, USER, CAPABILITIES, CONNECTED }
     enum Failure { NONE, KEYS, PORT, HANDSHAKE, LOCAL, SHELL, USER, CAPABILITIES }
     private static final Object KEY_LOCK=new Object();
+    private static final Object SHELL_LOCK=new Object();
     private static KeyStore cachedKeys;
     private volatile Stage stage=Stage.IDLE;
     private volatile Failure failure=Failure.NONE;
@@ -345,7 +346,12 @@ final class AdbController implements Closeable {
         }
         return -1;
     }
+    // libadb's AdbConnection.open() allocates stream ids without synchronization, so two
+    // concurrent callers can get the same id and one loses its reply.
     private String shell(String command,int maximumBytes,int timeoutMs) throws Exception {
+        synchronized(SHELL_LOCK){return shellOnce(command,maximumBytes,timeoutMs);}
+    }
+    private String shellOnce(String command,int maximumBytes,int timeoutMs) throws Exception {
         int request=generation.get();AdbConnection c=connection;if(c==null)throw new IOException("需要连接 ADB");
         // A timeout closes the transport. Mutating commands are never automatically retried.
         Closeable active=transport;if(active==null)throw new IOException("ADB 连接已断开，请重新连接");

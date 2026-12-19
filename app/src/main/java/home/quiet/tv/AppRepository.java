@@ -96,13 +96,23 @@ final class AppRepository {
         return new QuickControlIcon("app-window");
     }
     App find(AdbController adb,String pkg) throws Exception {
-        for(App app:load(adb))if(app.pkg.equals(pkg)){
-            if(adb!=null && adb.connected()){
-                AppPackageState state=AppPackageState.parse(adb.shell("dumpsys package "+pkg),adb.user);
-                if(state.version!=app.versionCode || state.installed!=app.installed || state.enabled!=app.enabledSetting)throw new java.io.IOException("系统包状态与列表不一致，请刷新");
-            }
-            return app;
+        App app=new App();app.pkg=pkg;app.label=pkg;app.originalName=pkg;
+        PackageManager pm=context.getPackageManager();
+        PackageInfo info=null;
+        try{info=pm.getPackageInfo(pkg,HomeController.METADATA);}catch(PackageManager.NameNotFoundException missing){return null;}
+        if(info.applicationInfo==null)return null;
+        ApplicationInfo ai=info.applicationInfo;app.applicationInfo=ai;app.updatedAt=info.lastUpdateTime;app.versionCode=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+        app.label=ai.loadLabel(pm).toString();app.originalName=app.label;app.version=info.versionName==null?String.valueOf(app.versionCode):info.versionName;
+        app.metadataKnown=true;app.system=(ai.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+        app.installed=AppAvailability.installed(pm,ai);app.recoverable=app.system && ai.sourceDir!=null && new File(ai.sourceDir).isFile();
+        app.enabledSetting=pm.getApplicationEnabledSetting(pkg);app.enabled=app.installed && (app.enabledSetting==0 || app.enabledSetting==1);
+        if(adb!=null && adb.connected()){
+            app.verified=true;app.commands=adb.capabilities;
+            AppPackageState state=AppPackageState.parse(adb.shell("dumpsys package "+pkg),adb.user);
+            if(state.version!=app.versionCode)throw new java.io.IOException("系统包状态与列表不一致，请刷新");
+            // The connected shell is authoritative for current-user state; PackageManager can lag after a change.
+            app.installed=state.installed;app.enabledSetting=state.enabled;app.enabled=state.installed && (state.enabled==0 || state.enabled==1);
         }
-        return null;
+        return app;
     }
 }
