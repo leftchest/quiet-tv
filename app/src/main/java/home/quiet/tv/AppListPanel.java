@@ -430,6 +430,18 @@ final class AppListPanel extends ManagementPanel {
         boolean changed=!target.isFocused();
         if(target.requestFocus()&&changed&&directionKey)KeyFeedback.movedTo(target);
     }
+    private void focusTile(int position){
+        if(position<0||position>=filtered.size())return;
+        RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
+        if(holder!=null){focusListTarget(holder.itemView,true);return;}
+        // Off-screen rows are created after layout; focus once they exist.
+        list.scrollToPosition(position);
+        list.post(()->{
+            if(!active||appSheet!=null||picker!=null)return;
+            RecyclerView.ViewHolder ready=list.findViewHolderForAdapterPosition(position);
+            if(ready!=null)focusListTarget(ready.itemView,true);
+        });
+    }
     private void renderDetails(){
         if(details==null||appSheet==null)return;
         View previousFocus=appSheet.dialog.getCurrentFocus();
@@ -848,11 +860,21 @@ final class AppListPanel extends ManagementPanel {
             tile.setOnLongClickListener(view->{open(holder,true);return true;});
             tile.setOnKeyListener((view,key,event)->{
                 if(KeyFeedback.confirmKey(key))return activateKey(view,key,event);
-                if(key==KeyEvent.KEYCODE_DPAD_UP&&event.getAction()==KeyEvent.ACTION_DOWN
-                        &&holder.getBindingAdapterPosition()>=0&&holder.getBindingAdapterPosition()<IconGridTile.COLUMNS){
-                    filterButtons.get(filter).requestFocusFromTouch();return true;
-                }
-                return false;
+                if(key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN&&key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+                int position=holder.getBindingAdapterPosition();
+                if(position<0||position>=filtered.size())return false;
+                if(event.getAction()==KeyEvent.ACTION_UP)return true;
+                // Fixed rows and columns: move by index instead of geometric focus search,
+                // which picks the wrong column while the list is still scrolling.
+                if(key==KeyEvent.KEYCODE_DPAD_UP){
+                    if(position<IconGridTile.COLUMNS)filterButtons.get(filter).requestFocusFromTouch();
+                    else focusTile(position-IconGridTile.COLUMNS);
+                }else if(key==KeyEvent.KEYCODE_DPAD_DOWN){
+                    if(position+IconGridTile.COLUMNS<filtered.size())focusTile(position+IconGridTile.COLUMNS);
+                }else if(key==KeyEvent.KEYCODE_DPAD_LEFT){
+                    if(position>0)focusTile(position-1);
+                }else if(position+1<filtered.size())focusTile(position+1);
+                return true;
             });
             tile.setOnFocusChangeListener((view,focused)->{
                 if(!focused&&confirmView==view)cancelConfirm();

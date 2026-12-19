@@ -1802,8 +1802,17 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     }else if(!apps.isEmpty())selectFirstApp(1);
                 }
             }else{
-                if(key==KeyEvent.KEYCODE_DPAD_LEFT)column=row==0&&column==0?maxColumn(row):Math.max(0,column-1);
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT)column=row==0&&column==maxColumn(row)?0:Math.min(maxColumn(row),column+1);
+                // Second screen wraps across rows; the first screen keeps its in-row wrap.
+                if(key==KeyEvent.KEYCODE_DPAD_LEFT){
+                    if(row==0)column=column==0?maxColumn(row):column-1;
+                    else if(column>0)column--;
+                    else if(row>1){row--;column=maxColumn(row);}
+                }
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){
+                    if(row==0)column=column==maxColumn(row)?0:column+1;
+                    else if(column<maxColumn(row))column++;
+                    else if(row<gridRows()){row++;column=0;}
+                }
                 if(key==KeyEvent.KEYCODE_DPAD_UP){
                     if(row==1)selectFirstApp(0);
                     else if(row>1){row--;column=Math.min(column,maxColumn(row));}
