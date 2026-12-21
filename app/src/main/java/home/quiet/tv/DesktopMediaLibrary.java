@@ -149,8 +149,7 @@ final class DesktopMediaLibrary {
         // A display-only card. Its black ImageView needs no file or thumbnail decoder.
         if(saver()&&type.equals("image"))entries.add(new WallpaperCatalog.Entry(
             ScreensaverSettings.NO_MEDIA,ScreensaverSettings.blackBackgroundLabel(ui.chinese()),0,0,0));
-        for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
-                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
+        entries.addAll(displayEntries(catalog));
         LinearLayout information=ui.row();information.setGravity(Gravity.CENTER_VERTICAL);information.setPadding(0,p(7.68f),0,0);TextView info=label("",11.264f);info.setTag(prefix+"info");information.addView(info,new LinearLayout.LayoutParams(0,-2,1));library.addView(information);
         appendCards(request,entries,0,staged?Math.min(QUICK_BATCH,entries.size()):entries.size(),staged);
         refreshSelection();
@@ -195,14 +194,25 @@ final class DesktopMediaLibrary {
     void syncCatalog(){
         if(destroyed||nextBatch!=null)return;
         WallpaperCatalog catalog=media.snapshot();
-        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
-        for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
-                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
+        ArrayList<WallpaperCatalog.Entry> entries=displayEntries(catalog);
         boolean same=entries.size()==thumbnails.size();
         for(int i=0;same&&i<entries.size();i++)if(!entries.get(i).id.equals(thumbnails.get(i).entry.id))same=false;
         if(!same){render(false);return;}
         refreshNames();
         refreshThumbnails();
+    }
+    private boolean matchesFilter(WallpaperCatalog catalog,WallpaperCatalog.Entry entry){
+        return !WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
+                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video");
+    }
+    private ArrayList<WallpaperCatalog.Entry> displayEntries(WallpaperCatalog catalog){
+        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
+        for(int i=catalog.custom.size()-1;i>=0;i--){
+            WallpaperCatalog.Entry entry=catalog.custom.get(i);
+            if(matchesFilter(catalog,entry))entries.add(entry);
+        }
+        for(WallpaperCatalog.Entry entry:catalog.entries())if(!entry.custom()&&matchesFilter(catalog,entry))entries.add(entry);
+        return entries;
     }
     void refreshThumbnails(){
         for(Thumbnail thumbnail:thumbnails){

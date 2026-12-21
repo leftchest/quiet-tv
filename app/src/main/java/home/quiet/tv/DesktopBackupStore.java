@@ -30,6 +30,7 @@ final class DesktopBackupStore {
     private JSONObject index;
     private String indexSignature;
     private final List<Entry> entries=new ArrayList<>();
+    private final List<JSONObject> unavailable=new ArrayList<>();
     DesktopBackupStore(Context context)throws IOException{
         this.context=context.getApplicationContext();snapshots=new DesktopBackupSnapshot(this.context);directory=new File(context.getFilesDir(),"desktop-backups");indexFile=new AtomicFile(new File(directory,"index.json"));journal=new AtomicFile(new File(directory,"restore.json"));recover();load();
     }
@@ -37,8 +38,13 @@ final class DesktopBackupStore {
     private void load()throws IOException{
         try{
             File base=indexFile.getBaseFile();byte[] saved=!base.exists()&&!new File(base+".bak").exists()?null:indexFile.readFully();indexSignature=saved==null?null:DesktopBackupRecord.hash(saved);index=saved==null?new JSONObject().put("version",1).put("automatic",true).put("software","").put("records",new JSONArray()):new JSONObject(new String(saved,Charsets.UTF_8));
-            DesktopBackupRecord.only(index,DesktopBackupRecord.names("version automatic software records"));DesktopBackupRecord.require(index.getInt("version")==1&&index.get("automatic") instanceof Boolean,"备份记录格式不支持，原记录已保留");index.getString("software");entries.clear();JSONArray records=index.getJSONArray("records");Set<String> ids=new HashSet<>();
-            for(int i=0;i<records.length();i++){JSONObject value=records.getJSONObject(i);DesktopBackupRecord.only(value,DesktopBackupRecord.names("record sources"));DesktopBackupRecord record=new DesktopBackupRecord(value.getJSONObject("record"));DesktopBackupRecord.require(ids.add(record.id),"备份记录重复");JSONObject sources=value.getJSONObject("sources");validateSources(record,sources);entries.add(new Entry(record,sources));}
+            DesktopBackupRecord.only(index,DesktopBackupRecord.names("version automatic software records"));DesktopBackupRecord.require(index.getInt("version")==1&&index.get("automatic") instanceof Boolean,"备份记录格式不支持，原记录已保留");index.getString("software");entries.clear();unavailable.clear();JSONArray records=index.getJSONArray("records");Set<String> ids=new HashSet<>();
+            for(int i=0;i<records.length();i++){
+                JSONObject value=records.getJSONObject(i);
+                try{
+                    DesktopBackupRecord.only(value,DesktopBackupRecord.names("record sources"));DesktopBackupRecord record=new DesktopBackupRecord(value.getJSONObject("record"));DesktopBackupRecord.require(ids.add(record.id),"备份记录重复");JSONObject sources=value.getJSONObject("sources");validateSources(record,sources);entries.add(new Entry(record,sources));
+                }catch(IOException|JSONException unreadable){unavailable.add(new JSONObject(value.toString()));}
+            }
         }catch(JSONException failure){throw new IOException("备份记录无法读取，已有记录未覆盖",failure);}
     }
     private void validateSources(DesktopBackupRecord record,JSONObject sources)throws IOException,JSONException{
@@ -55,9 +61,18 @@ final class DesktopBackupStore {
     }
     synchronized boolean automatic(){return index.optBoolean("automatic",true);}
     synchronized String software(){return index.optString("software");}
-    synchronized void software(String version)throws IOException{try{JSONObject next=new JSONObject(index.toString());next.put("software",version);save(next);}catch(JSONException failure){throw new IOException("升级保护标记未保存",failure);}}
-    synchronized void automatic(boolean value)throws IOException{try{JSONObject next=new JSONObject(index.toString());next.put("automatic",value);save(next);}catch(JSONException failure){throw new IOException("自动备份设置未保存",failure);}}
-    private void save(JSONObject next)throws IOException{checkIndex();ensure();write(indexFile,next);index=next;load();}
+    private JSONObject nextIndex()throws JSONException{
+        JSONObject next=new JSONObject(index.toString());JSONArray records=new JSONArray();
+        for(Entry entry:entries)records.put(new JSONObject().put("record",entry.record.json).put("sources",entry.sources));
+        return next.put("records",records);
+    }
+    synchronized void software(String version)throws IOException{try{JSONObject next=nextIndex();next.put("software",version);save(next);}catch(JSONException failure){throw new IOException("升级保护标记未保存",failure);}}
+    synchronized void automatic(boolean value)throws IOException{try{JSONObject next=nextIndex();next.put("automatic",value);save(next);}catch(JSONException failure){throw new IOException("自动备份设置未保存",failure);}}
+    private void save(JSONObject next)throws IOException{
+        checkIndex();ensure();
+        try{JSONArray records=next.getJSONArray("records");for(JSONObject value:unavailable)records.put(value);next.put("records",records);}catch(JSONException failure){throw new IOException("备份记录未保存，已有记录仍保留",failure);}
+        write(indexFile,next);index=next;load();
+    }
     Entry capture(String kind)throws IOException{
         Entry entry=snapshot(kind);
         synchronized(this){
