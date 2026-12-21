@@ -117,6 +117,14 @@ final class ManagementAdb {
         String value=detail();return value.isEmpty()||value.equals("已核对本机与当前用户")?"Quiet TV 尚未连接当前电视。":value;
     }
     int port(){int actual=adb.connectedPort();return actual>0?actual:preferences.getInt("port",5555);}
+    boolean reconnectForReadback(AdbController expected)throws Exception{
+        // Runs on this queue so a readback reconnect cannot interrupt another management write.
+        if(adb!=expected || paused())return false;
+        int port=port(),attempt=adb.prepare();
+        adb.connect(port,attempt,false);
+        adb.validateUser();
+        return true;
+    }
     String debugging(){
         if(HomeGuardAdb.limited(context))return "反复关闭";
         try{

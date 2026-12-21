@@ -429,10 +429,10 @@ public final class HomeAppActionsActivity extends ManagementUi {
         box.addView(muted("正在核对应用状态…",14));
         Button close=option("关闭","arrow-left",this::finish);
         show(400,close,false);
-        worker.execute(()->{
+        ManagementAdb management=ManagementAdb.get(this);
+        management.worker.execute(()->{
             String result;
             try{
-                ManagementAdb management=ManagementAdb.get(HomeAppActionsActivity.this);
                 AdbController adb=management.adb;
                 AppRepository.App current=new AppRepository(HomeAppActionsActivity.this).find(adb,pkg);
                 if(current==null||!current.installed||!current.enabled)throw new IOException("应用状态已变化，请重新选择");
