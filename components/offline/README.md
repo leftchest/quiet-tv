@@ -24,6 +24,18 @@
 - 静态首版清单：`https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-static-v1.1.0/QuietTV_components.json`
 - 静态压缩包：`https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-static-v1.1.0/QuietTV_tv_weather-static_1.1.0.zip`
 
+## 在线素材
+
+`desktop-media/` 保存 `https://raw.githubusercontent.com/BeatsAD/quiet-tv-components/main/` 下的素材清单与素材包。应用下载顺序为镜像轮询、直连、本项目备份；备份地址为 `https://raw.githubusercontent.com/leftchest/quiet-tv/main/components/offline/<路径>`，只对这里列出的文件生效。
+
+- `desktop-media.json`：素材清单快照（`feeds/desktop-media.json`）。
+- `QuietTV_holiday_*.zip`：节日祝福素材，`b6ae61f8d24ee34e` 供 legacy14，`f2548f67361c49b3` 供 legacy19 与 standard。
+- `QuietTV_rest_*.zip`：儿童休息背景。
+- `QuietTV_previews_*.zip`：屏保预览图。
+- `QuietTV_ambience_*.zip`：天气音效，仅 standard。
+
+素材清单与素材包更新后须同时更新 `DownloadSources.BACKUPS` 与这里的文件，否则新版本不会走备份兜底。
+
 ## 恢复与核对
 
 从仓库根目录核对备份文件：

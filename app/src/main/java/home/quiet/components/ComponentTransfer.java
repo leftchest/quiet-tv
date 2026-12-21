@@ -25,10 +25,17 @@ final class ComponentTransfer {
     void cancel(){cancelled=true;HttpURLConnection request=active;if(request!=null)request.disconnect();}
     private void alive()throws IOException{if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException("下载已取消");check.check();}
     private static String[] sources(String origin){
-        return MediaFeed.INDEX.equals(origin)||origin.startsWith(MediaFeed.BASE+"media/")
+        String[] mirrors=MediaFeed.INDEX.equals(origin)||origin.startsWith(MediaFeed.BASE+"media/")
                 ?DownloadSources.media():DownloadSources.values();
+        String backup=DownloadSources.backup(origin);
+        if(backup.isEmpty())return mirrors;
+        String[] result=Arrays.copyOf(mirrors,mirrors.length+1);
+        result[mirrors.length]=backup;
+        return result;
     }
-    private static String name(String prefix){return prefix.isEmpty()?"github_direct":prefix.substring(8,prefix.length()-1);}
+    private static boolean backup(String source){return source.startsWith("https://raw.githubusercontent.com/leftchest/quiet-tv/");}
+    private static String name(String prefix){return prefix.isEmpty()?"github_direct":backup(prefix)?"project_backup":prefix.substring(8,prefix.length()-1);}
+    private static String address(String source,String origin){return backup(source)?source:source+origin;}
     private static boolean allowed(URL url,boolean manifest){
         String host=url.getHost().toLowerCase(Locale.ROOT);
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||(url.getPort()!=-1&&url.getPort()!=443)||url.getRef()!=null)return false;
@@ -36,7 +43,9 @@ final class ComponentTransfer {
             String path=url.getPath();
             return manifest?path.equals("/BeatsAD/quiet-tv-components/main/feeds/weather-static.json")
                     ||path.equals("/BeatsAD/quiet-tv-components/main/feeds/desktop-media.json")
-                    :path.matches("/BeatsAD/quiet-tv-components/main/media/QuietTV_(holiday|rest|ambience|previews)_[a-f0-9]{16}[.]zip");
+                    ||path.startsWith("/leftchest/quiet-tv/main/components/offline/")
+                    :path.matches("/BeatsAD/quiet-tv-components/main/media/QuietTV_(holiday|rest|ambience|previews)_[a-f0-9]{16}[.]zip")
+                    ||path.matches("/leftchest/quiet-tv/main/components/offline/[a-z0-9.-]+/[A-Za-z0-9_.-]+[.]zip");
         }
         return DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host);
     }
@@ -75,7 +84,7 @@ final class ComponentTransfer {
         try{
             for(int attempt=0;attempt<sources.length*2&&clock.now()<end;attempt++){
                 alive();int source=attempt%sources.length;String name=name(sources[source]);listener.source("manifest",name,attempt,attempt>0);
-                try(Response response=connect(sources[source]+origin,0,end-clock.now(),true)){
+                try(Response response=connect(address(sources[source],origin),0,end-clock.now(),true)){
                     if(response.status!=200)throw new HttpFailure(response.status);ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int count;
                     while((count=response.input.read(buffer))!=-1){alive();if(clock.now()>=end)throw new SocketTimeoutException("组件清单读取超时");if(out.size()+count>limit)throw new IOException("组件清单过大");out.write(buffer,0,count);}
                     byte[] bytes=out.toByteArray();long candidate;try{candidate=verifier.verify(bytes);}catch(IOException e){throw new VerificationFailure(e);}if(candidate>revision){revision=candidate;best=bytes;}if(++accepted>=2)return best;
@@ -92,7 +101,7 @@ final class ComponentTransfer {
                 if(offset==total){if(sha.equals(ComponentFiles.sha256(target))){alive();listener.progress(total,total);return;}truncate(target);offset=0;}
                 if(offset>total){truncate(target);offset=0;}
                 listener.source("download",name,attempt,attempt>0);listener.progress(offset,total);
-                try(Response response=connect(sources[source]+origin,offset,8000,false)){
+                try(Response response=connect(address(sources[source],origin),offset,8000,false)){
                     if(response.status==416)throw new IOException("组件续传范围无效");long expected;
                     if(response.status==206)expected=rangeLength(response.request.getHeaderField("Content-Range"),offset,total);else{offset=0;expected=total;}
                     String type=response.request.getContentType();if(type!=null&&(type.contains("text/")||type.contains("html")))throw new IOException("组件响应不是资源包");
