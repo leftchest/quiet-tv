@@ -23,7 +23,9 @@ final class ScreensaverDisplayControls {
     private ScreensaverSettings settings;
     private DisplayAppearanceChoice waiting,content,timePosition,weatherPosition,analogStyle,digitalLayout;
     private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound,externalStatus,xiaomiStatus;
-    private DesktopSettingsRow wallMedia,movieMedia,interval;
+    private DesktopSettingsRow wallMedia,movieMedia,interval,greetingText;
+    private SaverLibrarySheet greetings;
+    private SaverGreeting previewBase,previewGreeting;
     private LinearLayout fadeRow;
     private SeekBar fadeSlider;
     private TextView fadeLabel,fadeValue;
@@ -57,7 +59,11 @@ final class ScreensaverDisplayControls {
             }catch(IOException failure){ui.error(failure.getMessage());}
         });
         group.addView(doubleOk,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
-        content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保模式","Screensaver mode"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{tr("跟随桌面","Follow desktop"),tr("自定义","Custom"),tr("翻页时钟","Flip clock"),tr("数字时间","Digital time"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall"),tr("小米屏保","Xiaomi screensaver"),tr("Aeri屏保","Aerial Views")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{if(ScreensaverSettings.AERIAL_VIEWS.equals(value)){if(!ExternalScreensaver.available(ui))throw new IOException(tr("请先安装 Aerial Views 屏保程序","Install Aerial Views first"));int idle=ExternalScreensaver.safeIdleSeconds(ui,settings.idleSeconds);if(idle<0)throw new IOException(tr("系统屏保等待时间过短，无法安全启动 Aerial Views","The system screensaver timeout is too short to start Aerial Views safely"));writeSettings(current->current.content(value).waitSeconds(idle));}else if(ScreensaverSettings.XIAOMI.equals(value)){if(!XiaomiScreensaver.installed(ui))throw new IOException(tr("未安装小米屏保","Xiaomi screensaver is not installed"));if(ManagementAdb.get(ui).state()!=AdbConnectionKeeper.State.CONNECTED)throw new IOException(tr("请先在 ADB 管理中连接电视","Connect ADB first"));writeSettings(current->current.content(value));}else writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
+        content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保模式","Screensaver mode"),new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.GREETING,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{tr("跟随桌面","Follow desktop"),tr("自定义","Custom"),tr("翻页时钟","Flip clock"),tr("数字时间","Digital time"),tr("壁纸墙","Wallpaper wall"),tr("影视墙","Movie poster wall"),tr("节日祝福","Holiday greetings"),tr("小米屏保","Xiaomi screensaver"),tr("Aeri屏保","Aerial Views")},new DisplayAppearanceChoice.Access(){public String read(){return settings.mode;}public void save(String value)throws IOException{if(ScreensaverSettings.AERIAL_VIEWS.equals(value)){if(!ExternalScreensaver.available(ui))throw new IOException(tr("请先安装 Aerial Views 屏保程序","Install Aerial Views first"));int idle=ExternalScreensaver.safeIdleSeconds(ui,settings.idleSeconds);if(idle<0)throw new IOException(tr("系统屏保等待时间过短，无法安全启动 Aerial Views","The system screensaver timeout is too short to start Aerial Views safely"));writeSettings(current->current.content(value).waitSeconds(idle));}else if(ScreensaverSettings.XIAOMI.equals(value)){if(!XiaomiScreensaver.installed(ui))throw new IOException(tr("未安装小米屏保","Xiaomi screensaver is not installed"));if(ManagementAdb.get(ui).state()!=AdbConnectionKeeper.State.CONNECTED)throw new IOException(tr("请先在 ADB 管理中连接电视","Connect ADB first"));writeSettings(current->current.content(value));}else if(ScreensaverSettings.GREETING.equals(value)){openGreeting();return;}else writeSettings(current->current.content(value));candidate="";draftMode="";expanded=false;renderLibrary();refresh();scene();}},false,bridge,rewired).twoColumns();group.addView(content);
+        greetingText=row(tr("祝福文字","Greeting text"),"saver-greeting-text");
+        greetingText.tail("arrow");
+        greetingText.setOnClickListener(v->openGreeting());
+        group.addView(greetingText,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         externalStatus=row(tr("Aerial Views 屏保","Aerial Views screensaver"),"saver-external-status");
         externalStatus.setFocusable(false);
         externalStatus.setClickable(false);
@@ -240,6 +246,8 @@ final class ScreensaverDisplayControls {
                 count+tr(" 张"," images")+"  "+columns+" × "+rows);
         }
         boolean digital=settings.digitalMode();
+        greetingText.setVisibility(settings.greetingMode()?View.VISIBLE:View.GONE);
+        if(settings.greetingMode())greetingText.value(settings.greeting.heading(ui.chinese()));
         quote.setVisibility(digital?View.GONE:View.VISIBLE);
         quote.checked(!digital&&new DesktopSettingsStore(ui).showScreensaverQuote());
         analog.setVisibility(digital?View.VISIBLE:View.GONE);
@@ -271,7 +279,7 @@ final class ScreensaverDisplayControls {
         volume.value(settings.volume+"%");
         flipSeconds.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSeconds.checked(settings.flipShowSeconds);flipSound.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSound.checked(settings.flipSound);
         boolean positionFocused=timePosition.hasFocus();if(settings.flipping()&&timePosition.getVisibility()==View.VISIBLE){timePosition.cancel(false);draftTimePosition="";}
-        timePosition.setVisibility(!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(settings.showWeather?View.VISIBLE:View.GONE);
+        timePosition.setVisibility(!settings.greetingMode()&&!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(!settings.greetingMode()&&settings.showWeather?View.VISIBLE:View.GONE);
         WallpaperCatalog.Entry entry=media.snapshot().find(selected());choose.value(settings.rotating()?tr("已选 "+settings.selection.ids.size()+" 项",settings.selection.ids.size()+" selected"):ScreensaverSettings.NO_MEDIA.equals(selected())?tr("空白背景","Blank background"):entry==null?tr("素材不可用","Unavailable"):entry.label(ui.chinese()));waiting.refresh();content.refresh();timePosition.refresh();weatherPosition.refresh();analogStyle.refresh();digitalLayout.refresh();rewired.run();if(positionFocused&&settings.flipping())flipSeconds.requestFocus();
         if(external||xiaomi){
             choose.setVisibility(View.GONE);library.setVisibility(View.GONE);interval.setVisibility(View.GONE);intervalEditor.setVisibility(View.GONE);fadeRow.setVisibility(View.GONE);
@@ -299,7 +307,34 @@ final class ScreensaverDisplayControls {
             PhoneSettingsSession.get(ui).configurationChanged();
         }catch(IOException failure){ui.error(failure.getMessage());}
     }
-    private void scene(){if(settings==null)return;ScreensaverSettings shown=draftMode.isEmpty()?settings:settings.content(draftMode);if(!draftTimePosition.isEmpty())shown=shown.timePosition(draftTimePosition);if(!draftWeatherPosition.isEmpty())shown=shown.weatherPosition(draftWeatherPosition);if(!draftAnalogStyle.isEmpty())shown=shown.clock(shown.clock.style(draftAnalogStyle));if(!draftDigitalLayout.isEmpty())shown=shown.clock(shown.clock.layout(draftDigitalLayout));preview.show(shown,candidate);}
+    private void openGreeting(){
+        if(greetings==null){
+            greetings=new SaverLibrarySheet(ui,this::scene,rewired,this::finishGreeting);
+            group.addView(greetings,new LinearLayout.LayoutParams(-1,-2));
+        }
+        greetings.open(SaverLibrary.get(ui).previewId(settings.greeting.artwork));
+        content.setVisibility(View.GONE);
+        rewired.run();
+        scene();
+    }
+    private void finishGreeting(){
+        if(greetings!=null)greetings.close();
+        content.setVisibility(View.VISIBLE);
+        refresh();
+        scene();
+        View trigger=content.findViewWithTag("appearance-saver-content");
+        if(trigger!=null&&trigger.isShown())trigger.requestFocusFromTouch();
+    }
+    private SaverGreeting greetingPreview(SaverGreeting base){
+        SaverLibrary repository=SaverLibrary.get(ui);
+        String id=repository.previewId(greetings!=null&&greetings.opened()?greetings.focusedId():base.artwork);
+        if(previewBase!=base||previewGreeting==null||!id.equals(previewGreeting.artwork)){
+            previewBase=base;
+            previewGreeting=repository.preview(base,id);
+        }
+        return previewGreeting;
+    }
+    private void scene(){if(settings==null)return;ScreensaverSettings shown=draftMode.isEmpty()?settings:settings.content(draftMode);if(shown.greetingMode())shown=shown.greeting(greetingPreview(shown.greeting));if(!draftTimePosition.isEmpty())shown=shown.timePosition(draftTimePosition);if(!draftWeatherPosition.isEmpty())shown=shown.weatherPosition(draftWeatherPosition);if(!draftAnalogStyle.isEmpty())shown=shown.clock(shown.clock.style(draftAnalogStyle));if(!draftDigitalLayout.isEmpty())shown=shown.clock(shown.clock.layout(draftDigitalLayout));preview.show(shown,candidate);}
     DesktopMediaLibrary library(){return materials;}
     void rotationApplied(){settings=store.current();finishMediaSelection();}
     void showPreview(){scene();}
@@ -345,11 +380,12 @@ final class ScreensaverDisplayControls {
         materials.focus(id);
     }
     boolean back(){
+        if(greetings!=null&&greetings.opened()){finishGreeting();return true;}
         if(intervalEditor!=null&&intervalEditor.getVisibility()==View.VISIBLE){
             intervalEditor.setVisibility(View.GONE);refresh();interval.requestFocusFromTouch();return true;
         }
         for(DisplayAppearanceChoice choice:choices())if(choice!=null&&choice.back())return true;if(expanded){expanded=false;renderLibrary();refresh();choose.requestFocusFromTouch();return true;}if(!candidate.isEmpty()){candidate="";refresh();scene();return true;}return false;}
-    void pause(){for(DisplayAppearanceChoice choice:choices())if(choice!=null)choice.cancel(false);draftMode=draftTimePosition=draftWeatherPosition=draftAnalogStyle=draftDigitalLayout="";}
+    void pause(){for(DisplayAppearanceChoice choice:choices())if(choice!=null)choice.cancel(false);if(greetings!=null)greetings.close();draftMode=draftTimePosition=draftWeatherPosition=draftAnalogStyle=draftDigitalLayout="";}
     private String selected(){return candidate.isEmpty()?settings.customMediaId(media.snapshot()):candidate;}
     private void renderLibrary(){if(materials!=null&&expanded)materials.render();}
     private void refreshSelection(){if(materials!=null)materials.refreshSelection();}
@@ -358,5 +394,5 @@ final class ScreensaverDisplayControls {
     void save(Bundle state){state.putString("saver-media-candidate",candidate);state.putBoolean("saver-library-open",expanded);if(materials!=null)materials.save(state);}
     void restore(Bundle state){if(state==null)return;candidate=state.getString("saver-media-candidate","");WallpaperCatalog catalog=media.snapshot();if(WallpaperCatalog.DEFAULT.equals(candidate)||catalog.find(candidate)==null||catalog.builtinHidden(candidate,true))candidate="";expanded=state.getBoolean("saver-library-open");if(materials!=null)materials.restore(state);refresh();}
 
-    void destroy(){if(materials!=null)materials.destroy();}
+    void destroy(){if(materials!=null)materials.destroy();if(greetings!=null)greetings.close();}
 }

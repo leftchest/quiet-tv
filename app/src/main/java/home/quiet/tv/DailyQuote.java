@@ -13,15 +13,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executor;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
@@ -32,8 +28,6 @@ import org.json.JSONObject;
 final class DailyQuote {
     static final String HOME = "show-home-quote";
     static final String SAVER = "show-screensaver-quote";
-    private static final String PAGES = "https://beatsad.github.io/quiet-tv-quotes/daily/";
-    private static final String RAW = "https://raw.githubusercontent.com/BeatsAD/quiet-tv-quotes/main/docs/daily/";
     private static final int MAX_RESPONSE = 4096;
     private static DailyQuote instance;
 
@@ -58,17 +52,8 @@ final class DailyQuote {
     private final SharedPreferences cache;
     private final ConnectivityManager connectivity;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Executor worker = createWorker();
-    private static Executor createWorker() {
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(0, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
-            Thread t = new Thread(r, "quiet-daily-quote");
-            t.setDaemon(true);
-            return t;
-        });
-        pool.allowCoreThreadTimeOut(true);
-        return pool;
-    }
-    private final Set<Runnable> observers = new HashSet<>();
+    private final Executor worker = SerialWorker.daemon("quiet-daily-quote",30);
+    private final Set<Runnable> observers = new CopyOnWriteArraySet<>();
     private volatile Entry entry;
     private String attempted = "";
     private boolean fetching;
@@ -145,25 +130,18 @@ final class DailyQuote {
             PhoneSettingsSession.get(context).dailyQuoteChanged();
         }
         if (response != null || !day.equals(date(System.currentTimeMillis()))) {
-            for (Runnable observer : new ArrayList<>(observers)) observer.run();
+            for (Runnable observer : observers) observer.run();
         }
     }
 
     private Entry download(String day) throws IOException {
         String file = day + ".json";
-        ArrayList<String> addresses = new ArrayList<>();
-        for (String prefix : UpdateTransfer.SOURCES) {
-            if (!prefix.isEmpty()) addresses.add(prefix + RAW + file);
-        }
-        addresses.add(PAGES + file);
-        addresses.add(RAW + file);
-
         SSLSocketFactory tls = Build.VERSION.SDK_INT < 26 ? UpdateTls.create(context) : null;
         Exception lastFailure = null;
-        for (String address : addresses) {
+        for (String address : OnlineSources.QUOTES.addresses(file)) {
             URL url = new URL(address);
             try {
-                int timeout = address.startsWith(PAGES) || address.startsWith(RAW) ? 5000 : 2500;
+                int timeout = IconLibrarySources.mirrored(url) ? 2500 : 5000;
                 Entry result = download(url, day, tls, timeout);
                 DiagnosticLog.info("daily_quote.source", url.getHost());
                 return result;

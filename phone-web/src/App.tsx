@@ -508,23 +508,29 @@ export function App(){
       {external&&<p className="section-note" role="status">{externalAvailable?'已安装 Aerial Views，进入屏保时将在电视上启动。':'未安装 Aerial Views，请先在电视安装该屏保程序。'}</p>}
       {xiaomi&&<p className="section-note" role="status">{xiaomiAvailable?'进入屏保时会通过 ADB 启用小米屏保，退出后恢复原禁用状态。':'电视未安装小米屏保。'}</p>}
       {!external&&!xiaomi&&<>
+        {v.saverContent==='greeting'&&<>
+          <Row title="祝福标题" icon="TypeIcon" value={String(v.saverGreetingTitle||'使用作品标题')}
+            navigate onClick={()=>open({kind:'text',title:'祝福标题',id:'saverGreetingTitle'},true)}/>
+          <Row title="祝福语" icon="MessageSquareTextIcon" value={String(v.saverGreetingMessage||'添加')}
+            navigate onClick={()=>open({kind:'text',title:'祝福语',id:'saverGreetingMessage'},true)}/>
+        </>}
         {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia==='blank'?'空白背景':metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
-        {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
+        {v.saverContent!=='greeting'&&v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
           value={rotationLabel(v.saverImageSeconds)} navigate onClick={()=>choose('saverImageSeconds')}/>}
-        {v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
+        {v.saverContent!=='greeting'&&v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
         {v.saverContent==='flip-clock'&&inlineControls(['saverFlipSeconds','saverFlipSound'])}
-        {clock.digital&&inlineControls(clockFields)}
+        {v.saverContent!=='greeting'&&clock.digital&&inlineControls(clockFields)}
         {v.saverContent==='movie-wall'&&<Row title="电影海报来源" icon="ImageIcon"
           value={movies.busy?'正在同步':movies.ids.length?`已缓存 ${movies.ids.length} 张`:movies.connected?'选择媒体库':'选择来源'}
           navigate onClick={()=>open({kind:'movie-wall-source',title:'电影海报来源'},true)}/>}
         {wall&&<Row title="壁纸素材" icon="ImageIcon" value={count?`${count} 张  ${columns} × ${rows}`:'上传静态壁纸'} navigate disabled={!!upload} onClick={()=>pickFile('wallpaper','wall')}/>}
-        {!clockOnly&&inlineControls(['saverClock'])}
-        {v.saverContent!=='flip-clock'&&!clock.composed&&(v.saverClock||clockOnly)&&inlineControls(['saverClockPosition'])}
+        {v.saverContent!=='greeting'&&!clockOnly&&inlineControls(['saverClock'])}
+        {v.saverContent!=='greeting'&&v.saverContent!=='flip-clock'&&!clock.composed&&(v.saverClock||clockOnly)&&inlineControls(['saverClockPosition'])}
         {metadata?.fields.saverSound&&!metadata.fields.saverSound.disabledReason&&inlineControls(['saverSound'])}
         {metadata?.fields.saverVolume&&!metadata.fields.saverSound?.disabledReason&&v.saverSound&&inlineControls(['saverVolume'])}
-        {!clock.digital&&metadata?.fields.showScreensaverQuote&&inlineControls(['showScreensaverQuote'])}
-        {inlineControls(['saverWeather'])}
-        {v.saverWeather&&inlineControls(['saverWeatherPosition'])}
+        {v.saverContent!=='greeting'&&!clock.digital&&metadata?.fields.showScreensaverQuote&&inlineControls(['showScreensaverQuote'])}
+        {v.saverContent!=='greeting'&&inlineControls(['saverWeather'])}
+        {v.saverContent!=='greeting'&&v.saverWeather&&inlineControls(['saverWeatherPosition'])}
       </>}
     </Group>
     {actionExists('quick.run')&&<button type="button" className="primary-button saver-tv-preview-action" disabled={busy||!canWrite}

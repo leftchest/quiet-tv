@@ -254,7 +254,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             waits[i]=saverIdleValue(seconds);
             labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
         }
-        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保模式",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙","小米屏保","Aeri屏保"});
+        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保模式",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.GREETING,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙","节日祝福","小米屏保","Aeri屏保"});
+        fields.put("saverGreetingTheme",field("screensaver","祝福场景","select")).put("saverGreetingTitle",field("screensaver","祝福标题","text").put("maxLength",SaverGreeting.TITLE_LIMIT)).put("saverGreetingMessage",field("screensaver","祝福语","text").put("maxLength",SaverGreeting.MESSAGE_LIMIT));
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.hasVideo(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         range(fields,"saverVolume","screensaver","屏保音量",0,100,1,"%",1);
         fields.put("saverFlipSeconds",field("screensaver","显示秒","toggle")).put("saverFlipSound",field("screensaver","翻页声音","toggle"));
@@ -268,7 +269,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"saverClockPosition","screensaver","时钟位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});choice(fields,"saverWeatherPosition","screensaver","天气位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});
     }
     static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog,boolean longBack,boolean externalAvailable,boolean xiaomiAvailable)throws JSONException{
-        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverExternalAvailable",externalAvailable).put("saverXiaomiAvailable",xiaomiAvailable).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
+        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverExternalAvailable",externalAvailable).put("saverXiaomiAvailable",xiaomiAvailable).put("saverGreetingTheme",saver.greeting.theme).put("saverGreetingTitle",saver.greeting.title).put("saverGreetingMessage",saver.greeting.message).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverRotationIds",new JSONArray(saver.selection.ids)).put("saverRotating",saver.rotating())
             .put("saverImageSeconds",saver.imageSeconds).put("saverImageInterval",saver.rotating()&&saver.selection.has(catalog,false))
             .put("saverFadeMillis",saver.fadeMillis)
@@ -620,6 +621,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                         if(!current.rotating()||!current.selection.has(catalog,false))throw new PhoneSettingsServer.Conflict();
                         next=current.fadeMillis(integer(value,0,1600));break;
                     case "saverMedia":if(!(value instanceof String)||WallpaperCatalog.DEFAULT.equals(value)||catalog.builtinHidden((String)value,true)||catalog.find((String)value)==null)throw new IllegalArgumentException();next=current.media((String)value);break;
+                    case "saverGreetingTheme":case "saverGreetingTitle":case "saverGreetingMessage":
+                        if(!current.greetingMode()||!(value instanceof String))throw new IllegalArgumentException();
+                        next=current.greeting(current.greeting.edit(field,(String)value));break;
                     default:throw new IllegalArgumentException();
                 }
                 if(!active.valid())throw new PhoneSettingsServer.Ended();store.save(next);changed.run();

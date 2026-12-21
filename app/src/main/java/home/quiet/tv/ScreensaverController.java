@@ -173,7 +173,7 @@ final class ScreensaverController {
         stopDesktopFade();
         stopRotation();
         ensureViews();
-        information.active(false);state=State.ENTERING;enterFade=fromDesktop?ENTER_FADE_MS:0;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
+        information.active(false);state=State.ENTERING;enterFade=fromDesktop?ENTER_FADE_MS:0;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(!settings.greetingMode()&&settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
         WallpaperCatalog catalog=media.snapshot();mediaKey=mediaKey(settings,catalog);Runnable prepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
             DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");state=State.ACTIVE;if(desktopFade==null||!desktopFade.isRunning())host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();refreshQuote(true);
@@ -302,7 +302,7 @@ final class ScreensaverController {
             return;
         }
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
-        if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared,fadeMillis);
+        if(settings.greetingMode()||settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared,fadeMillis);
         else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WeatherWallpaperMode.ready(activity),
             catalog.weatherDayNight,videoVolume(catalog),fadeMillis,prepared);
     }
@@ -340,7 +340,7 @@ final class ScreensaverController {
         }
     }
     private boolean staticImageScreensaver(WallpaperCatalog catalog){
-        return !wallBackground&&settings!=null&&!settings.clockOnly()&&!settings.movieWall()
+        return !wallBackground&&settings!=null&&!settings.clockOnly()&&!settings.movieWall()&&!settings.greetingMode()
             &&!settings.customBlank(catalog)&&!currentVideo(catalog)
             &&!(ScreensaverSettings.FOLLOW.equals(settings.mode)&&catalog.weather);
     }
@@ -351,7 +351,7 @@ final class ScreensaverController {
         if(ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode)){exit();return;}
         WallpaperCatalog catalog=media.snapshot();
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
-            if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
+            if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(!settings.greetingMode()&&settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
     }
     private Runnable pendingExit;
     void exit(){exit(null);}
@@ -440,14 +440,14 @@ final class ScreensaverController {
         scheduleTick(now);
     }
     void refreshQuote(boolean retry){
-        if(state==State.ACTIVE||state==State.ENTERING)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
+        if(state==State.ACTIVE||state==State.ENTERING)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.greetingMode()&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
     }
     private void render(long now){
         if(settings==null)return;
         renderedMinute=now/60000;
         boolean emptyMovieWall=settings.movieWall()&&!wallBackground;
         ScreensaverSettings displayed=emptyMovieWall?settings.content(ScreensaverSettings.CLOCK):settings;
-        information.setBackgroundColor(displayed.clockOnly()?0xff000000:Color.TRANSPARENT);
+        information.setBackgroundColor(displayed.blackBackground(media.snapshot())?0xff000000:Color.TRANSPARENT);
         boolean visible=weatherData!=null&&weatherData.usable(now);
         WeatherForecast forecast=visible?weatherStore.forecast(weatherData,now):null;
         refreshQuote(false);
