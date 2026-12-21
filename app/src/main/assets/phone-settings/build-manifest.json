@@ -58,7 +58,7 @@
     "src/UpdateSettings.tsx": "9abdbd5f49ba148221001af73e24dd23855862cd1223bca6cf2b3fd71c70337b",
     "src/WallpaperUpload.tsx": "5685867240043c541e2e9a3b7c828ba1082cfa2cdf22745228c1f5a239f1ab80",
     "src/WallpaperWall.tsx": "0e99437d6e6d97a0d005c7eeee56800098b89cc3daa70a7e453064d3c9c8509a",
-    "src/api.ts": "55393a68cae3f12c98cc224b9c80c3a7c3c0dea52b4c6410605e1112de2925b6",
+    "src/api.ts": "68f39085cc89e3b045abd1f2cfbe64376ae0e5a51b1e4f5de66c3dd4ed393498",
     "src/connection.ts": "40f3caf2d592344f4c68a8055aa2ffce55f08de119ca2f8149ecf8fe0951c9ff",
     "src/env.d.ts": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5",
     "src/formDraft.ts": "f7f0c0ee7afd44a01719e7b5e49a1a0822223053f931bf061436da032c56e23a",
@@ -88,7 +88,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "fc760f51282756367bf5ddd37eea55cb6a024bcadb12d8258203461c8fc5ac45",
+    "app.js": "b51bdc56c19e8ce8fd1fec7c7b632613ec25e8d3cb129a504866bb03f95a95b0",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",

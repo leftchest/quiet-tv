@@ -464,7 +464,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         if("screensaver".equals(domain))return writeSaver(field,value,expected,active);
         if("appearance".equals(domain)&&"homeBrightness".equals(field))desktop.savePhoneValue("home-wallpaper-brightness",integer(value,20,100));
         else if("feedback".equals(domain)&&"keySounds".equals(field)&&value instanceof Boolean)desktop.savePhoneValue("key-sounds",value);
-        else if("feedback".equals(domain)&&"keySoundTheme".equals(field)){desktop.keySoundTheme(value instanceof String?(String)value:"");KeySounds.play(context,KeySoundPolicy.CONFIRM);}
+        else if("feedback".equals(domain)&&"keySoundTheme".equals(field)){desktop.keySoundTheme(value instanceof String?(String)value:"");KeySounds.playChoice(context,value instanceof String?(String)value:"");}
         else if("feedback".equals(domain)&&"longBackAction".equals(field))saveKeyAction(desktop,DesktopSettingsStore.LONG_BACK_ACTION,desktop.longBackAction(),value);
         else if("feedback".equals(domain)&&"doubleOkAction".equals(field))saveKeyAction(desktop,DesktopSettingsStore.DOUBLE_OK_ACTION,desktop.doubleOkAction(),value);
         else if("greeting".equals(domain)&&"greeting".equals(field))desktop.savePhoneValue("greeting-text",greeting(value));

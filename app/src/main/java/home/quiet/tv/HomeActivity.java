@@ -1100,7 +1100,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         boolean trial=custom&&!grouped&&recovery.trial(pkg,coverKey);
         key+=":cover:"+coverKey+(recovery==null?"":trial?":trial":custom?":confirmed":":stock");
         App cached=artworkCache.get(key);
-        if(cached!=null){cached.label=entry.label;cached.info=info;cached.system=systemApp(info);freshCache.put(key,cached);return cached;}
+        // A cache hit can still be on screen. Mutating its label hides the rename from DiffUtil.
+        if(cached!=null&&cached.label.equals(entry.label)){
+            cached.info=info;cached.system=systemApp(info);freshCache.put(key,cached);return cached;
+        }
         App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;app.info=info;app.system=systemApp(info);
         app.component=new ComponentName(pkg,info.activityInfo.name);
         if(recovery==null){
