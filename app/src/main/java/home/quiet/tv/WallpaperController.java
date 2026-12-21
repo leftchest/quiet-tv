@@ -561,7 +561,10 @@ final class WallpaperController implements GlassStyle.Listener {
             WallpaperCatalog.Entry selected=store.entry(selectedId());
             if(selected!=null&&selected.video()&&!weatherSelected()&&(!video.ready()||current.getAlpha()>0f))return false;
         }
-        if(staticWeather.showing()||weatherSelected()&&weatherCover.getVisibility()==View.VISIBLE||gpuShowing&&weatherSelected())return true;
+        // A cached fixed image can have the same id as the weather fallback.
+        // Never uncover it while the requested weather pack is decoding.
+        if(weatherRequested()&&staticSelected(new WeatherStore(activity).cached(chinese)))return staticWeather.ready();
+        if(weatherSelected()&&(weatherCover.getVisibility()==View.VISIBLE||gpuShowing))return true;
         WallpaperCatalog state=store.snapshot();
         String id=selectedId();
         if(WallpaperCatalog.DAILY.equals(id)&&!store.cached(state.dailyImages.get(state.dailySource)))id=state.dailyFallback();
@@ -657,7 +660,7 @@ final class WallpaperController implements GlassStyle.Listener {
         WallpaperCatalog.Entry selected=state.find(id);
         if(weatherSelected()){
             WeatherData data=new WeatherStore(activity).cached(chinese);
-            if(staticSelected(data)){if(!staticWeather.showing())return;}
+            if(staticSelected(data)){if(!staticWeather.ready())return;}
             else{
                 if(gpu==null||!previewGpuFailure.isEmpty()||data==null||!data.usable(System.currentTimeMillis())){previewFailed(tr("天气效果暂不可用，预览未同步","Weather preview unavailable"));return;}
                 if(!gpuRequested||!gpuShowing)return;

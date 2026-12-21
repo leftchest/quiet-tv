@@ -1926,7 +1926,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(list.getPaddingBottom()!=bottom)list.setPadding(list.getPaddingLeft(),0,list.getPaddingRight(),bottom);
         if(row<0||row==0&&!homeAppsVisible){
             if(scrollAnimation!=null)scrollAnimation.cancel();
-            list.stopScroll();scrollTarget=0;layout.scrollToPositionWithOffset(0,0);
+            list.stopScroll();scrollTarget=0;alignPage(0,0);
             if(row==0){activePackage="";saveFocus();}
             focusApp(animate);Log.i(TAG,"Focus top="+topColumn);return;
         }
@@ -1941,7 +1941,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(needsScroll && !(scrollTarget==position && scrollAnimation!=null && scrollAnimation.isRunning())){
             if(scrollAnimation!=null)scrollAnimation.cancel();
             list.stopScroll();scrollTarget=position;
-            if(!animate)layout.scrollToPositionWithOffset(position,offset);
+            if(!animate)alignPage(position,offset);
             else{
                 int first=layout.findFirstVisibleItemPosition();View view=layout.findViewByPosition(first);
                 if(view!=null){
@@ -1952,7 +1952,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                         final int[] moved={0};scrollAnimation=ValueAnimator.ofInt(0,target-current);
                         scrollAnimation.setDuration(420);scrollAnimation.setInterpolator(FOCUS_MOTION);
                         wallpapers.interaction(420);
-                        scrollAnimation.addUpdateListener(a->{int distance=(int)a.getAnimatedValue();list.scrollBy(0,distance-moved[0]);moved[0]=distance;});
+                        scrollAnimation.addUpdateListener(a->{
+                            int distance=(int)a.getAnimatedValue();
+                            // RecyclerView invalidates even for scrollBy(0,0), including
+                            // the initial tick and consecutive frames rounded to one pixel.
+                            if(distance==moved[0])return;
+                            list.scrollBy(0,distance-moved[0]);
+                            moved[0]=distance;
+                        });
                         scrollAnimation.addListener(new android.animation.AnimatorListenerAdapter(){
                             @Override public void onAnimationEnd(android.animation.Animator animation){if(holiday!=null)holiday.check();}
                         });
@@ -1962,6 +1969,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }
         }
         focusApp(animate);
+    }
+
+    private void alignPage(int position,int offset){
+        // Returning from the screensaver often leaves this exact anchor intact.
+        // Pending updates still need an explicit target for the next layout.
+        View target=layout.findViewByPosition(position);
+        if(target==null||list.isLayoutRequested()||list.hasPendingAdapterUpdates()
+                ||layout.getDecoratedTop(target)!=offset)layout.scrollToPositionWithOffset(position,offset);
     }
 
     private void cancelFocusRestore(String reason){

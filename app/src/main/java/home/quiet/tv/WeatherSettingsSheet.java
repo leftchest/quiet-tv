@@ -281,7 +281,7 @@ final class WeatherSettingsSheet {
         controller.wallpaperWeather(needed,forecast?changed:null);
         if(active&&needed)controller.resume();else controller.pause();
     }
-    void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();}
+    void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();if(value&&active)controller.syncSelection();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}
     void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();if(cities!=null)cities.pause();if(sheet!=null)sheet.dialog.hide();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}

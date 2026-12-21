@@ -65,6 +65,17 @@ final class WeatherController {
         if(needed()){render();refresh(false);}else{main.removeCallbacks(refresh);cancel();render();}
     }
     String errorMessage(){return error;}
+    void syncSelection(){
+        if(!active)return;
+        if(!store.key(chinese).equals(key)){
+            settingsChanged();
+            return;
+        }
+        WeatherData cached=store.cached(chinese);
+        if(cached!=null&&(data==null||data.fetchedAt!=cached.fetchedAt)){
+            cancel();data=cached;error="";nextForecastAttempt=0;refresh(false);
+        }
+    }
     void settingsChanged(){cancel();nextForecastAttempt=0;key=store.key(chinese);data=store.cached(chinese);if(!rateLimited)nextAttempt=0;error="";render();refresh(true);}
     void refresh(boolean force){
         main.removeCallbacks(refresh);
