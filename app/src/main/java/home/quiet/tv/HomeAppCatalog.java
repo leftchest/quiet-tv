@@ -12,6 +12,7 @@ import java.util.*;
 final class HomeAppCatalog {
     static final String WATCH_TV="quiet:watch-tv";
     static final String WALLPAPER="quiet:wallpapers",DESKTOP_SETTINGS="quiet:desktop-settings",MANAGEMENT="quiet:management";
+    static final String WEATHER_APP="com.xiaomi.tweather";
     static final class Entry {
         final String id,label;final ResolveInfo info;
         Entry(String id,String label,ResolveInfo info){this.id=id;this.label=label;this.info=info;}

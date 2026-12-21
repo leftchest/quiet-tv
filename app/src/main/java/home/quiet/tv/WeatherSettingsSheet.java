@@ -21,7 +21,7 @@ import java.util.Map;
 /** Native weather location and source settings. */
 final class WeatherSettingsSheet {
     static final int LOCATION_REQUEST=7431;
-    private final AppManagementActivity ui;
+    private final ManagementUi ui;
     private final WeatherStore store;
     private final WeatherClient sources;
     private final WeatherController controller;
@@ -35,8 +35,8 @@ final class WeatherSettingsSheet {
     private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
     private View origin;
     private int renderGeneration;
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed){this(ui,changed,()->{});}
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);}
+    WeatherSettingsSheet(ManagementUi ui,Runnable changed){this(ui,changed,()->{});}
+    WeatherSettingsSheet(ManagementUi ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);}
     private WeatherCityPicker cityPicker(){
         if(cities==null)cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});
         return cities;
@@ -66,7 +66,7 @@ final class WeatherSettingsSheet {
             else ui.error(failure);
         }
     }
-    static String updateLabel(AppManagementActivity ui,WeatherData data,boolean loading,String failure){
+    static String updateLabel(ManagementUi ui,WeatherData data,boolean loading,String failure){
         if(loading)return ui.tr("刷新中…","Updating…");
         long now=System.currentTimeMillis();
         if(data!=null&&data.usable(now)){

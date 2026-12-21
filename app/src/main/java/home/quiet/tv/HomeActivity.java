@@ -2315,6 +2315,23 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }
         });
     }
+    private void launchWeatherApp(){
+        String pkg=HomeAppCatalog.WEATHER_APP;
+        Intent launch=new BootAppStore(this).launchIntent(pkg);
+        if(launch==null){
+            OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("天气应用不可用","Weather app unavailable"));
+            return;
+        }
+        leaveHome(()->{
+            if(ChildBlockActivity.gate(this,pkg))return;
+            if(ExternalActivityLauncher.open(this,"home.weather",launch)){
+                RecentApps.opened(this,pkg);
+            }else{
+                wallpapers.resume();
+                OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("天气应用暂时无法打开","Unable to open weather app"));
+            }
+        });
+    }
     private void launchDesktopKeyHdmi(HdmiTarget target){
         Context app=getApplicationContext();
         leaveSystemEntry("input.key_action",()->inputWork.submit(()->target.prepare(app),(launch,failure)->{
@@ -2928,6 +2945,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(QuickControlStore.SETTINGS.equals(id)){if(fromQuickPanel)quickSettingsOpening=true;leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));KeyFeedback.confirm(this);return;}
         if(fromQuickPanel)closeQuickControls(false);
         KeyFeedback.confirm(this);
+        if("weather".equals(id)){launchWeatherApp();return;}
         if(ShortcutFolder.bound(id)){
             if(!fromQuickPanel&&!ShortcutFolder.available(this,id)){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("文件夹已不可用，请重新配置按键动作","Folder unavailable. Choose another key action."));return;}
             openFolderShortcut(id,fromQuickPanel);return;
@@ -2977,6 +2995,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(ShortcutFolder.bound(id)){openFolderShortcut(id,false);return;}
         if("settings".equals(id))ManagementUi.performanceAction("desktop_settings");
         if(QuickControlStore.SETTINGS.equals(id)){leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));return;}
+        if("apps".equals(id)||"child".equals(id)){int page="apps".equals(id)?SettingsPages.APPS:SettingsPages.CHILD;leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class).putExtra("management-page",page)));return;}
+        if("weather".equals(id)){launchWeatherApp();return;}
         switch(id){case "settings":leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));break;case "systemSettings":openSettings(Settings.ACTION_SETTINGS);break;case "network":openSettings(Settings.ACTION_WIFI_SETTINGS);break;case "source":showInputs();break;case "screensaver":screensaver.enter();break;case "wallpaper":wallpapers.showPicker();break;
             case "keySounds":desktopSettings.keySounds(!desktopSettings.keySounds());break;
             case "mute":try{desktopSettings.toggleWallpaperSound();PhoneSettingsSession.get(this).configurationChanged();}catch(java.io.IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}break;

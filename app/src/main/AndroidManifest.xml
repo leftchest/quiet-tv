@@ -80,7 +80,7 @@
         </provider>
         <activity android:name=".FileTransferPreviewActivity" android:screenOrientation="behind" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".AboutActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
-        <activity android:name=".WeatherSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".WeatherSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/HomeActionsTheme" />
         <activity android:name=".DockEditorActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".HomeToolsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" android:enableOnBackInvokedCallback="false" />
         <activity android:name=".HomeAppActionsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" />

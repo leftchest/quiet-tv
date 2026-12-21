@@ -13,7 +13,7 @@ final class QuickControlStore {
     static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification","usb",SETTINGS,GUARD,ShortcutFolder.PICKER));
     // Only persisted selections may contain the retired memo shortcut.
     static final String LEGACY_MEMO="memoShortcut";
-    private static final List<String> RETIRED_PANEL_ITEMS=Arrays.asList("clock","weather",LEGACY_MEMO);
+    private static final List<String> RETIRED_PANEL_ITEMS=Arrays.asList("clock",LEGACY_MEMO);
     // The full catalog still supplies HOME button labels and validates older backups.
     static final List<String> PANEL_ITEMS;
     static {

@@ -601,6 +601,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
         return box;
     }
+    TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
+    LinearLayout group(){return listGroup();}
     private Drawable uiGlyph(int resource){
         return uiGlyph(UiCompat.drawable(this,resource));
     }

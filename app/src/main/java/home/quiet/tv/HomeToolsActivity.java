@@ -217,7 +217,23 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if(QuickControlStore.GUARD.equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);guard.showShortcut();return true;}
         if(ShortcutFolder.bound(id)){setResult(RESULT_OK,new Intent().putExtra("home-action",id).putExtra("quick-origin",true));finish();return true;}
         if(QuickControlStore.range(id)){controls.beginRange(id);return false;}
-        if("child".equals(id)||"apps".equals(id)||"clock".equals(id)||"weather".equals(id)){settings("child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:"weather".equals(id)?SettingsPages.WEATHER:SettingsPages.DESKTOP,id);return true;}
+        if("weather".equals(id)){
+            String pkg=HomeAppCatalog.WEATHER_APP;
+            Intent launch=new BootAppStore(this).launchIntent(pkg);
+            if(launch==null){error(tr("天气应用不可用","Weather app unavailable"));return true;}
+            controls.cancelAdjustments();
+            if(ChildBlockActivity.gate(this,pkg)){finish();return true;}
+            controls.setVisibility(View.GONE);
+            if(ExternalActivityLauncher.open(this,"quick.weather",launch)){
+                RecentApps.opened(this,pkg);
+                setResult(RESULT_OK,new Intent().putExtra("focus-button",origin));
+                finish();
+            }else{
+                error(tr("天气应用暂时无法打开","Unable to open weather app"));
+            }
+            return true;
+        }
+        if("child".equals(id)||"apps".equals(id)||"clock".equals(id)){settings("child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:SettingsPages.DESKTOP,id);return true;}
         if("transfer".equals(id)||"usb".equals(id)){
             controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="files";
             if("usb".equals(id))files.showUsb(getIntent().getStringExtra("mounted-volume"));else files.show();
