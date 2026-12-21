@@ -63,7 +63,6 @@ final class WallpaperController implements GlassStyle.Listener {
     private final home.quiet.components.ComponentRepository.Listener componentsChanged=this::componentChanged;
     private int ambientVersion;
     private Bitmap liveBackdrop,weatherStill,liquidVideoFrame;
-    private String weatherSceneKey="";
     private boolean weatherUnderlayHidden;
     private final ImageView weatherCover;
     private String liveBackdropKey="",weatherStillKey="",phoneWeatherKey="";
@@ -771,7 +770,7 @@ final class WallpaperController implements GlassStyle.Listener {
         // Losing focus to a translucent panel stops updates without destroying its visible Surface.
         if(!active){gpu.active(false);updateWallpaperLayers();return;}
         gpuKind=kind;gpuRequested=true;gpu.displayView().setVisibility(View.VISIBLE);gpu.strength(!separate&&progressive()?Math.round(firstBlur*(1-desktopProgress)):0);
-        if(weather){if(gpuShowing){ambient.setVisibility(View.INVISIBLE);}boolean follow=followWeatherDayNight();String scene=WeatherWallpaperScene.key(weatherData);WeatherIllumination light=WeatherIllumination.at(skyClock.millis(),weatherData.latitude,weatherData.longitude,follow);gpu.weatherMode(store.weatherQuality(),!previewOnly);gpu.weather(scene,light,weatherData.atmosphere);weatherSceneKey=scene;gpuWeatherKey=weatherKey;}
+        if(weather){if(gpuShowing){ambient.setVisibility(View.INVISIBLE);}boolean follow=followWeatherDayNight();String scene=WeatherWallpaperScene.key(weatherData);WeatherIllumination light=WeatherIllumination.at(skyClock.millis(),weatherData.latitude,weatherData.longitude,follow);gpu.weatherMode(store.weatherQuality(),!previewOnly);gpu.weather(scene,light,weatherData.atmosphere);gpuWeatherKey=weatherKey;}
         else{gpu.weather("");if(video.visible()&&!playingVideo.isEmpty()){updateWallpaperLayers();return;}
             boolean dissolve=rotatingTo!=null&&hasBackdropBitmap(incoming);
             ImageView target=dissolve?incoming:current;
