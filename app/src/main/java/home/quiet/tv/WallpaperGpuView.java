@@ -70,7 +70,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
             nativeView.getHolder().addCallback(new SurfaceHolder.Callback(){
                 @Override public void surfaceCreated(SurfaceHolder holder){nativeSize();}
                 @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int h){
-                    int wanted=Math.max(1,Math.min(WeatherPerformance.width(monitor.tier),host.getWidth())),height=Math.max(1,Math.round(wanted*host.getHeight()/(float)Math.max(1,host.getWidth())));
+                    int wanted=Math.max(1,Math.min(WeatherPerformance.width(WeatherPerformance.STANDARD),host.getWidth())),height=Math.max(1,Math.round(wanted*host.getHeight()/(float)Math.max(1,host.getWidth())));
                     if(!nativeMode||w!=wanted||h!=height){nativeSize();return;}
                     presented=false;engine.attachNative(holder.getSurface(),w,h,++nativeGeneration);update();
                 }
@@ -83,7 +83,10 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
     View displayView(){return host==null?this:host;}
     boolean nativeOutput(){return nativeMode;}
     int outputGeneration(){return nativeGeneration;}
-    private void nativeSize(){if(nativeView==null||host.getWidth()==0||host.getHeight()==0)return;int w=Math.min(WeatherPerformance.width(monitor.tier),host.getWidth()),h=Math.max(1,Math.round(w*host.getHeight()/(float)host.getWidth()));nativeView.getHolder().setFixedSize(w,h);}
+    // Resizing a live SurfaceView buffer makes the compositor rescale the frame already
+    // on screen, which shifts the whole scene for one frame. Keep the buffer fixed and
+    // let the tier lower the rendered resolution instead.
+    private void nativeSize(){if(nativeView==null||host.getWidth()==0||host.getHeight()==0)return;int w=Math.min(WeatherPerformance.width(WeatherPerformance.STANDARD),host.getWidth()),h=Math.max(1,Math.round(w*host.getHeight()/(float)host.getWidth()));nativeView.getHolder().setFixedSize(w,h);}
     void active(boolean value){if(value&&!active)presented=false;active=value;main.removeCallbacks(releaseIdle);if(!value)main.postDelayed(releaseIdle,IDLE_RELEASE_MS);update();}
     void strength(int value){strength=Math.max(0,Math.min(100,value));update();}
     void weather(String key){weather(key,null);}
