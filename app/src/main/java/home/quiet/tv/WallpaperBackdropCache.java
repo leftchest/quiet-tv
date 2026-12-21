@@ -12,8 +12,6 @@ final class WallpaperBackdropCache {
     private static Picture prepared;
     private static final Object preparedLock=new Object();
     private final AtomicFile file;
-    private static final String[] WEATHER_PERIODS={"Day","Sunrise","Sunset","Night"};
-    private final AtomicFile[] weatherFiles=new AtomicFile[WEATHER_PERIODS.length];
     static final class Picture {
         final Bitmap image,blur;
         final boolean fullResolution;
@@ -45,35 +43,20 @@ final class WallpaperBackdropCache {
     private static String imagePrefix(String imageKey){return "1|"+imageKey+"|";}
     WallpaperBackdropCache(Context context){
         file=new AtomicFile(new File(context.getFilesDir(),"wallpaper-backdrop"));
-        for(int i=0;i<WEATHER_PERIODS.length;i++)weatherFiles[i]=new AtomicFile(new File(context.getFilesDir(),"weather-backdrop-"+WEATHER_PERIODS[i].toLowerCase(java.util.Locale.ROOT)));
     }
     static String key(WallpaperStore store,String id,int width,int height){return imagePrefix(store.imageKey(id))+width+"x"+height;}
     Picture read(String key,boolean glass){
         try(DataInputStream input=new DataInputStream(file.openRead())){
             if(!key.equals(input.readUTF()))return null;
-            Bitmap image=readBitmap(input,MAX_EDGE),blur=glass?readBitmap(input,320):null;
+            Bitmap image=readBitmap(input,MAX_EDGE),blur=null;
+            // The cover is usable without the optional glass layer, even after a style change.
+            if(glass)try{blur=readBitmap(input,320);}
+            catch(EOFException absent){}
+            catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached glass unreadable");}
             return new Picture(image,blur);
         }catch(FileNotFoundException ignored){return null;}
         catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached cover unreadable");return null;}
     }
-    private static int weatherSlot(String period){for(int i=0;i<WEATHER_PERIODS.length;i++)if(WEATHER_PERIODS[i].equals(period))return i;return -1;}
-    Picture readWeather(String period,String follow){synchronized(WallpaperBackdropCache.class){
-        int slot=weatherSlot(period);if(slot<0)return null;
-        try(DataInputStream input=new DataInputStream(weatherFiles[slot].openRead())){
-            if(!input.readUTF().endsWith("|"+period+"|"+follow))return null;
-            return new Picture(readBitmap(input,MAX_EDGE),null);
-        }catch(FileNotFoundException ignored){return null;}
-        catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.weather_cover.unavailable","cached cover unreadable");return null;}
-    }}
-    void writeWeather(String key,String period,Bitmap image){synchronized(WallpaperBackdropCache.class){
-        int slot=weatherSlot(period);if(slot<0||image==null||image.isRecycled())return;
-        FileOutputStream stream=null;
-        try{
-            stream=weatherFiles[slot].startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);
-            output.flush();weatherFiles[slot].finishWrite(stream);
-        }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)weatherFiles[slot].failWrite(stream);DiagnosticLog.info("wallpaper.weather_cover.save_failed","previous cover retained");}
-    }}
     private static Bitmap readBitmap(DataInputStream input,int edge)throws IOException{
         int length=input.readInt();if(length<=0||length>4*1024*1024)throw new IOException("Invalid cover size");
         byte[] bytes=new byte[length];input.readFully(bytes);
