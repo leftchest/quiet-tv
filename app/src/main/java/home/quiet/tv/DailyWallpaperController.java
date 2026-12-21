@@ -64,13 +64,15 @@ final class DailyWallpaperController {
     void pause(){active=false;main.removeCallbacks(dayCheck);cancel();}
     void destroy(){pause();worker.shutdownNow();main.removeCallbacksAndMessages(null);}
     void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_superseded");++generation;client.cancel();if(task!=null)task.cancel(true);if(prefetchTask!=null)prefetchTask.cancel(true);task=null;prefetchTask=null;warming=false;store.finishDaily(operation);busy=false;}
-    void cacheUnreadable(){message="";if(automatic&&active&&!busy&&store.dailyPending().isEmpty())start(DailyWallpaperLoader.source(store.snapshot()),false,true,null);}
+    void cacheUnreadable(){message="";if(automatic&&!busy&&store.dailyPending().isEmpty())start(DailyWallpaperLoader.source(store.snapshot()),false,true,null);}
     void environmentChanged(){
         if(!automatic)return;
+        // A manual movie request must still be cancelled across midnight.
+        if(!active||(!busy&&!WallpaperCatalog.DAILY.equals(store.currentId())))return;
         WallpaperCatalog state=store.snapshot();String source=DailyWallpaperLoader.source(state);
         boolean movie=WallpaperCatalog.MOVIE.equals(source);String day=today(source);
-        if(active&&busy&&movie&&!day.equals(loadingDay))cancel();
-        if(!active||busy||!store.dailyPending().isEmpty()||!WallpaperCatalog.DAILY.equals(state.current)||!movie&&SystemClock.elapsedRealtime()<store.dailyRetry(source))return;
+        if(busy&&movie&&!day.equals(loadingDay))cancel();
+        if(busy||!store.dailyPending().isEmpty()||!WallpaperCatalog.DAILY.equals(state.current)||!movie&&SystemClock.elapsedRealtime()<store.dailyRetry(source))return;
         if(warming){if(movie&&day.equals(warmingDay))return;cancel();}
         WallpaperCatalog.DailyImage image=state.dailyImages.get(source);
         if(store.cached(image)&&DailyWallpaperLoader.current(source,day,image)){

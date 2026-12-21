@@ -30,6 +30,18 @@ abstract class ManagementPanel extends ContextWrapper {
     }
     // A top-level tab switch restarts navigation within the destination panel.
     void resetTabEntry(){}
+    // A first-row UP returns to the header. Other edges keep focus, including a short last row.
+    static int gridNeighbor(int key,int index,int columns,int count){
+        int column=index%columns;
+        switch(key){
+            case KeyEvent.KEYCODE_DPAD_UP:return index<columns?-1:index-columns;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                return index-column+columns<count?Math.min(index+columns,count-1):index;
+            case KeyEvent.KEYCODE_DPAD_LEFT:return column>0?index-1:index;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return column<columns-1&&index+1<count?index+1:index;
+            default:return index;
+        }
+    }
     View managementEntryFocus(){return null;}
     void focusManagementContent(){}
     void managementConnected(){}

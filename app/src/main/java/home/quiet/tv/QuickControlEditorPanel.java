@@ -568,26 +568,11 @@ final class QuickControlEditorPanel extends ManagementPanel {
             if(current==close){
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN&&!candidates.isEmpty())target=candidates.get(headerReturnIndex);
             }else if(index>=0){
-                int column=index%columns;
-                switch(key){
-                    case KeyEvent.KEYCODE_DPAD_LEFT:
-                        if(column>0)target=candidates.get(index-1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        if(column<columns-1&&index+1<candidates.size())target=candidates.get(index+1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_UP:
-                        if(index>=columns)target=candidates.get(index-columns);
-                        else{
-                            headerReturnIndex=index;
-                            target=close;
-                        }
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_DOWN:
-                        if((index/columns+1)*columns<candidates.size())
-                            target=candidates.get(Math.min(index+columns,candidates.size()-1));
-                        break;
-                }
+                int next=gridNeighbor(key,index,columns,candidates.size());
+                if(next<0){
+                    headerReturnIndex=index;
+                    target=close;
+                }else target=candidates.get(next);
             }
             if(target!=null&&target!=current){
                 KeyFeedback.ownMove(target);

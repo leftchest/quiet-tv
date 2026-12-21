@@ -78,7 +78,8 @@ final class WallpaperBackdropCache {
         FileOutputStream stream=null;
         try{
             stream=file.startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
+            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);
+            if(blur!=null)writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
             output.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)file.failWrite(stream);DiagnosticLog.info("wallpaper.backdrop.save_failed","previous cover retained");}
     }}

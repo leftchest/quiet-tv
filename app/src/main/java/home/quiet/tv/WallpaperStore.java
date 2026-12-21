@@ -312,15 +312,14 @@ final class WallpaperStore {
         }catch(IllegalArgumentException e){throw new PhoneSettingsServer.Rejected(e.getMessage());}
     }
     synchronized boolean failedMedia(String id,Set<String> failed)throws IOException{
-        WallpaperCatalog next=catalog.copy();String replacement=next.rotating?next.nextPlayableVideo(id,failed):null;
-        if(replacement==null){
-            if(next.subset())next.selectFixed(WallpaperCatalog.DEFAULT);
-            else next.stopVideo();
-        }else{
-            next.current=replacement;
-            if(next.dynamic())next.lastVideo=replacement;
-        }
-        persist(next);return replacement!=null;
+        // null means a newer choice won while decoding or stopping the old video.
+        if(catalog.rotating)return advanceRotation(id,failed,manualVersion)!=null;
+        WallpaperCatalog next=catalog.copy();next.stopVideo();persist(next);return false;
+    }
+    synchronized boolean selectDefaultIfCurrent(String id,long expectedVersion)throws IOException{
+        if(expectedVersion!=manualVersion||!id.equals(catalog.current))return false;
+        select(WallpaperCatalog.DEFAULT);
+        return true;
     }
     synchronized void stopVideo() throws IOException {WallpaperCatalog next=catalog.copy();next.stopVideo();persist(next);}
     synchronized void rotation(boolean video,int seconds,String start) throws IOException { WallpaperCatalog next=catalog.copy();next.rotation(video,seconds,start);persist(next);manualVersion++;DesktopBackups.changed(); }
@@ -335,8 +334,12 @@ final class WallpaperStore {
     }
     synchronized String advanceSelection(long version,Set<String> failed){
         if(manualVersion!=version||!catalog.subset())return null;
-        String next=catalog.selection.next(catalog.current,failed);
-        if(next==null||next.equals(catalog.current))return null;
+        return advanceRotation(catalog.current,failed,version);
+    }
+    private String advanceRotation(String after,Set<String> failed,long version){
+        String next=catalog.nextPlayable(after,failed);
+        // A failed video may not yet have replaced the previously playing one.
+        if(next==null||next.equals(catalog.current))return next;
         WallpaperCatalog changed=catalog.copy();
         changed.current=next;
         if(changed.dynamic())changed.lastVideo=next;
@@ -351,11 +354,9 @@ final class WallpaperStore {
         if(manualVersion!=expectedVersion||!catalog.rotating||catalog.dynamic())return null;
         WallpaperCatalog next=catalog.copy();next.next();persist(next);return next.current;
     }
-    synchronized String advanceImageAsync(long expectedVersion){
+    synchronized String advanceImageAsync(long expectedVersion,Set<String> failed){
         if(manualVersion!=expectedVersion||!catalog.rotating||catalog.dynamic())return null;
-        WallpaperCatalog next=catalog.copy();next.next();
-        publishRotation(next,expectedVersion);
-        return next.current;
+        return advanceRotation(catalog.current,failed,expectedVersion);
     }
     private void publishRotation(WallpaperCatalog next,long expectedVersion){
         catalog=next;

@@ -1302,9 +1302,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 if(row>=0){
                     // Removed favorites still exist in the grid; keep the original slot instead of following them.
                     if(!keepAppActionPositionUntilRefresh&&!activePackage.isEmpty()) {
-                        boolean foundInDock=false;
-                        if(row==0&&homeAppsVisible)for(int n=0;n<dock.size();n++)if(activePackage.equals(dock.get(n).pkg)){column=n;foundInDock=true;break;}
-                        if(!foundInDock&&(!folderMoveFocus||row>0))for(int n=0;n<apps.size();n++)if(activePackage.equals(apps.get(n).pkg)){row=1+n/appColumns;column=n%appColumns;break;}
+                        boolean foundInDock=row==0&&homeAppsVisible&&restoreAppPosition(true);
+                        if(!foundInDock&&(!folderMoveFocus||row>0))restoreAppPosition(false);
                     }
                     row=Math.max(0,Math.min(row,gridRows()));column=Math.min(column,maxColumn(row));
                 }
@@ -1645,13 +1644,26 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         menuBackdropKey(GlassStyle.get(this),false,true);
     }
     private ArrayList<String> appIds(List<App> values){ArrayList<String> ids=new ArrayList<>();for(App app:values)ids.add(app.pkg);return ids;}
+    private static int appIndex(List<App> values,String pkg){
+        for(int i=0;i<values.size();i++)if(pkg.equals(values.get(i).pkg))return i;
+        return -1;
+    }
+    private boolean restoreAppPosition(boolean inDock){
+        int index=appIndex(inDock?dock:apps,activePackage);
+        if(index>=0)appPosition(inDock,index);
+        return index>=0;
+    }
+    private void appPosition(boolean inDock,int index){
+        row=inDock?0:1+index/appColumns;
+        column=inDock?index:index%appColumns;
+    }
     private void beginPendingMove(){
         if(pendingMove==null||pendingMove.isEmpty()||!resumed||!ready||catalogRefresh.loading())return;
         if(!pendingMoveDock&&desktopSettings.recentApps()){pendingMove="";return;}
         List<App> values=pendingMoveDock?dock:apps;int index=-1;for(int i=0;i<values.size();i++)if(pendingMove.equals(values.get(i).pkg))index=i;
         if(index>=0){
             beginMove(pendingMove,pendingMoveDock,catalogInput());
-            cancelConfirm();screensaver.availabilityChanged();row=moveDock?0:1+index/appColumns;column=moveDock?index:index%appColumns;appAdapter.notifyItemChanged(moveDock?0:1);focusCurrent(false);
+            cancelConfirm();screensaver.availabilityChanged();appPosition(moveDock,index);appAdapter.notifyItemChanged(moveDock?0:index+2);focusCurrent(false);
             String hint=list.isInTouchMode()?tr("轻点目标位置  返回取消","Tap a destination  Back to cancel")
                 :tr("方向键移动  确定放下  返回取消","Move with arrows  OK to save  Back to cancel");
             OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,hint);
@@ -1673,8 +1685,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         moveToIndex(values,from,target);
     }
     private void moveToIndex(ArrayList<App> values,int from,int target){
-        HomeOrderStore.move(values,from,target);activePackage=movingPackage;row=moveDock?0:1+target/appColumns;column=moveDock?target:target%appColumns;
-        if(moveDock)appAdapter.notifyItemChanged(0);else appAdapter.notifyItemRangeChanged(Math.min(from,target)+2,Math.abs(from-target)+1);
+        HomeOrderStore.move(values,from,target);activePackage=movingPackage;appPosition(moveDock,target);
+        if(moveDock)appAdapter.notifyItemChanged(0);else appAdapter.notifyItemMoved(from+2,target+2);
         focusCurrent(false);KeyFeedback.moved(this);
     }
     private void placeAt(Tile tile){
@@ -1688,9 +1700,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private void cancelMove(){
         if(movingPackage.isEmpty()||moveSaving)return;
-        String id=movingPackage;ArrayList<App> values=moveDock?dock:apps;values.clear();values.addAll(beforeMove);int index=appIds(values).indexOf(id);
-        movingPackage="";beforeMove=null;screensaver.availabilityChanged();row=moveDock?0:1+Math.max(0,index)/appColumns;column=moveDock?Math.max(0,index):Math.max(0,index)%appColumns;activePackage=id;
-        if(appAdapter!=null){appAdapter.notifyItemChanged(moveDock?0:1);if(!moveDock)appAdapter.notifyItemRangeChanged(2,apps.size());focusCurrent(false);}
+        String id=movingPackage;ArrayList<App> values=moveDock?dock:apps;values.clear();values.addAll(beforeMove);
+        movingPackage="";beforeMove=null;screensaver.availabilityChanged();activePackage=id;appPosition(moveDock,Math.max(0,appIndex(values,id)));
+        if(appAdapter!=null){if(moveDock)appAdapter.notifyItemChanged(0);else appAdapter.notifyItemRangeChanged(2,apps.size());focusCurrent(false);}
     }
     private void saveMove(){
         if(movingPackage.isEmpty()||moveSaving)return;

@@ -118,6 +118,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private int rotationCommit;
     private long rotationVideoVersion=-1L,scheduledRotationVersion;
     private long rotationDue,rotationRemaining=-1L;
+    private long retryMediaAt;
     private String timedMedia;
     private KeyFeedback.Popup rotationMenu;
     private WallpaperIntervalEditor rotationEditor;
@@ -136,6 +137,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private int pickerVersion,themeColor=0xff557eac;
     private String preview,shown,shownKey;
     private boolean active;
+    private boolean overlayPaused;
     private java.time.Clock skyClock=java.time.Clock.systemUTC();
     private WeatherGlassView glassSurface;
     void glassSurface(WeatherGlassView surface){glassSurface=surface;}
@@ -171,7 +173,7 @@ final class WallpaperController implements GlassStyle.Listener {
         long expected=scheduledRotationVersion;
         main.removeCallbacks(rotate);
         rotationDue=0;
-        if(store.manualVersion()!=expected){schedule();return;}
+        if(store.manualVersion()!=expected){settingsChanged();return;}
         WallpaperCatalog state=store.snapshot();
         if(previewOnly||!active||temporaryMedia!=null||picker!=null||!state.rotating)return;
         long remain=interactionUntil-SystemClock.uptimeMillis();
@@ -179,9 +181,11 @@ final class WallpaperController implements GlassStyle.Listener {
             postRotation(remain+350);
             return;
         }
+        // Failed entries are excluded only while finding a replacement for this turn.
+        if(SystemClock.uptimeMillis()>=retryMediaAt)failedMedia.clear();
         if(state.subset()){
             String next=store.advanceSelection(expected,failedMedia);
-            if(next==null)return;
+            if(next==null){schedule();return;}
             WallpaperCatalog.Entry item=store.entry(next);
             if(item!=null&&item.video())startVideo(next,false);
             else display(next,true,null,desktopFade);
@@ -189,12 +193,12 @@ final class WallpaperController implements GlassStyle.Listener {
             return;
         }
         if(state.dynamic()){
-            String next=state.nextPlayableVideo(state.current,failedMedia);
+            String next=state.nextPlayable(state.current,failedMedia);
             if(next==null||next.equals(state.current)){schedule();return;}
             startVideo(next,true,state.rotationSeconds,null,expected);
             return;
         }
-        String next=store.advanceImageAsync(expected);
+        String next=store.advanceImageAsync(expected,failedMedia);
         if(next!=null)display(next,true,null,desktopFade);
         schedule();
     }
@@ -1420,13 +1424,9 @@ final class WallpaperController implements GlassStyle.Listener {
         if(temporaryRotation!=null&&id.equals(temporaryMedia)){temporaryRotation.finished(id,true);return;}
         if(temporaryMedia!=null){display(WallpaperCatalog.DEFAULT,false,prepared);return;}
         WallpaperCatalog state=store.snapshot();
-        if(!previewOnly&&picker==null&&state.subset()&&id.equals(state.current)){
-            failedMedia.add(id);
-            try{
-                store.failedMedia(id,failedMedia);
-                present(store.currentId(),prepared);schedule();
-                return;
-            }catch(IOException ignored){}
+        if(!previewOnly&&picker==null&&state.rotating&&id.equals(state.current)){
+            skipFailedRotation(id,store.manualVersion(),id,prepared);
+            return;
         }
         if(WallpaperCatalog.DAILY.equals(id)){
             daily.cacheUnreadable();
@@ -1435,7 +1435,9 @@ final class WallpaperController implements GlassStyle.Listener {
         }
         notice(tr("无法读取这张壁纸","Unable to read this wallpaper"));
         boolean missingCustom=wallpaper.custom()&&!(error instanceof OutOfMemoryError)&&!store.file(id).isFile();
-        if(!previewOnly&&missingCustom&&id.equals(store.snapshot().current))try{store.select(WallpaperCatalog.DEFAULT);}catch(IOException ignored){}
+        if(!previewOnly&&missingCustom&&id.equals(state.current))try{
+            if(!store.selectDefaultIfCurrent(id,store.manualVersion())){present(store.currentId(),prepared);schedule();return;}
+        }catch(IOException ignored){}
         if(!missingCustom&&id.equals(shown)&&current.getDrawable()!=null){stopVideo(prepared);return;}
         display(WallpaperCatalog.DEFAULT,false,prepared);
     }
@@ -1608,11 +1610,25 @@ final class WallpaperController implements GlassStyle.Listener {
         }
         scheduledRotationVersion=version;timedMedia=state.current;
         if(!active||previewOnly||temporaryMedia!=null||!state.rotating||picker!=null)return;
-        if(state.dynamic()&&(!state.current.equals(playingVideo)||!video.ready()))return;
-        if(state.playToEnd())return;
+        // A new video earns its own interval only after its first frame. A fallback
+        // with no playable items still needs a timer, even in a mixed playlist.
+        if(state.dynamic()&&!failedMedia.contains(state.current)
+                &&(state.playToEnd()||!state.current.equals(playingVideo)||!video.requested(state.current)||!video.ready()))return;
         if(rotationDue!=0)main.postAtTime(rotate,rotationDue);
         else postRotation(rotationRemaining>=0?rotationRemaining:state.rotationSeconds*1000L);
         rotationRemaining=-1;
+    }
+    private void skipFailedRotation(String id,long version,String current,Runnable prepared){
+        failedMedia.add(id);
+        rotationDue=0;rotationRemaining=-1;
+        retryMediaAt=SystemClock.uptimeMillis()+store.snapshot().rotationSeconds*1000L;
+        Boolean skipped;
+        try{skipped=store.failedMedia(id,failedMedia);}
+        catch(IOException e){DiagnosticLog.error("wallpaper.rotation.skip_failed",e);skipped=false;}
+        boolean exhausted=Boolean.FALSE.equals(skipped);
+        present(exhausted?WallpaperCatalog.DEFAULT:store.currentId(),prepared);
+        schedule();
+        if(exhausted)notice(tr("壁纸暂不可用，将在下次轮换时重试","Wallpapers unavailable. Retrying at the next interval."));
     }
     private void postRotation(long delay){
         main.removeCallbacks(rotate);
@@ -1635,6 +1651,7 @@ final class WallpaperController implements GlassStyle.Listener {
         refreshManualSelection();
         // Transient playback failures are not permanent defects of the selected video.
         // Retry on the next foreground session, without looping while HOME stays active.
+        if(!active&&!failedMedia.isEmpty()&&store.snapshot().rotating){failedMedia.clear();failedVideo="";}
         if(!active&&!failedVideo.isEmpty()&&!persistentVideoFailure(videoFailure)){
             DiagnosticLog.info("wallpaper.video.recover","wallpaper="+VideoDiagnostics.wallpaper(failedVideo)+" reason="+videoFailure.name().toLowerCase(Locale.ROOT)+"_on_resume");failedVideo="";failedMedia.clear();
         }
@@ -1728,6 +1745,7 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     void setOverlayPaused(boolean paused){
         if(destroyed)return;
+        overlayPaused=paused;
         video.setOverlayPaused(paused);
     }
     void prepareExternalLaunch(){
@@ -1964,6 +1982,12 @@ final class WallpaperController implements GlassStyle.Listener {
                         captureVideoPoster(id,version);
                         if(commitPending){commitPending=false;commitVideo(id);}else if(picker!=null)details();else schedule();
                     }
+                    @Override public void interrupted(){
+                        if(version!=videoRequest||!active||destroyed||leaving||previewOnly||picker!=null
+                                ||overlayPaused||!root.hasWindowFocus()||!video.displayReady())return;
+                        if(temporaryMedia!=null?temporaryRotation!=null:store.snapshot().rotating)
+                            videoFailed(id,VideoWallpaperPlayer.Failure.INTERRUPTED);
+                    }
                     @Override public void failed(VideoWallpaperPlayer.Failure reason){if(version!=videoRequest)return;videoFailed(id,reason);}
                 });
             });
@@ -1975,19 +1999,31 @@ final class WallpaperController implements GlassStyle.Listener {
         return reason==VideoWallpaperPlayer.Failure.FILE||reason==VideoWallpaperPlayer.Failure.UNSUPPORTED;
     }
     private void videoFailed(String id,VideoWallpaperPlayer.Failure reason){
-        WallpaperCatalog state=store.snapshot();long revision=store.manualVersion();boolean managed=active&&!previewOnly&&temporaryMedia==null&&picker==null&&(id.equals(state.current)||state.rotating&&rotationCommit>0);main.removeCallbacks(rotate);
+        WallpaperCatalog state=store.snapshot();long revision=store.manualVersion();boolean managed=active&&!previewOnly&&temporaryMedia==null&&picker==null&&(id.equals(state.current)||state.rotating&&rotationCommit>0);
+        // A video can report a late failure while its successor image is decoding.
+        // Its callback must not remove the new image's timer or invalidate that decode.
+        if(!managed&&active&&!previewOnly&&temporaryMedia==null&&picker==null&&state.rotating)return;
+        if(managed)main.removeCallbacks(rotate);
         if(temporaryRotation!=null&&id.equals(temporaryMedia)){
             RotationEvent handler=temporaryRotation;
             stopVideo(()->{if(handler==temporaryRotation&&id.equals(temporaryMedia))handler.finished(id,true);});
             return;
         }
-        failedVideo=id;videoFailure=reason;if(managed)failedMedia.add(id);
+        failedVideo=id;videoFailure=reason;
         stopVideo(()->{
-            if(managed&&active&&!destroyed&&revision==store.manualVersion()){
-                boolean persistent=persistentVideoFailure(reason);
-                boolean hasAlternative=state.rotating&&state.nextPlayableVideo(id,failedMedia)!=null;
-                if(persistent||hasAlternative||state.subset()){
-                    try{boolean skipped=store.failedMedia(id,failedMedia);restoreSelected();schedule();notice(skipped?tr("已跳过无法播放的壁纸","Skipped an unplayable wallpaper"):tr("动态壁纸暂不可用，已恢复静态壁纸","Video wallpaper unavailable; static wallpaper restored"));}catch(IOException error){notice(tr("背景保存失败，已保留原设置","Unable to save background. Current settings kept."));}
+            if(managed&&active&&!destroyed){
+                if(revision!=store.manualVersion()){refreshManualSelection();restoreSelected();schedule();return;}
+                if(state.rotating){
+                    skipFailedRotation(id,revision,state.current,null);
+                    return;
+                }
+                if(persistentVideoFailure(reason)){
+                    try{
+                        Boolean skipped=store.failedMedia(id,failedMedia);
+                        if(skipped==null)refreshManualSelection();
+                        restoreSelected();schedule();
+                        if(skipped!=null)notice(tr("动态壁纸暂不可用，已恢复静态壁纸","Video wallpaper unavailable. Static wallpaper restored."));
+                    }catch(IOException error){notice(tr("背景保存失败，已保留原设置","Unable to save background. Current settings kept."));}
                 }else{
                     DiagnosticLog.info("wallpaper.video.keep_selection","wallpaper="+VideoDiagnostics.wallpaper(id)+" reason="+reason.name());
                     restoreSelected();
