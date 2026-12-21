@@ -193,7 +193,9 @@ final class SaverLibrary {
         byte[] bytes=previews.get(item.previewHash);
         if(bytes!=null)return bytes;
         try{
-            bytes=asset(item.preview(),item.previewBytes);item.check(bytes,true);
+            String name=new File(item.preview()).getName();
+            bytes=ComponentFiles.read(home.quiet.components.MediaPacks.get(app).image("previews",name),item.previewBytes);
+            item.check(bytes,true);
         }catch(IOException missing){
             bytes=transfer.fetch(sources(item.preview()),item.previewBytes,b->item.check(b,true),
                 new IconLibraryTransfer.Request(),false,null);
@@ -272,7 +274,7 @@ final class SaverLibrary {
         }
     }
     void action(String command,String value)throws IOException{
-        if(command.equals("refresh")||command.equals("browse")){refresh(command.equals("refresh"));return;}
+        if(command.equals("refresh")||command.equals("browse")){DesktopMedia.use(app,"previews");refresh(command.equals("refresh"));return;}
         synchronized(store){
             ScreensaverSettings current=store.current();
             if(current==null)throw new IOException("请重新打开屏保设置");

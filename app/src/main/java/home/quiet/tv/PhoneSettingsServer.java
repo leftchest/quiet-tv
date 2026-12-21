@@ -149,7 +149,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 // The phone keeps one holiday URL across profiles; the APK stores the matching format.
                 String file=HolidayTheme.phoneAsset(route);
                 Response response=secure(route.isEmpty()?settingsPage():newChunkedResponse(Response.Status.OK,
-                        file.endsWith(".js")?"application/javascript; charset=utf-8":file.endsWith(".png")?"image/png":file.endsWith(".webp")?"image/webp":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8",
+                        file.endsWith(".js")?"application/javascript; charset=utf-8":file.endsWith(".png")||file.equals("assets/qq-group.webp")?"image/png":file.endsWith(".webp")?"image/webp":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8",
                         assets.open(file)));
                 if(trusted)cookie(response,browser);
                 return response;

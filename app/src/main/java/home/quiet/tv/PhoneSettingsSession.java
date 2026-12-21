@@ -96,9 +96,20 @@ final class PhoneSettingsSession {
             fallback="home".equals(launcher.optString("greeting"))?(chinese?"欢迎回家":"Welcome home"):"";
         }catch(JSONException problem){throw new IOException("桌面配置不可用",problem);}
         boolean language=chinese;
-        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
+        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,this::settingAsset,()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
         candidate.listen();
         return candidate;
+    }
+    private InputStream settingAsset(String name)throws IOException{
+        if("assets/qq-group.webp".equals(name)||"assets/qq-group.png".equals(name)){
+            Bitmap qr=DesktopMedia.communityCode();
+            try{
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(!qr.compress(Bitmap.CompressFormat.PNG,100,bytes))throw new IOException("二维码不可用");
+                return new ByteArrayInputStream(bytes.toByteArray());
+            }finally{qr.recycle();}
+        }
+        return context.getAssets().open("phone-settings/"+name);
     }
     private void handleServerBroken(int job){
         synchronized(stateLock){

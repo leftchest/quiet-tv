@@ -69,7 +69,9 @@ final class PhoneSettingsPreview {
         if("quiz-art".equals(kind)){if(!ChildQuizArtwork.validFile(id))throw new PhoneSettingsServer.BadInput();try(InputStream input=context.getAssets().open("child-quiz/artwork/"+id+".svg");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int count;while((count=input.read(buffer))!=-1)out.write(buffer,0,count);return out.toByteArray();}}
         try{
             if("child-rest".equals(kind)){
-                if(!Arrays.asList("cloud","forest","space").contains(id))throw new PhoneSettingsServer.BadInput();try(InputStream input=context.getAssets().open("child-rest/"+id+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image=BitmapFactory.decodeStream(input,null,sample);}
+                if(!home.quiet.components.MediaPacks.get(context).ready("rest"))throw new IOException("请先下载休息背景");
+                if(!Arrays.asList("cloud","forest","space").contains(id))throw new PhoneSettingsServer.BadInput();
+                try(InputStream input=DesktopMedia.image(context,"child-rest/"+id+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image=BitmapFactory.decodeStream(input,null,sample);}
             }else if("avatar".equals(kind)){
                 String current=new DesktopSettingsStore(context).avatarFile();if(!id.equals(current))throw new PhoneSettingsServer.BadInput();File file=new GreetingAvatarStore(context).existing(current);if(file==null)throw new IOException("头像不可用");image=BitmapFactory.decodeFile(file.getPath());
             }else if("cover".equals(kind)||"cover2".equals(kind)||"icon".equals(kind)){

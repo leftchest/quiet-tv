@@ -11,8 +11,6 @@ final class MediaPack {
     final File file, partial;
     final JSONObject audio;
     volatile boolean ready;
-    // The same artwork ships in the APK, so it is usable before any download.
-    volatile boolean bundled;
     long retryAfter;
     boolean requested;
     volatile long received;

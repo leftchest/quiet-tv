@@ -67,17 +67,10 @@ android {
         ignoreAssetsPatterns.add('wallpapers')
         ignoreAssetsPatterns.addAll(['*.rgba', '*.rg8', 'blue.png', 'impostors.json', 'materials.json'])
         if (legacy) ignoreAssetsPatterns.add('weather-gpu')
-        if (compatibility != 'legacy14') ignoreAssetsPatterns.add('qq-group.png')
-        // HolidayTheme reads <id>-art, <id>-words and three motion layers. Every other
-        // holiday file is a retired decoration that now lives only in the online pack.
-        def holidayDir = file('src/main/assets/phone-settings/assets')
-        def keep = compatibility == 'legacy14' ? '.png' : '.webp'
-        ignoreAssetsPatterns.addAll(fileTree(holidayDir).matching { include 'holiday-*' }.files.findAll { file ->
-            def base = file.name.replaceFirst(/\.(png|webp)$/, '')
-            !(base.endsWith('-art') || base.endsWith('-words') ||
-                    ['holiday-santa', 'holiday-deer', 'holiday-change'].contains(base)) ||
-                    !file.name.endsWith(keep)
-        }.collect { it.name }.sort())
+        // Media packs stay outside the APK. Keep the signed screensaver catalog and its key.
+        ignoreAssetsPatterns.addAll(['child-rest','previews','qq-group.png','qq-group.webp','lroc.png'])
+        ignoreAssetsPatterns.addAll(fileTree('src/main/assets/phone-settings/assets')
+                .matching { include 'holiday-*' }.files.collect { it.name }.sort())
     }
     sourceSets.main.java.srcDir(legacy ? 'src/legacy19/java' : 'src/standard/java')
     sourceSets.main.java.srcDir('../home-proxy/src/contract/java')
@@ -183,7 +176,7 @@ tasks.register('verifyPhoneSettingsAssets', Exec) {
 }
 tasks.named('preBuild').configure { dependsOn 'verifyPhoneSettingsAssets' }
 
-// Built-in artwork stays in the APK; only the catalog ships so online packs can supersede it.
+// Online media archives stay outside the APK; only the pinned catalog ships.
 def mediaOutput = layout.buildDirectory.dir('generated/mediaPacks')
 android.sourceSets.main.assets.srcDir(mediaOutput.map { it.dir('catalog') })
 tasks.register('bundleMediaPacks', Exec) {

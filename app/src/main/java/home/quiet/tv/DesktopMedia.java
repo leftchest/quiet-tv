@@ -32,12 +32,7 @@ final class DesktopMedia {
         }
         if(path.startsWith("phone-settings/assets/holiday-")||path.startsWith("child-rest/")){
             String id=path.startsWith("child-rest/")?"rest":"holiday";
-            try{
-                return MediaPacks.get(context).image(id,path.substring(path.lastIndexOf('/')+1));
-            }catch(IOException online){
-                // Built-in artwork keeps greetings working before the pack is installed or offline.
-                return context.getAssets().open(path);
-            }
+            return MediaPacks.get(context).image(id,path.substring(path.lastIndexOf('/')+1));
         }
         return context.getAssets().open(path);
     }

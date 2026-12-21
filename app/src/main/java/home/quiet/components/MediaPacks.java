@@ -14,13 +14,10 @@ import org.json.*;
 
 /** First use starts a pinned download. Signed media updates keep the previous pack live until verified. */
 public final class MediaPacks {
-    private static final long DAY=TimeUnit.DAYS.toMillis(1),HOUR=TimeUnit.HOURS.toMillis(1);
     private final SharedPreferences prefs;
     private final File root;
     private final JSONObject initialCatalog;
     private final byte[] key;
-    private final Runnable scheduled=this::workerCheck;
-    private boolean checking;
     private static MediaPacks instance;
     public static synchronized MediaPacks get(Context context){
         if(instance==null)instance=new MediaPacks(context.getApplicationContext());
@@ -45,26 +42,11 @@ public final class MediaPacks {
                 MediaPack pack=new MediaPack(root,id,initialCatalog.getJSONObject(id));
                 packs.put(id,pack);
                 if(pack.file.isFile()||prefs.contains(id))pack.status="checking";
-                else if(bundled(id)){pack.bundled=true;pack.ready=true;pack.status="ready";}
             }
             worker.execute(()->{
                 for(MediaPack pack:new ArrayList<>(packs.values()))if("checking".equals(pack.status))restore(pack);
             });
-            // Built-in packs still poll the signed feed so artwork updates reach existing installs.
-            schedule(60_000);
         }catch(IOException|JSONException e){throw new IllegalStateException("素材清单不可用",e);}
-    }
-    private boolean bundled(String id){
-        String directory=bundledDirectory(id);
-        if(directory==null)return false;
-        try{String[] names=app.getAssets().list(directory);return names!=null&&names.length>0;}
-        catch(IOException missing){return false;}
-    }
-    private static String bundledDirectory(String id){
-        if("holiday".equals(id))return "phone-settings/assets";
-        if("rest".equals(id))return "child-rest";
-        if("previews".equals(id))return "saver-library/previews";
-        return null;
     }
 
     public void observe(Runnable listener){observers.add(listener);listener.run();}
@@ -101,14 +83,7 @@ public final class MediaPacks {
         if(result==null)throw new IOException("当前版本不支持此素材包");
         return result;
     }
-    public synchronized InputStream image(String id,String name)throws IOException{
-        MediaPack p=pack(id);
-        if(p.ready&&!p.bundled)return p.open(name);
-        String directory=bundledDirectory(id);
-        if(directory!=null)try{return app.getAssets().open(directory+"/"+name);}
-        catch(IOException missing){if(p.ready)return p.open(name);}
-        throw new FileNotFoundException("请先下载桌面素材");
-    }
+    public synchronized InputStream image(String id,String name)throws IOException{return pack(id).open(name);}
     public synchronized AssetFileDescriptor sound(String name)throws IOException{
         MediaPack p=pack("ambience");
         JSONArray section=p.audio.optJSONArray(name);
@@ -128,7 +103,6 @@ public final class MediaPacks {
         if(p.ready){
             p.requested=false;
             if(prefs.contains("paused."+p.id))prefs.edit().remove("paused."+p.id).apply();
-            schedule(60_000);
         }
         changed();
     }
@@ -247,58 +221,6 @@ public final class MediaPacks {
             packs.put(initial.id,local);
             finish(local,local.ready?"":"素材不可用，请重新下载");
             if(initial.requested)use(initial.id);
-        }
-    }
-    private void schedule(long delay){
-        main.removeCallbacks(scheduled);
-        main.postDelayed(scheduled,delay);
-    }
-    private synchronized void workerCheck(){
-        if(checking)return;
-        boolean installed=false;
-        for(MediaPack p:packs.values())if(p.ready){installed=true;break;}
-        if(!installed)return;
-        long due=prefs.getLong("checked",0)+DAY-System.currentTimeMillis();
-        if(due>0&&due<=DAY){schedule(due);return;}
-        if(!ComponentRepository.mediaIdle()){schedule(60_000);return;}
-        checking=true;
-        worker.execute(this::updateInstalled);
-    }
-    private void updateInstalled(){
-        boolean success=false;
-        try{
-            long floor=prefs.getLong("revision",1);
-            byte[] raw=transport(new ComponentTransfer.Listener(){}).manifest(MediaFeed.INDEX,MediaFeed.LIMIT,
-                    bytes->verify(bytes,floor).revision);
-            MediaFeed feed=verify(raw,floor);
-            if(!prefs.edit().putLong("revision",feed.revision).commit())throw new IOException("无法保存素材版本");
-            boolean complete=true;
-            for(MediaPack next:feed.packs.values()){
-                if(!ComponentRepository.mediaIdle()){complete=false;break;}
-                MediaPack current=pack(next.id);
-                synchronized(this){
-                    if(!current.ready||current.hash.equals(next.hash)||busy(current))continue;
-                    current.status="updating";changed();
-                }
-                try{
-                    download(next,transport(new ComponentTransfer.Listener(){}));
-                    if(!prefs.edit().putString(next.id,feed.envelope).commit())throw new IOException("无法保存素材版本");
-                    synchronized(this){
-                        packs.put(next.id,next);
-                        finish(next,"");
-                    }
-                    // Only retire this superseded private cache entry after the durable switch.
-                    if(!current.file.equals(next.file))current.file.delete();
-                }catch(IOException|RuntimeException e){
-                    complete=false;
-                    synchronized(this){current.status="ready";changed();}
-                }
-            }
-            success=complete;
-            if(complete)prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
-        }catch(IOException|RuntimeException ignored){/* Offline use always keeps the last verified files. */}
-        finally{
-            synchronized(this){checking=false;schedule(success?DAY:HOUR);}
         }
     }
 }

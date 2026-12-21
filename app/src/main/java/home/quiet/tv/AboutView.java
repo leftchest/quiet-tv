@@ -83,7 +83,8 @@ final class AboutView extends FrameLayout {
         label("开源项目",34,500,UiPalette.TEXT,1368,20,528,48,null);
         label("github.com/BeatsAD/quiet-tv",26,400,UiPalette.TEXT,1368,96,528,46,"source-address");
         divider(1368,176,528,1);
-        qr=code("official-qr",1392,232,480);qr.setImageBitmap(image(android.os.Build.VERSION.SDK_INT<18?"about/assets/qq-group.png":"phone-settings/assets/qq-group.webp"));
+        qr=code("official-qr",1392,232,480);
+        try{qr.setImageBitmap(DesktopMedia.communityCode());}catch(IOException ignored){/* The label keeps the entry usable without QR. */}
         label("扫码进 QQ 交流群",24,400,UiPalette.SECONDARY,1408,736,448,34,null).setGravity(Gravity.CENTER);
 
         divider(24,784,1872,1);
@@ -136,13 +137,6 @@ final class AboutView extends FrameLayout {
     private QrCodeView code(String tag,int x,int y,int size) {
         QrCodeView view=new QrCodeView(getContext(),2f);view.setTag(tag);view.setContentDescription(tag.equals("project-qr")?"开源项目二维码":tag.equals("wechat-qr")?"微信二维码":"QQ 群二维码");
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setPadding(4,4,4,4);put(view,x,y,size,size,0,4,4);return view;
-    }
-    private Bitmap image(String asset) {
-        try(InputStream stream=getContext().getAssets().open(android.os.Build.VERSION.SDK_INT<18?asset.replace(".webp",".png"):asset)) {
-            BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
-            Bitmap bitmap=BitmapFactory.decodeStream(stream,null,options);
-            if(bitmap==null)throw new IllegalStateException("Invalid QR asset: "+asset);return bitmap;
-        } catch(IOException e){throw new IllegalStateException("Missing QR asset",e);}
     }
     private void divider(int x,int y,int width,int height){View line=new View(getContext());line.setBackgroundColor(0x25ffffff);put(line,x,y,width,height);}
     private void applyScale(float nextScale) {

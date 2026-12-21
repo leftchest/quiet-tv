@@ -11,10 +11,12 @@ import java.util.concurrent.Executors;
 final class SettingsHubPanel extends ManagementPanel {
     private final int section;
     private final ArrayList<DesktopSettingsRow> rows=new ArrayList<>();
+    private final java.util.Map<String,DesktopSettingsRow> mediaRows=new java.util.LinkedHashMap<>();
     private ScrollView scroll;
-    private DesktopSettingsRow sounds,update,updateGuide,automaticUpdate,clearCache;
+    private DesktopSettingsRow sounds,update,updateGuide,automaticUpdate,downloadAll,clearCache;
     private final UpdateRepository.Listener updatesChanged=this::refreshUpdate;
     private final Runnable cacheChanged=this::refreshCache;
+    private final Runnable mediaChanged=this::mediaStatus;
     private final ExecutorService cacheWorker=Executors.newSingleThreadExecutor();
     private AppCacheCleaner.Snapshot cacheSnapshot=new AppCacheCleaner.Snapshot(0,0);
     private ManagementUi.Sheet cacheSheet;
@@ -43,6 +45,15 @@ final class SettingsHubPanel extends ManagementPanel {
             automaticUpdate=activity.setting(activity.tr("自动更新","Automatic updates"),"refresh","help-automatic-update");
             automaticUpdate.setOnClickListener(v->repository.automaticUpdate(!repository.automaticUpdate()));
             activity.addSetting(software,automaticUpdate);rows.add(automaticUpdate);
+            gap(body,12);LinearLayout online=group(body,activity.tr("在线素材","Online media"));
+            home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+            downloadAll=setting(online,activity.tr("全部下载","Download all"),"","media-all",()->{
+                try{if(packs.remaining()>0)packs.startAll();}
+                catch(java.io.IOException error){activity.message(error.getMessage());}
+            });
+            for(String id:DesktopMedia.IDS)if(packs.supported(id)){
+                mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
+            }
             gap(body,12);LinearLayout storage=group(body,activity.tr("存储与缓存","Storage and cache"));
             clearCache=setting(storage,activity.tr("清除缓存","Clear cache"),"","help-clear-cache",this::confirmClearCache);
             clearCache.value(activity.tr("计算中","Calculating"));
@@ -61,6 +72,18 @@ final class SettingsHubPanel extends ManagementPanel {
     @Override void resetTabEntry(){focusTag=null;scroll.scrollTo(0,0);}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isEnabled()||!target.isShown())target=rows.get(0);target.requestFocus();}
     @Override public void handleBack(){if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
+    private void mediaStatus(){
+        if(downloadAll==null)return;
+        home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+        boolean installed=true;
+        for(String id:mediaRows.keySet()){
+            installed&=packs.ready(id);
+            String status="failed".equals(packs.state(id))?activity.tr("未完成，重试","Retry"):packs.label(id);
+            mediaRows.get(id).value(status+"  "+DesktopMedia.size(packs.size(id)));
+        }
+        long remaining=packs.remaining();
+        downloadAll.value(remaining>0?DesktopMedia.size(remaining):installed?activity.tr("已全部安装","Installed"):activity.tr("处理中","In progress"));
+    }
     private void openUpdate(){
         UpdateRepository repository=UpdateRepository.get(activity);
         UpdateState state=repository.snapshot();
@@ -122,6 +145,7 @@ final class SettingsHubPanel extends ManagementPanel {
     @Override protected void onResume(){
         super.onResume();
         if(sounds!=null)sounds.checked(new DesktopSettingsStore(this).keySounds());
+        if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
         if(update!=null){
             UpdateRepository repository=UpdateRepository.get(activity);
             repository.readback();
@@ -134,6 +158,7 @@ final class SettingsHubPanel extends ManagementPanel {
     }
     @Override protected void onPause(){
         openingUpdateAfterCheck=false;
+        if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).remove(mediaChanged);
         if(update!=null)UpdateRepository.get(activity).remove(updatesChanged);
         if(clearCache!=null)PhoneSettingsSession.get(activity).forgetConfiguration(cacheChanged);
         View focus=getCurrentFocus();
