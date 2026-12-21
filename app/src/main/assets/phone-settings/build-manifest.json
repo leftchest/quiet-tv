@@ -13,8 +13,7 @@
     "src/AboutSettings.tsx": "2e4618a47ffcef0b5b779fb26c83ad763ed679ba50b49216b30bd487d745e62b",
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
     "src/AdbManagement.tsx": "db72a30570fd90e63997ad3ae9f35f7fb20e66171a707bcbac1a2394fcc0dacf",
-    "src/AnalogClock.tsx": "e87eaa7f7a4c00073b817750ecdc5b5915c69d223b9253837a80fad3104a8468",
-    "src/App.tsx": "e6b66f316e2a368fa887b379cda4aabee1a6711729f6ee74bbead98d57490de0",
+    "src/App.tsx": "2c7d31d5c47350ccf7f932067ca6bb8728d9a63cf5656c5e10e2b27ba0ed4948",
     "src/AppActionConfirmation.tsx": "255d33db6abb7c50fca7bd3eecf234ac4619d74bf97225e5847b5e36d319eacb",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
     "src/AppFolderSettings.tsx": "502ba0dc34d921b6b0a896509c452ce0d196f2eaaedebd9457af4ab13aff37cc",
@@ -73,12 +72,12 @@
     "src/motion.ts": "9ce52e86ba9c34adf3512bf5af8d7bbb9374bce1af1dc4891bc40af3c84eef00",
     "src/operationResults.ts": "fd033669ea30df39ced450d711c311833d6886f816fd71c72b362a987c0a3b47",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
-    "src/presentation.ts": "dc4adb86615872137ee18efab3e473f40428e559aae981188e9aaa8e22c7f730",
-    "src/preview.tsx": "e74d6c1bd31c06664216e0d7e819d0d714bc6e881c582986786ae8caa45955ff",
+    "src/presentation.ts": "c9e8fc0481e2355581187c227896b23bac0c5dbe4533b2e36fec5a1c2d00e853",
+    "src/preview.tsx": "cb5b6e8806c765019b4568878be402d36c17c7bb31a49c255a25cdfc93b4b040",
     "src/quickRules.ts": "40031e0c55d33f39b5025e533a23d831dc0ba67c6971457716c95c44b7e30075",
     "src/settingsNavigation.ts": "3cdeef2adf25780d1f81e0e86c890806ca972c8f82e7ea4774e32700d3e3da3a",
-    "src/styles.css": "f1a201833fe2335b79a570ed2986fac147574159d5ebf958b90a5a564397a50f",
-    "src/widgets.tsx": "15136263377fc5571a39841381e25384b3e3100d1d2efad262cef4659d9cba54",
+    "src/styles.css": "41c7ee08832c042ed2ef390bb5f3f3cba25825d742d33ffd2b3bc7112c40abd0",
+    "src/widgets.tsx": "c3afccf337d5ee30c51657ef5ef59172b9e3415a7d752cf3d7d362e34b6fadc2",
     "public/assets/qq-group.webp": "97ba852c69c1695d172cc8e69ba6c81445e9a79905afd924cc705583f04cc5ef",
     "public/assets/quiettv-assistant-launcher.png": "02f0acd31cd292c1522a2d8abe3fbbd54d1a9c3cfe37ebb2ced6f96c706b9b3b",
     "public/assets/weather-openmeteo.png": "686e0345b67537f14d1467d2d8822c12788e1ea07eb29889fd42fc176bc72986",
@@ -89,7 +88,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "0627ab09bde1fa88627ed6b7c1170a912e4b84641d3b2272bde5e6ec028d3433",
+    "app.js": "fc760f51282756367bf5ddd37eea55cb6a024bcadb12d8258203461c8fc5ac45",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",
@@ -237,7 +236,7 @@
     "assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "index.html": "54f5d26ac41eff580c0385419293f2b62a77a0ea9210eb23f21a713c89657b03",
     "release-notes.txt": "7cfc5fd8a95f165c49fb11039739265426c6102b59b8de3eafd99e55f3937941",
-    "styles.css": "b0073804be66de6dedacc93e59464db59be7d9084d8fc488b93bc3ab81b9d702",
+    "styles.css": "1601a2986a528249f527b702534cb217d86ddc2b533933a4a44059c8ec87f3da",
     "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
 }
