@@ -37,6 +37,7 @@ final class ScreensaverSettings {
         this.clock=clock;this.sound=sound;this.flipShowSeconds=flipShowSeconds;this.flipSound=flipSound;this.doubleOk=doubleOk;this.mediaId=mediaId;this.idleSeconds=idleSeconds;this.showTime=showTime;this.showWeather=showWeather;this.mode=mode;this.timePosition=timePosition;this.weatherPosition=weatherPosition;
     }
     private static boolean position(String value){for(String position:POSITIONS)if(position.equals(value))return true;return false;}
+    static String blackBackgroundLabel(boolean chinese){return chinese?"纯黑背景":"Solid black";}
     static String idleLabel(int seconds,boolean chinese){
         if(seconds==0)return chinese?"关闭":"Off";
         return WallpaperRotation.label(seconds,chinese);

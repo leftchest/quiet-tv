@@ -249,14 +249,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private boolean holidayAvailable(){
         return row<=0&&updateReminderIdle()&&!list.canScrollVertically(-1);
     }
-    static boolean phoneHolidayPreview(HolidaySettings.Greeting greeting,boolean simple,PhoneSettingsServer.Active active){
+    static boolean phoneHolidayPreview(HolidaySettings.Greeting greeting,PhoneSettingsServer.Active active){
         HomeActivity home=liveHome.get();
         if(home==null||home.holiday==null)return false;
         java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean(true);
         java.util.concurrent.atomic.AtomicBoolean accepted=new java.util.concurrent.atomic.AtomicBoolean();
         home.main.post(()->{
-            try{if(live.getAndSet(false)&&active.valid())accepted.set(home.holiday.preview(greeting,simple));}
+            try{if(live.getAndSet(false)&&active.valid())accepted.set(home.holiday.preview(greeting));}
             finally{done.countDown();}
         });
         try{if(!done.await(800,java.util.concurrent.TimeUnit.MILLISECONDS))live.set(false);}
@@ -2848,7 +2848,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 canvas.translate(home.list.getLeft(),home.list.getTop());
                 home.drawSnapshotView(home.list,canvas);
                 HomeHeaderView header=home.homeHeader;
-                placement.measure(width,height,header.greetingTop(),header.greetingBottom());
+                header.placeGreeting(placement,width,height);
                 placement.x/=width;placement.y/=height;placement.scale/=width;
             }catch(RuntimeException|OutOfMemoryError unavailable){image.recycle();callback.ready(null);return;}
             callback.ready(image);

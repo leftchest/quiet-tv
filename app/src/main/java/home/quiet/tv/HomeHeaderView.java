@@ -190,6 +190,9 @@ final class HomeHeaderView extends FrameLayout {
     void previewClockStyle(String value){previewClockStyle=value;}
     // Return 960-wide logical coordinates for both HOME and the scaled settings preview.
     float greetingTop(){return information.getVisibility()==VISIBLE?Math.max(66,information.getBottom()/unit+4):66;}
+    void placeGreeting(HolidayScene.Placement placement,int width,int height){
+        placement.measure(width,height,arranged.startsWith("gallery"));
+    }
     float greetingBottom(){return applicationAreaTop-6;}
     void applicationAreaTop(float value){if(applicationAreaTop!=value){applicationAreaTop=value;apply();}}
     void apply(){

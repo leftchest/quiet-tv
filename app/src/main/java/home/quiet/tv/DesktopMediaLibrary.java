@@ -145,7 +145,11 @@ final class DesktopMediaLibrary {
             Button restore=smallButton(tr("恢复默认素材","Restore default media"),this::restoreBuiltin);
             restore.setTag(target+"-restore-built-in");library.addView(restore,new LinearLayout.LayoutParams(-1,p(36)));
         }
-        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
+        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
+        // A display-only card. Its black ImageView needs no file or thumbnail decoder.
+        if(saver()&&type.equals("image"))entries.add(new WallpaperCatalog.Entry(
+            ScreensaverSettings.NO_MEDIA,ScreensaverSettings.blackBackgroundLabel(ui.chinese()),0,0,0));
+        for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
                 &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
         LinearLayout information=ui.row();information.setGravity(Gravity.CENTER_VERTICAL);information.setPadding(0,p(7.68f),0,0);TextView info=label("",11.264f);info.setTag(prefix+"info");information.addView(info,new LinearLayout.LayoutParams(0,-2,1));library.addView(information);
         appendCards(request,entries,0,staged?Math.min(QUICK_BATCH,entries.size()):entries.size(),staged);
@@ -166,7 +170,7 @@ final class DesktopMediaLibrary {
                 TextView badge=label(tr("默认","Default"),10);badge.setTextColor(UiPalette.TEXT);badge.setPadding(p(7),p(2),p(7),p(2));badge.setBackgroundDrawable(ui.surface(0xff33363b,0xff33363b,0,20));caption.addView(badge,new LinearLayout.LayoutParams(-2,-2));
             }else card.addView(title,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(i%2==1)cp.leftMargin=p(8.32f);line.addView(card,cp);
             card.setOnClickListener(v->{boolean accepted=actions.select(entry.id);refreshSelection();if(accepted)KeyFeedback.confirm(ui);});if(entry.custom()||WallpaperCatalog.BUILTIN.equals(entry.id))card.setOnLongClickListener(v->{confirmRemove(entry.id);return true;});
-            thumbnails.add(new Thumbnail(entry,art));
+            if(!ScreensaverSettings.NO_MEDIA.equals(entry.id))thumbnails.add(new Thumbnail(entry,art));
         }
         if(end==entries.size()&&end%2==1){View filler=new View(ui);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,1,1);lp.leftMargin=p(8.32f);line.addView(filler,lp);}
         rewired.run();

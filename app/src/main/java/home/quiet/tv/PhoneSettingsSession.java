@@ -27,7 +27,11 @@ final class PhoneSettingsSession {
     private PhoneSettingsSession(Context context){
         this.context=context;SharedPreferences preferences=context.getSharedPreferences("phone-pairing",0);
         pairing=new PhonePairing(new PhonePairing.Storage(){public String get(String key){return preferences.getString(key,"");}public boolean put(String key,String value){return preferences.edit().putString(key,value).commit();}});
+        home.quiet.components.MediaPacks.get(context).observe(this::invalidateSnapshots);
         androidx.core.content.ContextCompat.registerReceiver(context,new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(pairing.paired()||server!=null)start();}},new IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+    private void invalidateSnapshots(){
+        for(BrowserBackend backend:browserBackends)backend.protocol.invalidate();
     }
     void restore(){if(pairing.paired())start();}
     boolean paired(){return pairing.paired();}
@@ -277,6 +281,7 @@ final class PhoneSettingsSession {
         public JSONObject connectMovieWall(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.connectMovieWall(value,active);}
         public JSONObject task(String id)throws IOException{return configuration.task(id);}
         public JSONObject upload(String id,InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{return configuration.upload(id,input,length,active);}
+        public void importMedia(String id,InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{configuration.importMedia(id,input,length,active);}
         public JSONObject snapshot()throws IOException{return PhoneSettingsSession.this.snapshot();}
         public JSONObject change(String field,Object value,String revision,PhoneSettingsServer.Active active)throws IOException{
             synchronized(DesktopSettingsStore.MUTATIONS){WallpaperStore wallpapers=WallpaperStore.get(context);synchronized(wallpapers){

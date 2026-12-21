@@ -24,6 +24,7 @@ final class PhoneSettingsState {
     private final String generation=UUID.randomUUID().toString();
     private long sequence,cachedSnapshotAt;
     private JSONObject cachedSnapshot;
+    private volatile boolean invalidated;
     private final LinkedHashMap<String,Attempt> attempts=new LinkedHashMap<>();
     private final LinkedHashMap<String,JSONObject> knownRevisions=new LinkedHashMap<>();
     private static final class Attempt {
@@ -31,12 +32,15 @@ final class PhoneSettingsState {
         Attempt(String fingerprint,long sequence){this.fingerprint=fingerprint;this.sequence=sequence;}
     }
     PhoneSettingsState(Source source){this.source=source;}
+    // Download progress changes without a write, so the cached frame must be dropped on demand.
+    void invalidate(){invalidated=true;}
     synchronized JSONObject bootstrap()throws IOException {
         try{return snapshot().put("metadata",source.metadata());}catch(JSONException e){throw new IOException(e);}
     }
     private JSONObject currentSnapshot()throws IOException {
         long now=System.nanoTime();
-        if(cachedSnapshot!=null&&(now-cachedSnapshotAt)<1_500_000_000L)return cachedSnapshot;
+        if(!invalidated&&cachedSnapshot!=null&&(now-cachedSnapshotAt)<1_500_000_000L)return cachedSnapshot;
+        invalidated=false;cachedSnapshot=null;
         try{
             JSONObject domains=new JSONObject(),revisions=new JSONObject();
             for(String name:source.domains()){

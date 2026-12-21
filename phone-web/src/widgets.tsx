@@ -34,7 +34,11 @@ const statusIcons:Record<StatusTone,string> = {
 export function SettingStatus({label,tone,icon=statusIcons[tone]}:{label:string;tone:StatusTone;icon?:string}){
   return <span className="setting-status" data-tone={tone}><Icon name={icon}/><span>{label}</span></span>;
 }
-export function Switch({title,checked,onChange,disabled}:{title:string;checked:boolean;onChange:()=>void;disabled?:boolean}){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
+type SwitchProps={title:string;checked:boolean;onChange:()=>void;disabled?:boolean};
+export function SwitchRow({icon,hint,...props}:SwitchProps&{icon?:string;hint?:string}){
+  return <Row title={props.title} icon={icon} hint={hint}><Switch {...props}/></Row>;
+}
+export function Switch({title,checked,onChange,disabled}:SwitchProps){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
 export function ChoiceField({title,options,value,onChange,disabled,hint,icon,multiple=false}:{title:string;icon?:string;options:{value:string|number;title:string;disabled?:boolean}[];value:Value;onChange:(value:string|number)=>void;disabled?:boolean;hint?:string;multiple?:boolean}){
   const name=useId();
   return <fieldset className={`choice-field ${multiple?'multiple':''}`} disabled={disabled}><legend className="quiet-sr-only">{title}</legend><span className="choice-title" aria-hidden="true">{icon&&<Icon name={icon} className="row-icon"/>}{title}</span><div className="choice-options">{options.map(option=><label className="inline-choice" key={String(option.value)} data-disabled={option.disabled} data-selected={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value}><input className="quiet-sr-only" type={multiple?'checkbox':'radio'} name={name} disabled={option.disabled} aria-label={option.title} value={String(option.value)} checked={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value} onChange={()=>onChange(option.value)}/><span className="choice-content" aria-hidden="true"><span>{option.title}</span>{(multiple?Array.isArray(value)&&value.includes(option.value):value===option.value)&&<Icon name="CheckIcon"/>}</span></label>)}</div>{hint&&<small className="row-note">{hint}</small>}</fieldset>;
