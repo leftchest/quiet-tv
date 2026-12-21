@@ -19,7 +19,7 @@ final class DesktopBackupRecord {
     static final int VERSION=12,MAX_CONFIG_BYTES=2*1024*1024;
     static final String FORMAT="quiet-tv-desktop";
     static final Set<String> DESKTOP_BOOLEAN=names("show-home-quote show-weather-forecast show-screensaver-quote show-time show-date show-seconds show-lunar-date show-movie-info greeting-enabled greeting-avatar-enabled key-sounds show-app-title show-home-apps top-shelf recent-apps auto-open-usb hide-home-apps-on-second-screen second-follow-home show-watch-tv show-dock-background show-all-apps-names dock-magnify dock-glass global-glass show-buttons show-input show-network show-settings");
-    static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape second-icon-shape home-blur-mode home-buttons app-title-position key-sound-theme clock-style quick-control-visibility "+DesktopSettingsStore.APP_FOCUS_STYLE+" "+DesktopSettingsStore.SECOND_APP_FOCUS_STYLE+" "+GlassStyle.KEY+" "+DesktopSettingsStore.LONG_BACK_ACTION+" "+DesktopSettingsStore.DOUBLE_OK_ACTION);
+    static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape second-icon-shape home-blur-mode home-buttons app-title-position key-sound-theme quick-control-visibility "+DesktopSettingsStore.APP_FOCUS_STYLE+" "+DesktopSettingsStore.SECOND_APP_FOCUS_STYLE+" "+GlassStyle.KEY+" "+DesktopSettingsStore.LONG_BACK_ACTION+" "+DesktopSettingsStore.DOUBLE_OK_ACTION);
     static final Set<String> DESKTOP_INTEGER=names("icon-radius dock-radius dock-scale dock-limit second-grid-limit dock-magnification home-wallpaper-blur second-wallpaper-blur home-wallpaper-brightness second-wallpaper-brightness home-wallpaper-fade second-wallpaper-fade");
     static final Set<String> DESKTOP_KEYS=union(DESKTOP_BOOLEAN,DESKTOP_STRING,DESKTOP_INTEGER);
     static final Set<String> WEATHER_KEYS=names("enabled adcode city place provider meteo-fallback");
@@ -85,7 +85,7 @@ final class DesktopBackupRecord {
         choice(desktop,"app-title-position","hidden","below","top-left");
         choice(desktop,DesktopSettingsStore.APP_FOCUS_STYLE,DesktopSettingsStore.APP_FOCUS_STYLES);
         choice(desktop,DesktopSettingsStore.SECOND_APP_FOCUS_STYLE,DesktopSettingsStore.APP_FOCUS_STYLES);
-        choice(desktop,"clock-style",DesktopSettingsStore.CLOCK_STYLES);choice(desktop,"quick-control-visibility",DesktopSettingsStore.CONTROL_VISIBILITY);
+        choice(desktop,"quick-control-visibility",DesktopSettingsStore.CONTROL_VISIBILITY);
         choice(desktop,"key-sound-theme",KeySoundTheme.ids());
         choice(desktop,GlassStyle.KEY,GlassStyle.IDS);
         if(desktop.has(DesktopSettingsStore.LONG_BACK_ACTION))require(DesktopKeyActions.valid(desktop.getString(DesktopSettingsStore.LONG_BACK_ACTION)),"备份长按返回键动作无效");

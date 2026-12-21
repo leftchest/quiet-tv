@@ -34,7 +34,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private boolean saverScene,mediaResumed;
     private DesktopSettingsRow homeButtonRow,addDockRow;
     private final ArrayList<DisplayAppearanceChoice> appearanceChoices=new ArrayList<>();
-    private DisplayAppearanceChoice clockStyle;
     private final Set<View> wiredFocus=Collections.newSetFromMap(new WeakHashMap<View,Boolean>());
     private final ViewTreeObserver.OnGlobalLayoutListener desktopGeometry=this::wireDesktop;
     private HomePreviewView preview;
@@ -178,7 +177,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         weatherRow.displayStyle();weatherRow.tail("arrow");weatherRow.setOnClickListener(v->weatherEditor.showDetails());
         activity.addSetting(first,weatherRow);
         choice(first,"time",tr("时间","Time"));
-        clockStyle=appearanceChoice(first,"clock-style",tr("时钟样式","Clock style"),DesktopSettingsStore.CLOCK_STYLES,chinese?new String[]{"数字","白色表盘","深色表盘"}:new String[]{"Digital","Light dial","Dark dial"});clockStyle.setVisibility(desktopStore.galleryLayout()?View.VISIBLE:View.GONE);
         choice(first,"seconds",tr("显示秒数","Show seconds"));
         choice(first,"date",tr("日期","Date"));
         choice(first,"lunar-date",tr("显示农历","Show lunar date"),tr("开启会自动关闭天气","Turning on hides weather"));
@@ -783,13 +781,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(secondIconShapeChoice!=null)secondIconShapeChoice.setVisibility(secondFollow?View.GONE:View.VISIBLE);
         if(secondFollow&&secondGridLimitChoice!=null&&secondIconShapeChoice!=null&&(secondGridLimitChoice.findFocus()!=null||secondIconShapeChoice.findFocus()!=null))
             choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME).requestFocusFromTouch();
-        boolean clockStyleVisible=desktopStore.galleryLayout()&&timeVisible;
-        boolean moveClockFocus=!clockStyleVisible&&clockStyle.hasFocus();
-        if(!clockStyleVisible&&clockStyle.getVisibility()==View.VISIBLE)clockStyle.cancel(false);
-        clockStyle.setVisibility(clockStyleVisible?View.VISIBLE:View.GONE);
-        clockStyle.available(clockStyleVisible&&desktopStore.showTime());
-        if(!clockStyleVisible&&focusTag!=null&&focusTag.startsWith("appearance-clock-style"))focusTag="display-time";
-        if(moveClockFocus)choices.get("time").requestFocusFromTouch();
         if(dockMagnification!=null)((View)dockMagnification.getParent()).setVisibility(desktopStore.dockMagnify()?View.VISIBLE:View.GONE);
         try{homeButtonRow.value((new HomeButtonStore(this).read().ids.size()+1)+tr(" 个按钮"," buttons"));}catch(java.io.IOException error){homeButtonRow.value(tr("读取失败","Read failed"));}
         refreshPinnedCount();

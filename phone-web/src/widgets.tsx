@@ -51,7 +51,7 @@ export function Setting({client,name,title,titleAccessory,hint:hintText,onSelect
   const blocked=client.status!=='connected'||client.sync.receipt.state==='checking';
   const field=client.metadata?.fields[name],f=field&&title?{...field,title}:field;
   const value=client.value(name),presentation=fieldPresentation[name],icon=desktopFieldIcons[name]||presentation?.icon;if(!f||value===undefined)return <Row title={title||f?.title||presentation?.title||name} titleAccessory={titleAccessory} icon={icon} value={name==='wallSound'&&!f?'不可用':client.metadata?'读取待核对':'读取中'} hint={name==='wallSound'&&!f?'当前图片背景不播放声音':f?'尚未读取到电视当前值，请重新读取配置':client.metadata?'设置定义未读取完整，请重新读取电视配置':undefined}/>;
-  const parentOff=(name==='showSeconds'||name==='clockStyle')&&!client.value('showTime')||name==='showLunarDate'&&!client.value('showDate');
+  const parentOff=name==='showSeconds'&&!client.value('showTime')||name==='showLunarDate'&&!client.value('showDate');
   if(parentOff)return <Row title={f.title} icon={icon} hint={hintText} disabled value={f.type==='select'?f.options?.find(option=>option.value===value)?.title:undefined}>{f.type==='toggle'&&<Switch title={f.title} checked={!!value} disabled onChange={()=>{}}/>}</Row>;
   if(name==='volume'&&f.disabledReason)return <Row title={f.title} icon="SpeakerLoudIcon" value="系统控制" hint={f.disabledReason}/>;
   if(f.type==='range'){

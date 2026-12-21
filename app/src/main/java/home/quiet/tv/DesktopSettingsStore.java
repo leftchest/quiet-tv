@@ -110,9 +110,6 @@ final class DesktopSettingsStore {
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}
     void keySounds(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("key-sounds",enabled).apply();}if(enabled)KeySounds.prepare(app);else KeySounds.stop();}
     boolean showTime(){return preferences.getBoolean("show-time",true);}
-    static final String[] CLOCK_STYLES={"digital","analog-light","analog-dark"};
-    static boolean validClockStyle(Object value){return java.util.Arrays.asList(CLOCK_STYLES).contains(value);}
-    String clockStyle(){String value=preferences.getString("clock-style","digital");return validClockStyle(value)?value:"digital";}
     // Older configurations and backups have only the visibility switch.
     String appTitlePosition(){return preferences.getString("app-title-position",preferences.getBoolean("show-app-title",true)?"below":"hidden");}
     static final String APP_FOCUS_STYLE="app-focus-style";
@@ -169,7 +166,6 @@ final class DesktopSettingsStore {
         boolean valid=false;
         if("quick-control-visibility".equals(key))valid=java.util.Arrays.asList(CONTROL_VISIBILITY).contains(value);
         else if("icon-size".equals(key))valid=java.util.Arrays.asList("small","medium","large").contains(value);
-        else if("clock-style".equals(key)){if(!galleryLayout())throw new IOException("时钟样式仅在艺术画廊布局中可设置");valid=validClockStyle(value);}
         else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
         else if(APP_FOCUS_STYLE.equals(key)||SECOND_APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
         else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);

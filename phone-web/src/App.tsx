@@ -426,7 +426,7 @@ export function App(){
     return true;
   }
   function controls(keys:string[],inline=false,titles?:Record<string,string>,hints?:Record<string,string>){
-    return keys.filter(name=>name!=='clockStyle'||v.layout==='gallery').map(name=>{
+    return keys.map(name=>{
       const maximum=name==='dockScale'?dockGeometry(dockEntries((metadata?.homeApps||[]) as TvApp[],v).length,v).maximum:undefined;
       return <Setting key={name} client={client} name={name} title={titles?.[name]} hint={hints?.[name]} onSelect={choose} inline={inline}
         onChoose={selectValue} maximum={maximum}/>;
@@ -628,7 +628,7 @@ export function App(){
           navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         {metadata?.fields.showTime&&<>
           {controls(['showTime'])}
-          {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
+          {v.showTime&&controls(['showSeconds'].filter(key=>!!metadata.fields[key]))}
           {controls(['showDate'])}
           {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气'})}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}

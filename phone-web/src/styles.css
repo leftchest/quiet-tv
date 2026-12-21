@@ -120,10 +120,6 @@
 .gallery-layout .tv-information { top:13.888889%; left:21.979167%; width:56.041667%; align-items:center; gap:.833333cqw; }
 .gallery-layout .tv-intro,.gallery-layout .tv-time-row { display:contents; }
 .gallery-layout .tv-greeting { order:0; font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-time-row strong { order:1; font-size:8.229167cqw; line-height:8.958333cqw; }.gallery-layout .tv-calendar { flex:none; width:100%; order:2; align-items:center; }.gallery-layout .tv-lunar-date { font-size:1.354167cqw; }.gallery-layout .tv-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-weather-row { width:100%; justify-content:center; font-size:1.5625cqw; }.gallery-layout .tv-time-divider { display:none; }
-.tv-analog-clock { display:block; flex:none; width:11.458333cqw; height:11.458333cqw; overflow:visible; text-shadow:none; }
-.analog-layout .tv-time-row { height:11.458333cqw; }
-.gallery-layout.analog-layout .tv-information { top:4.444444%; }
-.gallery-layout .tv-analog-clock { order:1; width:var(--gallery-dial); height:var(--gallery-dial); }
 .tv-quote { max-width:40.625cqw; margin-top:1.875cqw; color:#fff; font-size:1.666667cqw; line-height:1.2; text-shadow:var(--wallpaper-text-shadow); }
 .tv-quote span { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .tv-quote small { display:block; margin-top:.416667cqw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#e0e0e0; font-size:1.145833cqw; }
@@ -135,14 +131,12 @@
 .tv-movie-info { top:27.407407%; width:37.5%; color:#fff; text-shadow:var(--wallpaper-text-shadow); }
 .tv-movie-title { display:block; height:3.333333cqw; font-size:2.5cqw; font-weight:500; line-height:3.333333cqw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tv-movie-summary { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; margin:.625cqw 0 0; font-size:1.458333cqw; line-height:1.770833cqw; }
-.analog-layout .tv-movie-info { top:35.185185%; }
-.analog-layout .tv-movie-summary,.gallery-layout .tv-movie-summary { -webkit-line-clamp:2; }
+.gallery-layout .tv-movie-summary { -webkit-line-clamp:2; }
 .gallery-layout .tv-movie-info { left:28.125%; top:calc(37.777778% + var(--movie-offset)); width:43.75%; text-align:center; }
 .gallery-layout .tv-movie-title { height:2.708333cqw; font-size:1.875cqw; line-height:2.708333cqw; }
 .gallery-layout .tv-movie-summary { margin-top:.416667cqw; font-size:1.25cqw; line-height:1.5625cqw; }
 .gallery-layout.has-movie-info .tv-information { top:calc(1.481481% + var(--movie-offset)); }
 .gallery-layout.has-movie-info .tv-time-row strong { font-size:6.041667cqw; line-height:6.666667cqw; }
-.gallery-layout.has-movie-info .tv-analog-clock { width:8.333333cqw; height:8.333333cqw; }
 .setting-section { margin:20px 0 0; }.setting-section:first-child { margin-top:4px; }.section-heading { display:flex; align-items:center; justify-content:space-between; margin:0 3px 10px; min-height:24px; }.section-heading h2,.about-brand-line { margin:0; font-size:17px; font-weight:600; line-height:1.5; }
 .setting-group { overflow:hidden; border-radius:12px; background:var(--surface); border:1px solid #ffffff08; }
 .setting-row { position:relative; display:flex; align-items:center; width:100%; min-height:44px; gap:9px; padding:8px 13px !important; color:var(--ink); text-align:left; line-height:1.4; }

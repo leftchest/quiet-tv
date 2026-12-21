@@ -7,7 +7,6 @@ import { SaverClock, saverClockLayout, type SaverClockTime } from './SaverClock'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useId, useRef, useState, type CSSProperties } from 'react';
 import type { PhoneClient, Value, App } from './api';
 import { DynamicBackground } from './DynamicBackground';
-import { AnalogClock } from './AnalogClock';
 import { Icon, quickGlyph, ResourceImage } from './widgets';
 import { isFolderShortcut, shortcutKind } from './quickRules';
 import { folderState } from './AppFolderSettings';
@@ -97,7 +96,7 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const glassStyle=style==='translucent'||style==='frosted'||style==='liquid'?style:
     (v.globalGlass??v.dockGlass??true)?'frosted':'translucent';
   const second=page==='second',gallery=v.layout==='gallery',blur=Number(v[second?'secondBlur':'homeBlur']||0),brightness=Number(v[second?'secondBrightness':'homeBrightness']??100)/100;
-  const analog=gallery&&(v.clockStyle==='analog-light'||v.clockStyle==='analog-dark'),showSeconds=!!v.showSeconds;
+  const showSeconds=!!v.showSeconds;
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     const refresh=()=>{if(timer!==undefined)clearTimeout(timer);if(document.hidden||suspended||second||(!v.showTime&&!v.showHomeQuote&&!v.weatherEnabled))return;tick(n=>n+1);const period=showSeconds?1000:60000,offset=Number(client.metadata?.clockOffsetMs||0);timer=setTimeout(refresh,period-((Date.now()+offset)%period));};
@@ -128,16 +127,13 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const applicationTop=!v.homeApps?540:v.appNames==='top-left'&&selected.length?titleTop(geometry.focusedTop):geometry.top;
   const galleryOffset=Math.max(0,Math.min(56,applicationTop-280));
   const now=new Date(Date.now()+Number(client.metadata?.clockOffsetMs||0)),zone=client.metadata?.timeZone||'UTC';
-  let clockParts:{hour:number;minute:number;second:number}|undefined;
-  let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');clockParts={hour:Number(parts.find(p=>p.type==='hour')?.value),minute:Number(parts.find(p=>p.type==='minute')?.value),second:Number(parts.find(p=>p.type==='second')?.value)};}catch{time='时间暂不可用';}
+  let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');}catch{time='时间暂不可用';}
   const lunar=!v.weatherEnabled&&v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
   const showWeather=!!v.weatherEnabled&&v.weatherPreviewAvailable!==false&&!!v.weatherCondition&&!!v.weatherTemperature;
-  const galleryLabels=(v.showAvatar?36:v.showGreeting?30:0)+((v.showDate||showWeather)?(v.showDate?22:0)+(lunar||showWeather?20:0)+8:0);
-  const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
+    const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
   const forecast=showWeather?v.forecast as ForecastPair|undefined:undefined;
   const tomorrow=forecast&&forecast.start<=now.getTime()&&now.getTime()<forecast.end&&now.getTime()-forecast.fetchedAt<6*3600000?forecast.tomorrow:undefined;
-  const galleryDial=movie?80:Math.max(80,Math.min(136,Math.floor(applicationTop-36-galleryLabels-(quote?66:0))));
-  const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
+  const quoteTop=gallery&&quote?y(Math.min(v.showTime?75:97,Math.max(8,applicationTop-258))):undefined;
   const folderOutlines=client.metadata?.folderFocusOutlines as Record<string,FolderOutlineGeometry>|undefined;
   function art(app:App,height:number,outline=false){
     const shape=second?gridShape:v.iconShape;
@@ -155,7 +151,7 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const shortcutFolders=folderState(client).folders;
   const buttonIds=v.quickControlVisibility==='focus'?[]:[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),'control'];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
-  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={activeOutline?"outline":undefined}>
+  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={activeOutline?"outline":undefined}>
     <DynamicBackground client={client} v={v} suspended={suspended} onProblem={setProblem} retry={retry} filter={`brightness(${brightness}) blur(${unit(progressive?0:blur*.48)})`}/>
     {progressive&&blur>0&&<div className="tv-progressive-blur" style={{backdropFilter:`blur(${unit(blur*.54)})`}}/>}
     {movie&&<div className="tv-movie-info" role="group" aria-label="影片信息"><strong className="tv-movie-title">{movie.title}</strong><p className="tv-movie-summary">{movie.summary}</p></div>}
@@ -164,7 +160,7 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
         <div className="tv-intro">
           {(v.showGreeting||v.showAvatar)&&<span className="tv-greeting">{!!v.showAvatar&&!!v.avatar&&<ResourceImage src={client.resource(String(v.avatar))} alt="头像"/>}{!!v.showGreeting&&<span>{String(v.greeting||v.automaticGreeting||'')}</span>}</span>}
         </div>
-        <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
+        <div className="tv-time-row">{v.showTime&&<strong>{time}</strong>}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
           {v.showDate&&<span className="tv-date">{date}</span>}
           {v.showDate&&lunar&&<span className="tv-lunar-date">{lunar}</span>}
           {showWeather&&<WeatherLine condition={String(v.weatherCondition)} temperature={String(v.weatherTemperature)} icon={String(v.weatherIcon||'')} tomorrow={tomorrow}/>}
