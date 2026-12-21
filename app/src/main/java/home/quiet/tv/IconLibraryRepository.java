@@ -17,6 +17,11 @@ final class IconLibraryRepository {
         Context app=context.getApplicationContext();if(app==null)app=context;String id=app.getFilesDir().getAbsolutePath();
         IconLibraryRepository result=instances.get(id);if(result==null){result=new IconLibraryRepository(app);instances.put(id,result);}return result;
     }
+    static synchronized void trimMemory(int level){
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW){
+            for(IconLibraryRepository repo:instances.values())repo.thumbnails.evictAll();
+        }
+    }
     private final Context context;private final IconLibraryCache images;private final AtomicFile index;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Set<Runnable> listeners=new CopyOnWriteArraySet<>();
     private final Handler main=new Handler(Looper.getMainLooper());private byte[] key;

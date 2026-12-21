@@ -12,6 +12,8 @@ import org.json.*;
 final class PhoneSettingsPreview {
     private static PhoneSettingsPreview instance;
     static synchronized PhoneSettingsPreview get(Context context){if(instance==null)instance=new PhoneSettingsPreview(context.getApplicationContext());return instance;}
+    static void clearCache(){PhoneSettingsPreview current=instance;if(current!=null)synchronized(current){current.iconBytes.clear();}}
+    static void trimMemory(int level){if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)clearCache();}
     private final Context context;
     private long packageEpoch;
     private final LinkedHashMap<String,byte[]> iconBytes=new LinkedHashMap<String,byte[]>(16,.75f,true){

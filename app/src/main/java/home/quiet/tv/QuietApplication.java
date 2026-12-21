@@ -3,11 +3,17 @@ package home.quiet.tv;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import home.quiet.tv.core.QuietMemory;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Process startup, rather than opening the export dialog, starts recording. */
 public class QuietApplication extends Application {
+    private static final QuietMemory.Trimmable DIAGNOSTIC_TRIM=DiagnosticLog::trim;
+    private static final QuietMemory.Trimmable APP_LIST_TRIM=level->AppListCache.trimMemory(level<0?ComponentCallbacks2.TRIM_MEMORY_COMPLETE:level);
+    private static final QuietMemory.Trimmable PREVIEW_TRIM=level->{if(level<0)PhoneSettingsPreview.clearCache();else PhoneSettingsPreview.trimMemory(level);};
+    private static final QuietMemory.Trimmable SAVER_TRIM=level->{if(level<0)SaverLibrary.clearCache();else SaverLibrary.trimMemory(level);};
+    private static final QuietMemory.Trimmable ICON_TRIM=level->IconLibraryRepository.trimMemory(level<0?ComponentCallbacks2.TRIM_MEMORY_COMPLETE:level);
     private static final AtomicBoolean tier2Started=new AtomicBoolean();
     private static volatile QuietApplication appInstance;
     private final Handler mainHandler=new Handler(Looper.getMainLooper());
@@ -43,7 +49,7 @@ public class QuietApplication extends Application {
         if(delayMs<=0L)mainHandler.post(task);
         else mainHandler.postDelayed(task,delayMs);
     }
-    @Override public void onLowMemory(){super.onLowMemory();if(!playbackProcess()){DiagnosticLog.trim(-1);AppListCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);}}
+    @Override public void onLowMemory(){super.onLowMemory();if(!playbackProcess())QuietMemory.dispatchLowMemory();}
     protected boolean playbackProcess(){
         // Do not start HOME recovery, ADB, or the shared log writer in the codec process.
         try(java.io.FileInputStream input=new java.io.FileInputStream("/proc/self/cmdline")){
@@ -58,11 +64,16 @@ public class QuietApplication extends Application {
             return false;
         }
     }
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess()){DiagnosticLog.trim(level);AppListCache.trimMemory(level);}}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess())QuietMemory.dispatchTrim(level);}
     @Override public void onCreate(){
         super.onCreate();if(playbackProcess())return;
         appInstance=this;
         DiagnosticLog.init(this);
+        QuietMemory.register(DIAGNOSTIC_TRIM);
+        QuietMemory.register(APP_LIST_TRIM);
+        QuietMemory.register(PREVIEW_TRIM);
+        QuietMemory.register(SAVER_TRIM);
+        QuietMemory.register(ICON_TRIM);
         if(HomeGuardState.unlocked(this)){
             DesktopBackups.initializeFast(this);
             HomeStartupWarmup.schedule(this);
