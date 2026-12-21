@@ -95,6 +95,31 @@ final class FileTransferSource {
         for(File file:files)if(!file.isHidden()&&file.canRead()&&file.getCanonicalPath().startsWith(boundary))result.add(file(file));
         sort(result);return result;
     }
+    static List<Item> children(Context context,File parent)throws IOException{
+        List<Item> result=children(parent);if(Build.VERSION.SDK_INT<29)return result;
+        File root,folder;
+        try{root=Environment.getExternalStorageDirectory().getCanonicalFile();folder=parent.getCanonicalFile();}
+        catch(IOException unavailable){return result;}
+        String rootPath=root.getPath(),folderPath=folder.getPath();
+        String relative=folderPath.startsWith(rootPath+File.separator)?folderPath.substring(rootPath.length()+1).replace(File.separatorChar,'/'):"";
+        if(!relative.equalsIgnoreCase("Download")&&!relative.regionMatches(true,0,"Download/",0,9))return result;
+        String folderPathInStore=relative+"/";
+        String selection=MediaStore.MediaColumns.RELATIVE_PATH+"=? AND ("+MediaStore.MediaColumns.IS_PENDING+" IS NULL OR "+MediaStore.MediaColumns.IS_PENDING+"=0)";
+        String[] columns={BaseColumns._ID,MediaStore.MediaColumns.DISPLAY_NAME,MediaStore.MediaColumns.SIZE};
+        Uri collection=MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        try(Cursor cursor=context.getContentResolver().query(collection,columns,selection,new String[]{folderPathInStore},null)){
+            if(cursor==null)return result;
+            while(cursor.moveToNext()){
+                String name=cursor.getString(1);if(name==null||name.trim().isEmpty()||name.startsWith("."))continue;
+                boolean existing=false;for(Item item:result)if(!item.directory&&item.name.equals(name)){existing=true;break;}
+                if(existing)continue;
+                Uri uri=collection.buildUpon().appendPath(cursor.getString(0)).build();
+                result.add(new Item(name,cursor.isNull(2)?-1:cursor.getLong(2),false,uri,null));
+            }
+        }catch(SecurityException denied){throw new IOException("无法读取系统下载目录",denied);}
+        catch(RuntimeException unavailable){throw new IOException("无法读取系统下载目录",unavailable);}
+        sort(result);return result;
+    }
     static Item selected(Context context,Uri uri)throws IOException{
         if("file".equals(uri.getScheme())){
             File selected=new File(uri.getPath());String path=selected.getCanonicalPath();List<Item> roots=new ArrayList<>(volumes(context,false));roots.addAll(volumes(context,true));

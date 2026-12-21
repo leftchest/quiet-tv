@@ -159,7 +159,7 @@ final class PhoneSettingsFiles {
     }
     private List<FileTransferSource.Item> sharedChildren(File root,File folder)throws IOException{
         List<FileTransferSource.Item> values;
-        try{values=FileTransferSource.children(folder);}
+        try{values=FileTransferSource.children(context,folder);}
         catch(IOException failure){
             if(FileTransferSource.missingPermissions(context).length>0)throw new BrowseIssue("permission");
             throw failure;
