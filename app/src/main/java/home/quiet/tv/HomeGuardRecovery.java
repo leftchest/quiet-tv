@@ -83,6 +83,15 @@ final class HomeGuardRecovery {
         return HomeGuardPolicy.coocaa(Build.MANUFACTURER,Build.BRAND);
     }
     static boolean writeAllowed(Context c){return c.checkCallingOrSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS)==PackageManager.PERMISSION_GRANTED;}
+    static void grantWriteAccess(Context c,AdbController adb) throws Exception {
+        if(writeAllowed(c))return;
+        if(adb==null || !adb.connected())throw new java.io.IOException("请先连接本机 ADB。");
+        adb.validateUser();
+        String pmHelp=ShellCapabilities.permissionHelp("pm",adb::shell);
+        String userOpt=ShellCapabilities.userOption(pmHelp,"grant",Build.VERSION.SDK_INT,adb.user);
+        adb.shell("pm grant"+userOpt+" "+c.getPackageName()+" android.permission.WRITE_SECURE_SETTINGS");
+        if(!writeAllowed(c))throw new java.io.IOException("系统未确认写安全设置权限。");
+    }
     static boolean systemWriteAllowed(Context c){return Build.VERSION.SDK_INT>=23?Settings.System.canWrite(c)
             :c.checkCallingOrSelfPermission(Manifest.permission.WRITE_SETTINGS)==PackageManager.PERMISSION_GRANTED;}
     static boolean notificationSupported(Context c){

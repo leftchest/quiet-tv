@@ -213,9 +213,7 @@ final class DesktopGuardSetup {
             adb.validateUser();
             String pkg = context.getPackageName();
             if (!HomeGuardRecovery.writeAllowed(context)) {
-                String pmHelp = ShellCapabilities.permissionHelp("pm", adb::shell);
-                String userOpt = ShellCapabilities.userOption(pmHelp, "grant", Build.VERSION.SDK_INT, adb.user);
-                adb.shell("pm grant" + userOpt + " " + pkg + " android.permission.WRITE_SECURE_SETTINGS");
+                HomeGuardRecovery.grantWriteAccess(context, adb);
             }
             boolean needUsage = HomeGuardService.usageRequired(context) && !HomeGuardService.usageAllowed(context);
             boolean needOverlay = Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context);

@@ -12,7 +12,7 @@
     "../app/src/main/res/raw/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "src/AboutSettings.tsx": "2e4618a47ffcef0b5b779fb26c83ad763ed679ba50b49216b30bd487d745e62b",
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
-    "src/AdbManagement.tsx": "db72a30570fd90e63997ad3ae9f35f7fb20e66171a707bcbac1a2394fcc0dacf",
+    "src/AdbManagement.tsx": "b8cdec1516fa85df202bf271503d593013c6843b55d7baca8c69bf26ba781a1e",
     "src/App.tsx": "0d42ef4733f5ce96c9bf723d7b35a54a4fcfadff873aa616158cb6284317159f",
     "src/AppActionConfirmation.tsx": "255d33db6abb7c50fca7bd3eecf234ac4619d74bf97225e5847b5e36d319eacb",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
@@ -88,7 +88,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "1beba12cf0ea2c356ecd0ca3f06fb441ef899e836ed3a20b77c666f09bd9c856",
+    "app.js": "976849f9b5832589d969daf189a1b378c2c8c4057bc2bab09859f8f711f2fd84",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",
