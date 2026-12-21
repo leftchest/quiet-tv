@@ -190,7 +190,8 @@ tasks.register('bundleMediaPacks', Exec) {
     inputs.property('profile', compatibility)
     inputs.file('../scripts/build_components.py')
     inputs.files(fileTree('src/main/assets/phone-settings/assets') { include 'holiday-*' },
-            fileTree('src/main/assets/child-rest'), fileTree('src/main/assets/saver-library/previews'))
+            fileTree('src/main/assets/child-rest'), fileTree('src/main/assets/saver-library/previews'),
+            fileTree('src/main/res/raw') { include 'weather_*.ogg' })
     outputs.dir(mediaOutput)
     def output = mediaOutput.get().asFile
     commandLine 'python3', file('../scripts/build_components.py'), 'media', '--profile', compatibility,

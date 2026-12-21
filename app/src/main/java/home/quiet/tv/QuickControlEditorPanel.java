@@ -375,7 +375,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
         boolean videoSaver = saver != null && saver.hasVideo(wallpaper);
-        preview.render(order, selected, desktop.keySounds(), wallpaper.audible(),
+        preview.render(order, selected, desktop.keySounds(), desktop.wallpaperSound(wallpaper),
                 videoSaver && saver.sound, videoSaver, desktop, activity.chinese());
     }
     @Override void resetTabEntry(){

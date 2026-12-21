@@ -230,7 +230,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if("original".equals(id)){controls.cancelAdjustments();new HomeProxy(this).original(this);return true;}
         if("keySounds".equals(id)||"mute".equals(id)){
             try{if("keySounds".equals(id)){DesktopSettingsStore store=new DesktopSettingsStore(this);store.savePhoneValue("key-sounds",!store.keySounds());}
-                else{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.weather||state.rotating){feedback(state.weather?"天气联动保持静音":"轮换背景保持静音");return false;}store.sound(!state.sound);}
+                else new DesktopSettingsStore(this).toggleWallpaperSound();
                 PhoneSettingsSession.get(this).configurationChanged();controls.refresh();
             }catch(IOException error){error(error.getMessage());return false;}
             return true;

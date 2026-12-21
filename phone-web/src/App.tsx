@@ -591,6 +591,9 @@ export function App(){
             <WeatherSummary client={client}/>
             {inlineControls(['dayNight'])}
             {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
+            {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
+              run={(action,id)=>perform('components',action,id,false)}/>}
+            {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&inlineControls(['weatherSound'])}
             <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
               navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
           </>}
@@ -1112,6 +1115,9 @@ export function App(){
           <WeatherSummary client={client}/>
           {inlineControls(['dayNight'])}
           {controls(['weatherQuality'])}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
+            run={(action,id)=>perform('components',action,id,false)}/>}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&inlineControls(['weatherSound'])}
           <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
             navigate onClick={()=>open({kind:'weather',title:'天气设置'},true)}/>
         </>}

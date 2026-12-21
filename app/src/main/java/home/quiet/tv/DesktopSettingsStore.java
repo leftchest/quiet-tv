@@ -9,6 +9,7 @@ import java.util.Map;
 final class DesktopSettingsStore {
     static final Object MUTATIONS=new Object();
     static final String MOVIE_INFO="show-movie-info";
+    static final String WEATHER_SOUND="weather-sound";
     static final String SECOND_FOLLOW_HOME="second-follow-home";
     static final String LONG_BACK_ACTION="long-back-action";
     static final String DOUBLE_OK_ACTION="double-ok-action";
@@ -70,6 +71,17 @@ final class DesktopSettingsStore {
     }
     boolean showHomeQuote(){return showHomeQuote(WallpaperStore.get(app).dailyMovieSelected());}
     boolean showHomeQuote(boolean movieWallpaper){return preferences.getBoolean(DailyQuote.HOME,false)&&!showMovieInfo(movieWallpaper);}
+    boolean weatherSound(){return preferences.getBoolean(WEATHER_SOUND,false);}
+    boolean wallpaperSound(WallpaperCatalog wall){
+        return wall.weather?weatherSound()&&"weather".equals(WeatherWallpaperMode.selected(app)):wall.audible();
+    }
+    void toggleWallpaperSound()throws IOException{
+        WallpaperStore store=WallpaperStore.get(app);
+        WallpaperCatalog wall=store.snapshot();
+        if(wall.weather)savePhoneValue(WEATHER_SOUND,!weatherSound());
+        else if(wall.rotating)throw new IOException("轮换背景保持静音");
+        else store.sound(!wall.sound);
+    }
     boolean showScreensaverQuote(){return preferences.getBoolean(DailyQuote.SAVER,false);}
     boolean showMovieInfo(boolean movieWallpaper){return movieWallpaper&&preferences.getBoolean(MOVIE_INFO,true);}
     void greetingEnabled(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("greeting-enabled",enabled).apply();DiagnosticLog.info("desktop.greeting.visibility",String.valueOf(enabled));}}
@@ -179,7 +191,7 @@ final class DesktopSettingsStore {
     }}
     void savePhoneValue(String key,Object value)throws IOException {
         if(SECOND_FOLLOW_HOME.equals(key)&&value instanceof Boolean){secondFollowHome((Boolean)value);return;}
-        boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
+        boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,WEATHER_SOUND,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
             ||"home-wallpaper-brightness".equals(key)&&value instanceof Integer&&(Integer)value>=20&&(Integer)value<=100
             ||"greeting-text".equals(key)&&value instanceof String&&((String)value).length()<=GreetingInputServer.MAX_TEXT
             ||"home-layout".equals(key)&&java.util.Arrays.asList("classic","gallery").contains(value)
@@ -187,7 +199,11 @@ final class DesktopSettingsStore {
             ||(LONG_BACK_ACTION.equals(key)||DOUBLE_OK_ACTION.equals(key))&&value instanceof String&&DesktopKeyActions.valid((String)value);
         if(!valid)throw new IOException("设置内容无效");
         synchronized(MUTATIONS){
-            if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key))saveHomeContent(key,(Boolean)value);
+            if(WEATHER_SOUND.equals(key)){
+                if(!WallpaperStore.get(app).weatherEnabled()||!"weather".equals(WeatherWallpaperMode.selected(app)))
+                    throw new PhoneSettingsServer.Rejected("请先选择动态天气壁纸");
+                saveValue(key,value);
+            }else if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key))saveHomeContent(key,(Boolean)value);
             else if(DailyQuote.SAVER.equals(key)){
                 WallpaperStore.get(app);
                 ScreensaverStore saver=ScreensaverStore.get(app);
@@ -200,6 +216,7 @@ final class DesktopSettingsStore {
         }
         if("key-sound-theme".equals(key)||"key-sounds".equals(key)&&Boolean.FALSE.equals(value))KeySounds.stop();
         else if("key-sounds".equals(key))KeySounds.prepare(app);
+        if(WEATHER_SOUND.equals(key)&&Boolean.TRUE.equals(value))DesktopMedia.use(app,"ambience");
     }
     private void saveHomeContent(String key,boolean enabled)throws IOException{
         WallpaperStore wallpaper=WallpaperStore.get(app);

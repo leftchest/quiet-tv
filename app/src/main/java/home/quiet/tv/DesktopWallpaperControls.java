@@ -31,11 +31,11 @@ final class DesktopWallpaperControls {
     private final Runnable dailyStateChanged=this::scheduleDailyRefresh;
     private final WeatherSettingsSheet weatherEditor;
     private DisplayAppearanceChoice modeChoice,sourceChoice,qualityChoice;
-    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,sharedWeather,sound,volume,component,staticComponent,intervalRow;
+    private DesktopSettingsRow choose,dayNight,weatherSound,dailyDetails,movieInfo,sharedWeather,sound,volume,component,staticComponent,intervalRow;
     private boolean componentsListening;
     private final home.quiet.components.ComponentRepository.Listener componentsChanged=this::refreshComponent;
     private TextView rotationNote,lowNote,summary,summaryDetail;
-    private LinearLayout weatherSummary;
+    private LinearLayout weatherSummary,soundNotice;
     private WallpaperIntervalEditor intervalEditor;
     private ManagementUi.Sheet details;
     private TextView dailyStatus,dailySource,dailyTitle,dailyMetadata,dailyAttribution;
@@ -105,6 +105,17 @@ final class DesktopWallpaperControls {
                 .solidSelection().twoColumns().errors(this::error);
         group.addView(qualityChoice);
         dayNight=row(tr("随昼夜变化","Follow day and night"),"wall-day-night",()->{followDayNight=!followDayNight;touched=true;refresh();scene();apply();});
+        weatherSound=row(tr("雨声和雷声","Rain and thunder"),"wall-weather-sound",()->{
+            try{
+                new DesktopSettingsStore(ui).savePhoneValue(DesktopSettingsStore.WEATHER_SOUND,!weatherSound.checked());
+                refresh();
+                scene();
+                PhoneSettingsSession.get(ui).configurationChanged();
+            }catch(IOException failure){error(failure.getMessage());}
+        });
+        soundNotice=ui.column();
+        soundNotice.addView(DesktopMedia.notice(ui,"ambience"),new LinearLayout.LayoutParams(-1,ui.px(34)));
+        group.addView(soundNotice);
         sharedWeather=row(tr("天气设置","Weather settings"),"wall-weather-settings",weatherEditor::showDetails);sharedWeather.tail("arrow");
         rotationNote=note("");group.addView(rotationNote);
         sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});
@@ -149,7 +160,11 @@ final class DesktopWallpaperControls {
         String selected=state.weather?WeatherWallpaperMode.selected(ui):"";
         componentLabels(selected);
         qualityChoice.refreshConfirmed();qualityChoice.available(!busy);
-        for(View v:new View[]{weatherSummary,qualityChoice,dayNight,sharedWeather})v.setVisibility(weather?View.VISIBLE:View.GONE);dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());String weatherPlace=weatherStore.automatic()?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city();String weatherSource=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());sharedWeather.value(weatherPlace.isEmpty()?weatherSource:weatherPlace+"  "+weatherSource);weatherSummary(data);lowNote.setVisibility(WallpaperGpuSupport.available(ui)?View.GONE:View.VISIBLE);
+        for(View v:new View[]{weatherSummary,qualityChoice,dayNight,sharedWeather})v.setVisibility(weather?View.VISIBLE:View.GONE);
+        weatherSound.setVisibility("weather".equals(selected)?View.VISIBLE:View.GONE);
+        weatherSound.checked(desktop.weatherSound());
+        soundNotice.setVisibility("weather".equals(selected)&&desktop.weatherSound()?View.VISIBLE:View.GONE);
+        dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());String weatherPlace=weatherStore.automatic()?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city();String weatherSource=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());sharedWeather.value(weatherPlace.isEmpty()?weatherSource:weatherPlace+"  "+weatherSource);weatherSummary(data);lowNote.setVisibility(WallpaperGpuSupport.available(ui)?View.GONE:View.VISIBLE);
         if(!rotating)intervalOpen=false;
         intervalRow.setVisibility(rotating?View.VISIBLE:View.GONE);
         int seconds=currentSeconds();

@@ -203,7 +203,7 @@ final class HomeQuickControlView extends LinearLayout {
         }
         WallpaperCatalog wall=WallpaperStore.get(context).snapshot();
         setToggleState("keySounds",desktop.keySounds(),true);
-        setToggleState("mute",wall.audible(),true);
+        setToggleState("mute",desktop.wallpaperSound(wall),true);
         if(targets.containsKey(QuickControlStore.SCREENSAVER_SOUND)){
             ScreensaverSettings saver=ScreensaverStore.get(context).current();
             boolean available=saver!=null&&saver.hasVideo(wall);
