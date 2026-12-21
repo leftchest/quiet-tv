@@ -47,6 +47,18 @@ final class WeatherForecast {
         return new WeatherForecast(json.getLong("fetchedAt"),json.getLong("start"),json.getLong("end"),
             new Day(json.getJSONObject("today")),new Day(json.getJSONObject("tomorrow")));
     }
+    static WeatherForecast xiaomi(String todayText,String todayIcon,double todayLow,double todayHigh,
+            String tomorrowText,String tomorrowIcon,double tomorrowLow,double tomorrowHigh,long now)throws JSONException{
+        TimeZone zone=TimeZone.getTimeZone("Asia/Shanghai");
+        Calendar calendar=Calendar.getInstance(zone,Locale.US);
+        calendar.setTimeInMillis(now);
+        calendar.set(Calendar.HOUR_OF_DAY,0);calendar.set(Calendar.MINUTE,0);
+        calendar.set(Calendar.SECOND,0);calendar.set(Calendar.MILLISECOND,0);
+        long start=calendar.getTimeInMillis();
+        calendar.add(Calendar.DAY_OF_MONTH,1);
+        return new WeatherForecast(now,start,calendar.getTimeInMillis(),
+            new Day(todayText,todayIcon,todayLow,todayHigh),new Day(tomorrowText,tomorrowIcon,tomorrowLow,tomorrowHigh));
+    }
 
     static WeatherForecast parse(JSONObject response,boolean meteo,boolean chinese,long now)throws JSONException{
         TimeZone zone=TimeZone.getTimeZone(meteo?response.getString("timezone"):"Asia/Shanghai");

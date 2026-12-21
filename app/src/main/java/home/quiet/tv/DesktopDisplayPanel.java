@@ -793,7 +793,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private void refreshWeatherRow(){
         if(weatherRow==null)return;
         WeatherData data=weatherStore.cached(chinese);
-        String place=weatherStore.automatic()?data==null?tr("自动定位","Automatic"):data.city:weatherStore.city();
+        String place=weatherStore.automatic()||"xiaomi".equals(weatherStore.provider())?data==null?tr("自动定位","Automatic"):data.city:weatherStore.city();
         String service=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());
         weatherRow.value(place.isEmpty()?service:place+"  "+service);
     }

@@ -45,9 +45,9 @@ final class WeatherStore {
             default:break;
         }
         switch(field){
-            case "provider":if(!(value instanceof String)||!java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo").contains(value)||!new WeatherClient(context).available((String)value))throw new IllegalArgumentException();editor.putString("provider",(String)value);break;
-            case "cityCode":if(!(value instanceof String))throw new IllegalArgumentException();WeatherRegions.Region place=WeatherRegions.load(context).find((String)value);if(place==null||place.level==0)throw new IllegalArgumentException();editor.putString("adcode",place.code).putString("city",place.name).putString("place",WeatherRegions.placeJson(place).toString());break;
-            case "autoLocation":if((Boolean)value)editor.remove("adcode").remove("city").remove("place");else{WeatherData current=cached(true);if(current==null)throw new PhoneSettingsServer.Rejected("请先更新电视定位或手动选择城市");WeatherRegions.Region selected=null;if(WeatherRegions.coordinates(current.latitude,current.longitude))selected=new WeatherRegions.Region(current.placeCode.isEmpty()?"point:"+current.latitude+","+current.longitude:current.placeCode,current.city,current.province,"","",2,current.latitude,current.longitude,current.adcode,"");else if(current.adcode.matches("[0-9]{6}"))selected=WeatherRegions.load(context).find(current.adcode);if(selected==null)throw new PhoneSettingsServer.Rejected("定位信息不足，请手动选择城市");editor.putString("adcode",selected.code).putString("city",selected.name).putString("place",WeatherRegions.placeJson(selected).toString());}break;
+            case "provider":if(!(value instanceof String)||!java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo","xiaomi").contains(value)||!new WeatherClient(context).available((String)value))throw new IllegalArgumentException();editor.putString("provider",(String)value);break;
+            case "cityCode":if("xiaomi".equals(provider()))throw new PhoneSettingsServer.Rejected("小米天气使用系统天气位置");if(!(value instanceof String))throw new IllegalArgumentException();WeatherRegions.Region place=WeatherRegions.load(context).find((String)value);if(place==null||place.level==0)throw new IllegalArgumentException();editor.putString("adcode",place.code).putString("city",place.name).putString("place",WeatherRegions.placeJson(place).toString());break;
+            case "autoLocation":if(!(Boolean)value&&"xiaomi".equals(provider()))throw new PhoneSettingsServer.Rejected("小米天气使用系统天气位置");if((Boolean)value)editor.remove("adcode").remove("city").remove("place");else{WeatherData current=cached(true);if(current==null)throw new PhoneSettingsServer.Rejected("请先更新电视定位或手动选择城市");WeatherRegions.Region selected=null;if(WeatherRegions.coordinates(current.latitude,current.longitude))selected=new WeatherRegions.Region(current.placeCode.isEmpty()?"point:"+current.latitude+","+current.longitude:current.placeCode,current.city,current.province,"","",2,current.latitude,current.longitude,current.adcode,"");else if(current.adcode.matches("[0-9]{6}"))selected=WeatherRegions.load(context).find(current.adcode);if(selected==null)throw new PhoneSettingsServer.Rejected("定位信息不足，请手动选择城市");editor.putString("adcode",selected.code).putString("city",selected.name).putString("place",WeatherRegions.placeJson(selected).toString());}break;
             default:throw new IllegalArgumentException();
         }BootAppStore.commit(preferences,editor);}catch(JSONException e){throw new IllegalArgumentException();}
     }}
@@ -77,7 +77,10 @@ final class WeatherStore {
         else if(data.adcode.matches("[0-9]{6}"))select(data.adcode,data.city);else return false;
         save(chinese,data);return true;
     }
-    String key(boolean chinese){return (automatic()?"auto":preferences.getString("place",adcode()))+(chinese?":zh":":en")+("auto".equals(provider())&&!meteoFallback()?"":":"+provider()+":"+meteoFallback());}
+    String key(boolean chinese){
+        if("xiaomi".equals(provider()))return "xiaomi"+(chinese?":zh":":en");
+        return (automatic()?"auto":preferences.getString("place",adcode()))+(chinese?":zh":":en")+("auto".equals(provider())&&!meteoFallback()?"":":"+provider()+":"+meteoFallback());
+    }
     WeatherData cachedForDesktop(){
         WeatherData data=cached(true);
         return data!=null?data:cached(false);

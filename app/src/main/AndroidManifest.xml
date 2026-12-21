@@ -45,6 +45,7 @@
         <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="application/vnd.android.package-archive" /></intent>
         <package android:name="com.xiaomi.mitv.settings" />
+        <package android:name="com.xiaomi.tweather" />
         <package android:name="home.quiet.tv.xiaomihelper" />
         <package android:name="com.ccos.tv.homepage" />
         <package android:name="home.quiet.tv.proxy" />

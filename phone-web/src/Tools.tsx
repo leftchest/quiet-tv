@@ -91,7 +91,11 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
         onClick={async()=>{if(await run('weather','cityCode',place.code))back();}}/>)}</Group>
       :places&&<EmptyState icon="MagnifyingGlassIcon" title="未找到匹配城市" description="请换个名称重试。"/>}
   </>;
-  if(view.id==='weather-location')return <Group>{controls(['autoLocation'])}<Row title="手动选择位置" value={String(v.city||'尚未选择')} navigate onClick={()=>open({kind:'tool',id:'city',title:'手动选择位置'},true)}/></Group>;
+  if(view.id==='weather-location'){
+    const systemWeather=v.provider==='xiaomi';
+    return <><Group>{controls(['autoLocation'])}{!systemWeather&&<Row title="手动选择位置" value={String(v.city||'尚未选择')} navigate onClick={()=>open({kind:'tool',id:'city',title:'手动选择位置'},true)}/>}</Group>
+      {systemWeather&&<p className="section-note">小米天气使用系统天气应用的当前城市。</p>}</>;
+  }
   if(view.id==='weather-sources'){
     const options=client.metadata?.fields.provider?.options||[];
     const meteoEnabled=v.provider==='openmeteo'||(v.provider==='auto'&&v.meteoFallback)||v.weatherUsesMeteo;
@@ -121,14 +125,16 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       <Group title="天气来源"><div className="weather-source-options" role="group" aria-label="天气来源">
         {[
           ['auto','自动切换'],['qweather','和风天气'],['uapi','UAPI'],
-          ['openweather','OpenWeather'],['openmeteo','Open-Meteo'],
+          ['openweather','OpenWeather'],['openmeteo','Open-Meteo'],['xiaomi','小米天气'],
         ].map(([id,title])=>{
           const automatic=id==='auto';
           const selected=id===v.provider;
           const available=options.some(option=>option.value===id);
           return <button key={id} type="button" className="setting-row weather-source-option" data-available={available}
             aria-pressed={selected} disabled={busy||!available} onClick={()=>{if(!selected)client.update('provider',id);}}>
-            {automatic?<Icon name="ReloadIcon" className="weather-mark blue"/>:<img className={'weather-mark weather-mark-'+id} src={client.resource('assets/weather-'+id+'.png')} alt=""/>}
+            {automatic?<Icon name="ReloadIcon" className="weather-mark blue"/>
+              :id==='xiaomi'?<Icon name="SunIcon" className="weather-mark blue"/>
+              :<img className={'weather-mark weather-mark-'+id} src={client.resource('assets/weather-'+id+'.png')} alt=""/>}
             <span className="row-title weather-source-label">
               {title}
               {automatic&&!!v.meteoFallback&&<small>Open-Meteo 最后尝试</small>}
@@ -141,7 +147,8 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       <details className="setting-group weather-service-details" open>
         <summary className="setting-row"><Icon name="InfoCircledIcon"/><span className="row-title">服务说明</span><Icon name="ChevronRightIcon" className="chevron"/></summary>
         <div className="weather-service-content">
-          <p>天气请求会向所选来源发送地点或坐标。手机输入仅在当前局域网会话中接收。</p>
+          {v.provider==='xiaomi'?<p>小米天气由系统天气应用提供，使用其当前城市。</p>
+            :<p>天气请求会向所选来源发送地点或坐标。手机输入仅在当前局域网会话中接收。</p>}
           {!!meteoEnabled&&<p>Open-Meteo 提供模型估算。<a href="https://open-meteo.com/en/terms" target="_blank" rel="noreferrer">免费接口</a>仅限非商业使用，有请求限额。</p>}
           {!!v.weatherUsesMeteo&&<p>天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> 提供，依据 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> 使用。</p>}
           <div className="weather-service-links">

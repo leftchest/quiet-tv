@@ -83,11 +83,13 @@ final class WeatherController {
         long elapsed=SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
         if(elapsed<nextAttempt&&(!force||rateLimited)){skip(rateLimited?"rate_limited":"backoff");schedule(nextAttempt-elapsed);render();return;}
         if(!force&&data!=null&&data.usable(now)&&now-data.fetchedAt>=0&&now-data.fetchedAt<WeatherData.REFRESH_MS){if(DiagnosticProbe.allow("weather.cache",60000))DiagnosticLog.info("weather.cache","fresh=true ageMs="+(now-data.fetchedAt));schedule(WeatherData.REFRESH_MS-(now-data.fetchedAt));render();return;}
-        if(!connected()){DiagnosticLog.info("weather.refresh.skipped","reason=offline");error=tr("天气暂不可用","Weather unavailable");render();return;}
+        String provider=store.provider();
+        if(!connected()&&!"xiaomi".equals(provider)){DiagnosticLog.info("weather.refresh.skipped","reason=offline");error=tr("天气暂不可用","Weather unavailable");render();return;}
         // A remote cannot create a burst by repeatedly pressing Refresh.
         if(lastAttempt>0&&elapsed-lastAttempt<10000){schedule(10000-(elapsed-lastAttempt));return;}
-        String provider=store.provider();diagnostic=new DiagnosticOperation("weather.refresh","automatic="+store.automatic()+" provider="+(java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo").contains(provider)?provider:"other"));lastAttempt=elapsed;cancelForecast();loading=true;error="";render();final int version=++generation;final String selected=key;
-        if(store.automatic())locations.resolve(location->{
+        diagnostic=new DiagnosticOperation("weather.refresh","automatic="+store.automatic()+" provider="+(java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo","xiaomi").contains(provider)?provider:"other"));lastAttempt=elapsed;cancelForecast();loading=true;error="";render();final int version=++generation;final String selected=key;
+        if("xiaomi".equals(provider))fetch(version,selected,"",null);
+        else if(store.automatic())locations.resolve(location->{
             if(!active||version!=generation)return;
             fetch(version,selected,"",location);
         });else fetch(version,selected,store.adcode(),null);
@@ -96,9 +98,10 @@ final class WeatherController {
         final DiagnosticOperation trace=diagnostic;if(trace!=null)trace.stage("FETCH");
         request=worker.submit(()->{
             try{
-                WeatherRegions.Region place=store.automatic()?null:store.selected();
-                if(!store.automatic()&&place==null)throw new WeatherClient.ApiException(404,0);
-                if(place!=null&&!place.located())try{place=client.resolve(place);}catch(java.io.IOException|org.json.JSONException e){if(Thread.currentThread().isInterrupted())return;}
+                boolean xiaomi="xiaomi".equals(store.provider());
+                WeatherRegions.Region place=xiaomi||store.automatic()?null:store.selected();
+                if(!xiaomi&&!store.automatic()&&place==null)throw new WeatherClient.ApiException(404,0);
+                if(place!=null&&!place.located()&&!xiaomi)try{place=client.resolve(place);}catch(java.io.IOException|org.json.JSONException e){if(Thread.currentThread().isInterrupted())return;}
                 final WeatherRegions.Region resolved=place;
                 WeatherData result=location==null?client.weather(place,store.provider(),store.meteoFallback(),adcode.isEmpty()?"ip":"manual",chinese)
                     :client.locatedWeather(location.getLatitude(),location.getLongitude(),store.provider(),store.meteoFallback(),chinese);
@@ -138,9 +141,10 @@ final class WeatherController {
         long now=System.currentTimeMillis();
         WeatherForecast saved=store.forecast(current,now);
         if(saved!=null&&now-saved.fetchedAt<WeatherData.REFRESH_MS)return;
-        if(!connected())return;
+        final String provider=store.provider();
+        if(!connected()&&!"xiaomi".equals(provider))return;
         final int version=generation,attempt=++forecastGeneration;
-        final String selected=key,provider=store.provider();
+        final String selected=key;
         forecastRequest=worker.submit(()->{
             WeatherForecast result;
             try{result=client.forecast(current,provider,chinese);}

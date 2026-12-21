@@ -164,7 +164,7 @@ final class DesktopWallpaperControls {
         weatherSound.setVisibility("weather".equals(selected)?View.VISIBLE:View.GONE);
         weatherSound.checked(desktop.weatherSound());
         soundNotice.setVisibility("weather".equals(selected)&&desktop.weatherSound()?View.VISIBLE:View.GONE);
-        dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());String weatherPlace=weatherStore.automatic()?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city();String weatherSource=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());sharedWeather.value(weatherPlace.isEmpty()?weatherSource:weatherPlace+"  "+weatherSource);weatherSummary(data);lowNote.setVisibility(WallpaperGpuSupport.available(ui)?View.GONE:View.VISIBLE);
+        dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());String weatherPlace=weatherStore.automatic()||"xiaomi".equals(weatherStore.provider())?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city();String weatherSource=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());sharedWeather.value(weatherPlace.isEmpty()?weatherSource:weatherPlace+"  "+weatherSource);weatherSummary(data);lowNote.setVisibility(WallpaperGpuSupport.available(ui)?View.GONE:View.VISIBLE);
         if(!rotating)intervalOpen=false;
         intervalRow.setVisibility(rotating?View.VISIBLE:View.GONE);
         int seconds=currentSeconds();

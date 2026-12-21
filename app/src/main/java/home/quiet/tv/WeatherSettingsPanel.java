@@ -93,7 +93,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
         if(weatherRow==null)return;
         WeatherStore store=new WeatherStore(this);
         WeatherData data=store.cached(activity.chinese());
-        String place=store.automatic()?(data==null?activity.tr("自动定位","Automatic"):data.city):store.city();
+        String place=store.automatic()||"xiaomi".equals(store.provider())?(data==null?activity.tr("自动定位","Automatic"):data.city):store.city();
         String provider="auto".equals(store.provider())?activity.tr("自动切换","Automatic fallback"):WeatherClient.providerName(store.provider());
         weatherRow.value(place.isEmpty()?provider:place+"  "+provider);
     }

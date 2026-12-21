@@ -21,7 +21,7 @@ final class DiagnosticFeatureSnapshot {
         });
         return text.append("范围：不包含用户正文、位置、凭据、备份原配置或素材。历史问题须结合操作事件和故障窗口。\n").toString();
     }
-    private static String code(String value){return java.util.Arrays.asList("classic","gallery","rectangle","square","circle","small","medium","large","auto","qweather","uapi","openweather","openmeteo","applying","complete","rolled-back").contains(value)?value:"unknown";}
+    private static String code(String value){return java.util.Arrays.asList("classic","gallery","rectangle","square","circle","small","medium","large","auto","qweather","uapi","openweather","openmeteo","xiaomi","applying","complete","rolled-back").contains(value)?value:"unknown";}
     private static void section(StringBuilder text,String label,Read read){text.append(label).append(": ");try{text.append(read.get());}catch(Exception e){text.append("state=unavailable type=").append(e.getClass().getSimpleName());}text.append('\n');}
     private DiagnosticFeatureSnapshot(){}
 }

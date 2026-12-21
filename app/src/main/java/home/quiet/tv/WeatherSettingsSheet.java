@@ -155,6 +155,9 @@ final class WeatherSettingsSheet {
                 line.addView(sourceCard(pair[i]),tileLayout);
             }
         }
+        LinearLayout.LayoutParams xiaomiLayout=new LinearLayout.LayoutParams(-1,cardHeight);
+        xiaomiLayout.topMargin=ui.px(8);
+        parent.addView(sourceCard("xiaomi"),xiaomiLayout);
         serviceRow=row(parent,tr("服务说明","Service information"),"weather-sheet-service",()->{
             serviceExpanded=!serviceExpanded;
             refresh();
@@ -175,6 +178,7 @@ final class WeatherSettingsSheet {
         ImageView mark=new ImageView(ui);
         mark.setDuplicateParentStateEnabled(true);
         if(auto)mark.setImageDrawable(new QuickControlIcon("refresh-cw"));
+        else if("xiaomi".equals(id))mark.setImageDrawable(new QuickControlIcon("cloud-sun"));
         else try(InputStream input=ui.getAssets().open("phone-settings/assets/weather-"+id+".png")){
             Bitmap bitmap=BitmapFactory.decodeStream(input);
             if("uapi".equals(id)&&bitmap!=null){
@@ -239,8 +243,12 @@ final class WeatherSettingsSheet {
     private void refresh(){
         if(sheet==null)return;
         WeatherData data=store.cached(ui.chinese());
-        if(city!=null)city.value(store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
-        if(automatic!=null)automatic.checked(store.automatic());
+        boolean xiaomi="xiaomi".equals(store.provider());
+        if(city!=null){
+            city.available(!xiaomi);
+            city.value(xiaomi?(data==null?tr("系统天气","System weather"):data.city):store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
+        }
+        if(automatic!=null){automatic.available(!xiaomi);automatic.checked(xiaomi||store.automatic());}
         if(refreshRow!=null){
             refreshRow.available(true);
             refreshRow.value(updateLabel(ui,data,weatherLoading,controller.errorMessage()));
@@ -263,7 +271,9 @@ final class WeatherSettingsSheet {
             if(serviceExpanded){
                 boolean meteoData=data!=null&&"openmeteo".equals(data.provider);
                 String information=data==null?"":tr("当前来源  ","Current source  ")+WeatherClient.providerName(data.provider)+"\n";
-                information+=tr("天气请求会向所选来源发送地点或坐标。","Weather requests send the location or coordinates to the selected service.");
+                information+="xiaomi".equals(selected)
+                    ?tr("小米天气由系统天气应用提供，使用系统当前城市。","Xiaomi Weather is provided by the system weather app for its current city.")
+                    :tr("天气请求会向所选来源发送地点或坐标。","Weather requests send the location or coordinates to the selected service.");
                 if("openmeteo".equals(selected)||("auto".equals(selected)&&store.meteoFallback())||meteoData)
                     information+="\n"+tr("Open-Meteo 提供模型估算。免费接口仅限非商业使用，有请求限额。","Open-Meteo provides model estimates. Free API access is for non-commercial use and has request limits.");
                 if(meteoData)information+="\n"+tr("天气数据由 Open-Meteo 提供，按 CC BY 4.0 使用。","Weather data by Open-Meteo, under CC BY 4.0.");
