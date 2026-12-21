@@ -10,8 +10,7 @@ import java.util.concurrent.*;
 /** Retained tools moved out of General without changing their stores or dialogs. */
 final class ToolsSettingsPanel extends ManagementPanel {
     private ScrollView scroll;
-    private DesktopSettingsRow filesRow,foldersRow,memoRow,remoteRow;
-    private MemoPanel memos;
+    private DesktopSettingsRow filesRow,foldersRow,remoteRow;
     private boolean destroyed;
     private final ExecutorService toolsWorker=Executors.newSingleThreadExecutor();
     private int scrollY;
@@ -27,20 +26,18 @@ final class ToolsSettingsPanel extends ManagementPanel {
         foldersRow.tail("arrow");
         foldersRow.setOnClickListener(v->new AppFolderSheets(activity,()->toolReturned("general-tool-folders")).manage());
         activity.addSetting(tools,foldersRow);refreshFolders();
-        memos=new MemoPanel(activity,()->memoRow.value(memos.unfinished()<0?activity.tr("读取失败","Unavailable"):memos.unfinished()+activity.tr(" 条未完成"," unfinished")),()->toolReturned("general-tool-memos"));
-        memoRow=activity.setting(activity.tr("备忘录","My notes"),"logs","general-tool-memos");memoRow.tail("arrow");memoRow.value(activity.tr("读取中","Loading"));memoRow.setOnClickListener(v->memos.show());activity.addSetting(tools,memoRow);
         remoteRow=activity.setting("Tailscale 组网","tools","component-tailscale");remoteRow.tail("arrow");remoteRow.value(OptionalComponentsUi.label(home.quiet.components.ComponentRepository.get(activity).state("tailscale")));remoteRow.setOnClickListener(v->OptionalComponentsUi.show(activity,"tailscale"));activity.addSetting(tools,remoteRow);
-        Collections.addAll(rows,filesRow,foldersRow,memoRow,remoteRow);activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
-        if(state!=null){scrollY=state.getInt("scroll");focusTag=state.getString("focus");}memos.restoreState(state);
+        Collections.addAll(rows,filesRow,foldersRow,remoteRow);activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
+        if(state!=null){scrollY=state.getInt("scroll");focusTag=state.getString("focus");}
     }
     private void remember(){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();scrollY=scroll.getScrollY();}
-    @Override protected void onResume(){super.onResume();home.quiet.components.ComponentRepository.get(activity).add(componentsChanged);PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);memos.refreshCount();refreshFiles();refreshFolders();scroll.post(()->{if(showing)scroll.scrollTo(0,scrollY);});}
+    @Override protected void onResume(){super.onResume();home.quiet.components.ComponentRepository.get(activity).add(componentsChanged);PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);refreshFiles();refreshFolders();scroll.post(()->{if(showing)scroll.scrollTo(0,scrollY);});}
     @Override protected void onPause(){home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);remember();super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;memos.destroy();toolsWorker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;toolsWorker.shutdown();super.onDestroy();}
     @Override void resetTabEntry(){focusTag=null;scrollY=0;}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=filesRow;target.requestFocus();}
     @Override public void handleBack(){if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
-    @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);memos.saveState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);}
     private void refreshFiles(){toolsWorker.execute(()->{int count=0;File directory=new File(activity.getFilesDir(),"received-files");if(directory.exists())try{count=new FileTransferStore(directory).list().size();}catch(IOException failure){count=-1;}final int result=count;activity.runOnUiThread(()->{if(!destroyed)filesRow.value(result<0?activity.tr("读取失败","Unavailable"):result+activity.tr(" 个文件"," files"));});});}
     private void refreshFolders(){
         AppFolderStore.State state=new AppFolderStore(activity).read();

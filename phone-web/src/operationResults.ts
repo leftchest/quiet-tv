@@ -9,7 +9,7 @@ const labels:Record<string,Record<string,string>>={
   quick:{quickControls:'保存快捷控制',reset:'恢复默认快捷控制',run:'发送电视操作'},buttons:{homeButtons:'保存首页按钮'},dock:{dockApps:'保存 Dock 应用',gridOrder:'保存应用顺序'},
   child:{rule:'保存儿童设置',restartSingle:'重新开始单次观看',grant:'追加使用时间',permission:'打开计时授权',quizNow:'发送答题请求'},quiz:{quizSettings:'保存答题设置',quizAppSettings:'保存答题设置',selectedCustomIds:'保存所选题目',question:'保存题目',deleteQuestion:'删除题目'},
   holiday:{enabled:'更新节日祝福',simple:'更新简洁效果',minute:'保存播放时间',builtin:'更新内置节日',save:'保存节日',delete:'删除节日',preview:'节日预览'},
-  memos:{save:'保存备忘录',remove:'删除备忘录',toggle:'更新备忘录'},files:{receive:'保存文件',remove:'删除文件',wallpaper:'应用壁纸',install:'安装应用',permission:'打开目录授权'},
+  files:{receive:'保存文件',remove:'删除文件',wallpaper:'应用壁纸',install:'安装应用',permission:'打开目录授权'},
   backup:{remove:'删除备份',create:'创建备份',export:'导出备份',prepareFromFile:'校验备份',admit:'导入备份',restore:'恢复备份',retry:'重新读取恢复记录'},
   weather:{refresh:'刷新天气',cityCode:'保存天气城市'},diagnostics:{recording:'记录诊断日志',export:'下载日志',exportInputs:'下载信号源诊断包'},management:{connect:'连接 ADB',disconnect:'断开 ADB',check:'检查 ADB 状态',developerSettings:'打开开发者选项'},
   power:{timer:'设置定时',standby:'电视待机',restart:'重启电视'},
@@ -21,7 +21,7 @@ const labels:Record<string,Record<string,string>>={
   update:{check:'检查更新',download:'下载安装包',install:'准备安装更新',cancelCheck:'取消更新检查',cancelDownload:'取消安装包下载',reconcile:'核对电视版本'},components:{start:'下载天气资源',downloadAndUse:'下载静态天气壁纸',cancel:'取消组件下载',uninstall:'卸载天气资源'}
 };
 export function operationLabel(domain:string,field:string,metadata:Metadata|null){return labels[domain]?.[field]||metadata?.fields[field]?.title||'保存设置';}
-export function quietResult(domain:string,field:string,value:Value){return domain==='icons'||domain==='uploads'||domain==='files'&&field==='browse'||domain==='memos'&&field==='toggle'||domain==='backup'&&field==='automatic'||domain==='quiz'&&field==='quizApp'||domain==='inputs'&&field==='setDefault'||domain==='child'&&field==='rule'&&['enabled','locked'].includes(String((value as Record<string,unknown>)?.field));}
+export function quietResult(domain:string,field:string,value:Value){return domain==='icons'||domain==='uploads'||domain==='files'&&field==='browse'||domain==='backup'&&field==='automatic'||domain==='quiz'&&field==='quizApp'||domain==='inputs'&&field==='setDefault'||domain==='child'&&field==='rule'&&['enabled','locked'].includes(String((value as Record<string,unknown>)?.field));}
 export function requiresTask(domain:string,field:string){return domain==='holiday'&&field==='preview'||domain==='inputs'&&field==='autoEnter'||domain==='desktopSwitch'||domain==='bootAds'||domain==='guard'&&['pause','restore'].includes(field)||domain==='apps'&&field!=='renameApp'||domain==='wallpaper'&&['dailyRefresh','dailySource'].includes(field)||domain==='weather'&&field==='refresh'||domain==='backup'&&['create','export','prepareFromFile','admit','remove'].includes(field)||domain==='diagnostics'&&['export','exportInputs'].includes(field)||domain==='files'&&['receive','wallpaper','install'].includes(field);}
 export function completedNotice(label:string,operation?:Record<string,unknown>,domain='',field=''):OperationNotice{
   const detail=typeof operation?.message==='string'?operation.message:undefined;

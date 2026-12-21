@@ -14,7 +14,6 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
     static final int REQUEST=7203;
     private HomeQuickControlView controls;
     private HomeButtonEditor buttons;
-    private MemoPanel memos;
     private FileToolsSheet files;
     private BootToolsSheet boot;
     private SourceToolsSheet sources;
@@ -57,7 +56,6 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if(!directBoot){controls=new HomeQuickControlView(this,unit,chinese(),this,this::execute);stage.addView(controls,controls.position());controls.restore(saved);}
         if(quickNavigation)createQuickHeader(saved);
         buttons=new HomeButtonEditor(this,PhoneSettingsSession.get(this)::configurationChanged,()->{if(!closing&&"buttons".equals(mode))finishButtons();});
-        memos=new MemoPanel(this,()->controls.memoCount(memos.unfinished()),()->{if(!closing){if(returnToInline())return;if("memoShortcut".equals(getIntent().getStringExtra("home-button"))){finish();return;}mode="control";controls.setVisibility(View.VISIBLE);controls.reload();controls.focus("memoShortcut");}});
         files=new FileToolsSheet(this,()->{if(!closing){if(returnToInline())return;if("transfer".equals(getIntent().getStringExtra("home-button"))||"usb".equals(getIntent().getStringExtra("home-button"))){setResult(RESULT_OK,new Intent().putExtra("focus-button",origin));finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload(origin);controls.focus(origin);}}});
         boot=new BootToolsSheet(this,()->{if(!closing){if(returnToInline())return;if("boot".equals(getIntent().getStringExtra("home-button"))){setResult(RESULT_OK,new Intent().putExtra("focus-button","boot"));finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload("boot");controls.focus("boot");}}});
         sources=new SourceToolsSheet(this,()->{if(!closing){if(returnToInline())return;String direct=getIntent().getStringExtra("home-button");if("source".equals(direct)||"watchTv".equals(direct)){setResult(RESULT_OK,"source".equals(direct)?new Intent().putExtra("focus-button","source"):new Intent());finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload("source");controls.focus("source");}}});
@@ -67,10 +65,9 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         else if(saved!=null&&saved.containsKey("boot-tools")){controls.setVisibility(View.GONE);mode="boot";boot.restore(saved);}
         else if(saved!=null&&saved.containsKey("file-tools")){controls.setVisibility(View.GONE);mode="files";files.restore(saved);}
         else if(saved!=null&&saved.getBoolean("home-button-open")){controls.setVisibility(View.GONE);buttons.restore(saved);}
-        else if(saved!=null&&saved.getBoolean("memos-open")){controls.setVisibility(View.GONE);memos.restoreState(saved);}
         else if("buttons".equals(mode)){controls.setVisibility(View.GONE);buttons.show(origin);}
         else if(directBoot){mode="boot";stage.post(()->{if(!closing&&!isFinishing()&&!UiCompat.destroyed(this))boot.show();});}
-        else{controls.reload();memos.refreshCount();if(getIntent().getBooleanExtra("inline-quick-origin",false))controls.setVisibility(View.GONE);if(saved==null){String first=origin;controls.post(()->{if(!first.isEmpty())execute(first);else if(!quickNavigation||!headerFocus)controls.focus(getIntent().getStringExtra("quick-focus"));});}}
+        else{controls.reload();if(getIntent().getBooleanExtra("inline-quick-origin",false))controls.setVisibility(View.GONE);if(saved==null){String first=origin;controls.post(()->{if(!first.isEmpty())execute(first);else if(!quickNavigation||!headerFocus)controls.focus(getIntent().getStringExtra("quick-focus"));});}}
     }
     private boolean returnToInline(){if(!getIntent().getBooleanExtra("inline-quick-origin",false))return false;finish();return true;}
     private void guardClosed(){
@@ -221,7 +218,6 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if(ShortcutFolder.bound(id)){setResult(RESULT_OK,new Intent().putExtra("home-action",id).putExtra("quick-origin",true));finish();return true;}
         if(QuickControlStore.range(id)){controls.beginRange(id);return false;}
         if("child".equals(id)||"apps".equals(id)||"clock".equals(id)||"weather".equals(id)){settings("child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:"weather".equals(id)?SettingsPages.WEATHER:SettingsPages.DESKTOP,id);return true;}
-        if("memoShortcut".equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="memos";memos.show();return true;}
         if("transfer".equals(id)||"usb".equals(id)){
             controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="files";
             if("usb".equals(id))files.showUsb(getIntent().getStringExtra("mounted-volume"));else files.show();
@@ -253,7 +249,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(files!=null)files.permissionResult(request);}
     @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(this).observeConfiguration(phoneChanged);refreshQuickHeader();ensureBackdrop();if(controls!=null)controls.resume();if(files!=null)files.resume();if(boot!=null)boot.resume();if(sources!=null)sources.resume();if(guard!=null)guard.resume();}
     @Override protected void onPause(){PhoneSettingsSession.get(this).forgetConfiguration(phoneChanged);if(controls!=null)controls.pause();if(files!=null)files.pause();if(boot!=null)boot.pause();if(sources!=null)sources.pause();if(guard!=null)guard.pause();super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("quick-navigation",quickNavigation);state.putBoolean("quick-header-focus",headerFocus);state.putInt("quick-header-index",headerIndex);state.putString("home-tool-mode",mode);state.putString("home-tool-origin",origin);buttons.saveState(state);memos.saveState(state);if(controls!=null)controls.save(state);files.save(state);boot.save(state);sources.save(state);guard.save(state);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("quick-navigation",quickNavigation);state.putBoolean("quick-header-focus",headerFocus);state.putInt("quick-header-index",headerIndex);state.putString("home-tool-mode",mode);state.putString("home-tool-origin",origin);buttons.saveState(state);if(controls!=null)controls.save(state);files.save(state);boot.save(state);sources.save(state);guard.save(state);}
     @Override public void handleBack(){if(controls!=null&&controls.cancelAdjustments())return;closeQuick();}
-    @Override protected void onDestroy(){closing=true;if(quickNavigation)HomeActivity.coverToolHeader(false);if(controls!=null)controls.destroy();if(buttons!=null)buttons.destroy();if(memos!=null)memos.destroy();if(files!=null)files.destroy();if(boot!=null)boot.destroy();if(sources!=null)sources.destroy();if(guard!=null)guard.destroy();worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){closing=true;if(quickNavigation)HomeActivity.coverToolHeader(false);if(controls!=null)controls.destroy();if(buttons!=null)buttons.destroy();if(files!=null)files.destroy();if(boot!=null)boot.destroy();if(sources!=null)sources.destroy();if(guard!=null)guard.destroy();worker.shutdown();super.onDestroy();}
 }

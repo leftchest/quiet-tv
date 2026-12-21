@@ -110,7 +110,7 @@ export function App(){
   const [initialHistory]=useState(()=>connectionRoute().size?undefined:readSettingsHistory());
   const [tab,setTab]=useState(childLink?childTab:initialHistory?.tab??0),[page,setPage]=useState('home'),[trail,setTrail]=useState<View[]>(initialHistory?.pages??[]),[text,setText]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[noticePersistent,setNoticePersistent]=useState(false),[slow,setSlow]=useState(false);
   const [desktopRefreshing,setDesktopRefreshing]=useState(false),[desktopPreviewVersion,setDesktopPreviewVersion]=useState(0);
-  const viewEpoch=useRef(0),memoDraftId=useRef(''),tabDirection=useRef(1),sheetDirection=useRef(1),content=useRef<HTMLFieldSetElement>(null),closeEpoch=useRef(-1);
+  const viewEpoch=useRef(0),tabDirection=useRef(1),sheetDirection=useRef(1),content=useRef<HTMLFieldSetElement>(null),closeEpoch=useRef(-1);
   const [closing,setClosing]=useState(false);
   const header=useRef<HTMLElement>(null),preview=useRef<HTMLElement>(null),footer=useRef<HTMLElement>(null),root=useRef<HTMLDivElement>(null),scroll=useRef<HTMLDivElement>(null),drafts=useRef<Record<string,string>>({});
   const forms=useRef<FormDrafts>(new Map()), textBaseline=useRef(new Map<string,string>()), pageHeading=useRef<HTMLHeadingElement>(null);
@@ -254,32 +254,27 @@ export function App(){
     setUpdateLink(false);directRoute(helpTab,[{kind:'update',title:'软件更新'}]);
   },[updateLink,metadata,client.status,view]);
   function televisionText(item:View){
-    if(item.kind==='memo-edit'){
-      return ((client.values().notes||[]) as {id:string;text:string}[]).find(note=>note.id===item.id)?.text||'';
-    }
     return String(client.value(item.id!)||'');
   }
   function clearText(item:View){
     const id=item.id!;
     delete drafts.current[id];
     textBaseline.current.delete(id);
-    if(memoDraftId.current===id)memoDraftId.current='';
   }
   function textEditor(item:View){
-    const memo=item.kind==='memo-edit',greeting=item.id==='greeting',id=item.id!;
-    const limit=memo?60:greeting?8:metadata?.fields[id]?.maxLength||80;
+    const greeting=item.id==='greeting',id=item.id!;
+    const limit=greeting?8:metadata?.fields[id]?.maxLength||80;
     const original=textBaseline.current.get(id),current=televisionText(item);
     const changed=original!==undefined&&original!==current,field=metadata?.fields[id];
-    const label=memo?'备忘录内容':item.title;
     return <form onSubmit={async event=>{
       event.preventDefault();
       if(!canWrite||changed||text.length>limit)return;
       const epoch=viewEpoch.current;
-      const saved=memo?await perform('memos','save',{id,text}):field&&await perform(field.domain,id,text);
+      const saved=field&&await perform(field.domain,id,text);
       if(saved){clearText(item);if(epoch===viewEpoch.current)back();}
     }}>
-      <label className="quiet-sr-only" htmlFor="edit-text">{label}</label>
-      <textarea id="edit-text" aria-describedby={greeting?'greeting-count':undefined} rows={memo?4:3} required={memo}
+      <label className="quiet-sr-only" htmlFor="edit-text">{item.title}</label>
+      <textarea id="edit-text" aria-describedby={greeting?'greeting-count':undefined} rows={3}
         maxLength={limit} value={text} onChange={event=>{setText(event.target.value);drafts.current[id]=event.target.value;}}/>
       {greeting&&<p id="greeting-count" className="character-count">{text.length}/{limit}</p>}
       {changed&&<div className="form-error" role="status">
@@ -316,7 +311,7 @@ export function App(){
       if(target?.kind==='child-time')setTimeDraft((forms.current.get('time:'+target.id) as ChildTimeDraft|undefined)??childTimeDraft(childTimeRule(childSchedule(target.id!))));
       if(target?.kind==='quiz-settings')setQuizDraftValue((forms.current.get('quiz:'+String(target.id||'')) as QuizDraft|undefined)??newQuizDraft(client,target.id));
       if(target?.kind==='quiz-questions')setQuizSelected((forms.current.get('quiz-selection') as string[]|undefined)??((client.values().selectedCustomIds||[]) as string[]));
-      if(target?.kind==='memo-edit'||target?.kind==='text'){
+      if(target?.kind==='text'){
         const baseline=televisionText(target),id=target.id!;
         if(drafts.current[id]===undefined)textBaseline.current.set(id,baseline);
         setText(drafts.current[id]??baseline);
@@ -452,7 +447,7 @@ export function App(){
     const wallpaperPicker=view?.kind==='choice'&&view.id==='wallMode';
     const context=feedbackKey(view&&(confirmViews.has(view.kind)||wallpaperPicker)?pageView:view);setBusy(true);setError('');setNotice('');setNoticePersistent(false);try{const result=await client.command(domain,field,value,undefined,announce);if(typeof result.operation?.taskId==='string')operationTasks.current[context]=[...(operationTasks.current[context]||[]),result.operation.taskId].slice(-16);
       const desktopPermission=domain==='guard'&&['accessibility','notification'].includes(field);
-      if(epoch===viewEpoch.current&&!desktopPermission&&result.operation?.state==='waitingTelevision'&&typeof result.operation.message==='string'){setNotice(result.operation.message);setNoticePersistent(true);}if(domain==='memos'&&field==='remove'){delete drafts.current[String(value)];if(memoDraftId.current===value)memoDraftId.current='';}if(client.status!=='ended')await client.refresh();return true;}catch(error){if(epoch===viewEpoch.current&&(error instanceof ApiError&&error.status<500||!client.problem))setError(error instanceof Error?error.message:'操作未确认');return false;}finally{performing.current=false;setBusy(false);}}
+      if(epoch===viewEpoch.current&&!desktopPermission&&result.operation?.state==='waitingTelevision'&&typeof result.operation.message==='string'){setNotice(result.operation.message);setNoticePersistent(true);}if(client.status!=='ended')await client.refresh();return true;}catch(error){if(epoch===viewEpoch.current&&(error instanceof ApiError&&error.status<500||!client.problem))setError(error instanceof Error?error.message:'操作未确认');return false;}finally{performing.current=false;setBusy(false);}}
   async function refreshDesktop(){if(desktopRefreshing)return;setDesktopRefreshing(true);setError('');try{await client.refresh();if(client.status==='connected'){clearResourceImages(client.base.href);setDesktopPreviewVersion(value=>value+1);feedback({kind:'success',title:'桌面配置已刷新'});}else feedback({kind:'error',title:'刷新失败',detail:client.problem||'请重新连接电视后重试'});}catch(error){const detail=error instanceof Error?error.message:'刷新未完成，请重试';setError(detail);feedback({kind:'error',title:'刷新失败',detail});}finally{setDesktopRefreshing(false);}}
   function syncFeedback(){
     if(view?.kind==='sync'||!reviewSync&&!reconnecting&&(!sync.saving||!slow))return null;
@@ -952,7 +947,7 @@ export function App(){
         <Row title="电视系统设置" icon="GearIcon" navigate onClick={()=>open({kind:'tool',title:'电视系统设置',id:'system-settings'})}/>
       </>}
     </Group></>;}
-  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
+  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){
     const automaticUpdate=client.frame?.domains.update?.automaticUpdate;
     return <><Group title="软件更新">
@@ -1046,8 +1041,7 @@ export function App(){
           {bytes>0?`清除缓存（${label}）`:'清除缓存'}
         </button></>;
       }
-      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy} section={view.keys?.[0]}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} newMemo={()=>{if(!memoDraftId.current)memoDraftId.current=newId();open({kind:'memo-edit',title:'新建备忘录',id:memoDraftId.current,message:''},true);}} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
-    case 'memo-edit':
+      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy} section={view.keys?.[0]}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
     case 'text':return textEditor(view);
     case 'desktop-fields':return <div className="desktop-background-controls">
       {controls((view.keys||[]).filter(key=>['rotation','daily'].includes(String(v.wallMode))||key!=='homeFade'&&key!=='secondFade'),true,{homeBlurMode:'模糊方式'})}

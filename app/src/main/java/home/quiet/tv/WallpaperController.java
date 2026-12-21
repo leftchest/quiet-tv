@@ -119,6 +119,8 @@ final class WallpaperController implements GlassStyle.Listener {
     private boolean commitPending,leaving,destroyed,restoreDesktopPending;
     private int rotationCommit;
     private long rotationVideoVersion=-1L,scheduledRotationVersion;
+    private long rotationDue,rotationRemaining=-1L;
+    private String timedMedia;
     private KeyFeedback.Popup rotationMenu;
     private WallpaperIntervalEditor rotationEditor;
     private TextView rotationOff;
@@ -169,13 +171,14 @@ final class WallpaperController implements GlassStyle.Listener {
     private final Runnable rotate=this::rotateWallpaper;
     private void rotateWallpaper(){
         long expected=scheduledRotationVersion;
+        main.removeCallbacks(rotate);
+        rotationDue=0;
         if(store.manualVersion()!=expected){schedule();return;}
         WallpaperCatalog state=store.snapshot();
         if(previewOnly||!active||temporaryMedia!=null||picker!=null||!state.rotating)return;
         long remain=interactionUntil-SystemClock.uptimeMillis();
         if(remain>0){
-            main.removeCallbacks(rotate);
-            main.postDelayed(rotate,remain+350);
+            postRotation(remain+350);
             return;
         }
         if(state.subset()){
@@ -1637,12 +1640,29 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     private void schedule(){
         main.removeCallbacks(rotate);
-        scheduledRotationVersion=store.manualVersion();
+        long version=store.manualVersion();
         WallpaperCatalog state=store.snapshot();
+        // Repeated configuration callbacks must not restart the countdown.
+        if(version!=scheduledRotationVersion||!state.current.equals(timedMedia)||!state.rotating){
+            rotationDue=0;rotationRemaining=-1;
+        }
+        scheduledRotationVersion=version;timedMedia=state.current;
         if(!active||previewOnly||temporaryMedia!=null||!state.rotating||picker!=null)return;
         if(state.dynamic()&&(!state.current.equals(playingVideo)||!video.ready()))return;
         if(state.playToEnd())return;
-        main.postDelayed(rotate,state.rotationSeconds*1000L);
+        if(rotationDue!=0)main.postAtTime(rotate,rotationDue);
+        else postRotation(rotationRemaining>=0?rotationRemaining:state.rotationSeconds*1000L);
+        rotationRemaining=-1;
+    }
+    private void postRotation(long delay){
+        main.removeCallbacks(rotate);
+        rotationDue=SystemClock.uptimeMillis()+delay;
+        main.postAtTime(rotate,rotationDue);
+    }
+    private void pauseRotation(){
+        main.removeCallbacks(rotate);
+        if(rotationDue!=0)rotationRemaining=Math.max(0,rotationDue-SystemClock.uptimeMillis());
+        rotationDue=0;
     }
     private void refreshManualSelection(){long revision=store.manualVersion();if(revision!=manualVersion){manualVersion=revision;failedMedia.clear();failedVideo="";}}
     void settingsChanged(){
@@ -1682,7 +1702,7 @@ final class WallpaperController implements GlassStyle.Listener {
         boolean entering=temporaryMedia==null;
         leaveStaticWeather();temporaryWeather=false;temporaryDayNight=true;temporaryMedia=TEMPORARY_OPAQUE;temporaryVolume=0;
         if(entering)appearance.fadeBrightness(100,rotationMillis);
-        updateDesktopEffects();main.removeCallbacks(rotate);daily.pause();video.setVolume(0);
+        updateDesktopEffects();pauseRotation();daily.pause();video.setVolume(0);
         if(video.visible())stopVideo(prepared);
         else if(prepared!=null)prepared.run();
     }
@@ -1697,7 +1717,7 @@ final class WallpaperController implements GlassStyle.Listener {
         boolean entering=temporaryMedia==null;
         temporaryWeather=weather;temporaryDayNight=dayNight;temporaryMedia=id;temporaryVolume=volume;
         if(entering)appearance.fadeBrightness(100,rotationMillis);
-        updateDesktopEffects();main.removeCallbacks(rotate);if(WallpaperCatalog.DAILY.equals(store.currentId()))daily.resume();else daily.pause();video.setVolume(0);
+        updateDesktopEffects();pauseRotation();if(WallpaperCatalog.DAILY.equals(store.currentId()))daily.resume();else daily.pause();video.setVolume(0);
         present(id,()->{updateVideoVolume();if(prepared!=null)prepared.run();},rotationMillis);
     }
     void restoreDesktop(Runnable prepared){
@@ -1777,7 +1797,7 @@ final class WallpaperController implements GlassStyle.Listener {
         }
     }
     // HOME can pause a still-visible Activity; hidden() stops playback when it actually leaves.
-    void pause(){if(store.weatherEnabled())saveWeatherCover();if(glassSurface!=null)glassSurface.suspend();setScreensaverDrift(false);video.setSound(false);video.setPaused(true);cancelPreview();recordVideoState("before_pause");active=false;pendingPreviewImage=null;pendingStaticImage=null;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}main.removeCallbacks(captureBackdrop);backdropQueued=false;if(gpu!=null)gpu.active(false);main.removeCallbacks(weatherTick);staticWeather.pause();fadePending=false;wallpaperBlur.active(false);appearance.stopBrightnessFade();appearance.finish();leaving=false;++request;cancelCover();pendingVideoStart=null;cancelVideoFade();clearVideoTransition();daily.pause();cancelCardPress();main.removeCallbacks(rotate);uploads.close();if(confirmation!=null)confirmation.dismiss();if(picker!=null)picker.dismiss();if(transition!=null)transition.end();}
+    void pause(){if(store.weatherEnabled())saveWeatherCover();if(glassSurface!=null)glassSurface.suspend();setScreensaverDrift(false);video.setSound(false);video.setPaused(true);cancelPreview();recordVideoState("before_pause");active=false;pendingPreviewImage=null;pendingStaticImage=null;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}main.removeCallbacks(captureBackdrop);backdropQueued=false;if(gpu!=null)gpu.active(false);main.removeCallbacks(weatherTick);staticWeather.pause();fadePending=false;wallpaperBlur.active(false);appearance.stopBrightnessFade();appearance.finish();leaving=false;++request;cancelCover();pendingVideoStart=null;cancelVideoFade();clearVideoTransition();daily.pause();cancelCardPress();pauseRotation();uploads.close();if(confirmation!=null)confirmation.dismiss();if(picker!=null)picker.dismiss();if(transition!=null)transition.end();}
     void hidden(){if(gpuShowing&&"weather".equals(gpuKind))showWeatherCover();hideGpu();stopVideo();}
     void destroy(){staticWeather.close();setScreensaverDrift(false);home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);glassStyle.forget(this);releaseDesktopGlass();cancelPreview();destroyed=true;pendingPreviewImage=null;pendingStaticImage=null;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}if(gpu!=null)gpu.destroy();appearance.stopBrightnessFade();appearance.finish();wallpaperBlur.destroy();finishStartupCover();++request;pendingVideoStart=null;cancelCover();cancelVideoFade();clearVideoTransition();video.destroy();restoredCover=null;daily.destroy();uploads.destroy();decoder.shutdownNow();thumbnailDecoder.shutdownNow();glassWorker.shutdownNow();main.removeCallbacksAndMessages(null);if(transition!=null){transition.cancel();transition.removeAllUpdateListeners();}current.setImageDrawable(null);incoming.setImageDrawable(null);weatherCover.setImageDrawable(null);weatherStill=null;if(phoneWeatherStill!=null){phoneWeatherStill.recycle();phoneWeatherStill=null;}currentBlur=null;incomingBlur=null;dockInvalidation=null;backdropInvalidation=null;posterSaved=null;liveBackdrop=null;thumbnails.evictAll();}
 
@@ -1909,7 +1929,7 @@ final class WallpaperController implements GlassStyle.Listener {
         showPicker();preview=id;dynamicTab=store.snapshot().find(id).video();refreshCards(id,true);
     }
     void showPicker(){
-        if(picker!=null||leaving)return;video.setPauseOnFocusLoss(false);stopVideo();main.removeCallbacks(rotate);preview=store.snapshot().current;dynamicTab=store.snapshot().dynamic();
+        if(picker!=null||leaving)return;video.setPauseOnFocusLoss(false);stopVideo();pauseRotation();preview=store.snapshot().current;dynamicTab=store.snapshot().dynamic();
         pickerVisibility.clear();for(int n=1;n<root.getChildCount();n++){View view=root.getChildAt(n);pickerVisibility.put(view,view.getVisibility());view.setVisibility(View.INVISIBLE);}
         picker=new androidx.activity.ComponentDialog(activity){@Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)focusPendingCard();else cancelCardPress();}
             @Override public boolean dispatchKeyEvent(KeyEvent key){return KeyFeedback.dispatch(getWindow().getDecorView(),key,()->super.dispatchKeyEvent(key));}};

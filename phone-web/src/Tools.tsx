@@ -6,7 +6,7 @@ import { type PhoneClient, type Value } from './api';
 import { EmptyState, Group, Icon, Row, SettingStatus, Switch, fileSize, type StatusTone } from './widgets';
 import { DiagnosticExport } from './DiagnosticExport';
 export type ToolView={kind:string;title:string;keys?:string[];id?:string;message?:string};
-type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>;newMemo:()=>void};
+type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>};
 type Entry={id:string;name:string;bytes:number;directory?:boolean;created?:number;kind?:string;version?:string;assets?:number;assetBytes?:number;configurationBytes?:number;archiveBytes?:number};
 type BackupCapture={phase:'idle'|'saving'|'saved'|'failed';message:string;wallpaper:boolean;recordId?:string};
 export function BackupSettingsStatus({client}:{client:PhoneClient}){
@@ -46,7 +46,7 @@ function backupDate(created:number|undefined,timeZone:string,full=false){
   }catch{return new Date(created).toLocaleString('zh-CN',{hour12:false});}
 }
 
-export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts,newMemo}:Props){
+export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts}:Props){
   const feedback=useOperationFeedback();
   const requestEpoch=useRef(0),draftKey=`${view.id||''}/${view.id==='input-test'?view.keys?.[0]||'':''}`;
   const v=client.values(),[query,setQuery]=useState(''),[places,setPlaces]=useState<{code:string;name:string;area:string}[]>(),[problem,setProblem]=useState('');
@@ -157,9 +157,6 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
     return <><Group>{controls(isApp?['boot','bootWakeEnabled']:['boot'])}</Group>{!isApp&&!v.watchTested&&<p className="section-note">HDMI 需先在信号源配置中确认画面和声音。</p>}</>;
   }
   if(view.id==='management')return <AdbManagement client={client} run={run} busy={busy}/>;
-  if(view.id==='memos'){const notes=(v.notes||[]) as {id:string;text:string;done:boolean}[];return <>{notes.length>0&&<Group>{notes.map(note=><div className="setting-row memo-row" key={note.id}><button className="icon-button" aria-label={note.done?'标记未完成':'标记完成'} disabled={busy} onClick={()=>void run('memos','toggle',note.id)}><Icon name={note.done?'CheckCircledIcon':'ClockIcon'}/></button><button className={`row-title ${note.done?'memo-done':''}`} onClick={()=>open({kind:'memo-edit',title:'编辑备忘录',id:note.id,message:note.text},true)}>{note.text}</button><button className="icon-button danger" aria-label="删除备忘录" onClick={()=>confirm('删除备忘录？','memos','remove',note.id,note.text)}><Icon name="TrashIcon"/></button></div>)}</Group>}{notes.length?<button className="primary-button" onClick={newMemo}>新建备忘录</button>
-      :<EmptyState icon="FileTextIcon" title="暂无备忘录"
-        action={<button type="button" className="secondary-button" onClick={newMemo}>新建备忘录</button>}/>}</>;}
   if(view.id==='backup'||view.id?.startsWith('backup-')){
     const timeZone=String(client.metadata?.timeZone||'UTC');
     const entries=[...((v.backups||[]) as Entry[])].sort((a,b)=>(b.created||0)-(a.created||0));

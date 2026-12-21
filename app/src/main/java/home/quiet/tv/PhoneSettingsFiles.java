@@ -174,13 +174,4 @@ final class PhoneSettingsFiles {
         if(!source.equals(nextSource)||id.isEmpty())nodes.clear();
         listing=new JSONArray();source=nextSource;folder="";parent="";folderId=id;browseStatus=status;
     }
-    MemoStore memos(){return new MemoStore(new File(context.getFilesDir(),"memos"));}
-    JSONObject notes()throws IOException{try{JSONArray out=new JSONArray();for(MemoStore.Note note:memos().list())out.put(new JSONObject().put("id",note.id).put("text",note.text).put("done",note.done));return new JSONObject().put("notes",out);}catch(JSONException e){throw new IOException(e);}}
-    void note(String field,Object value,PhoneSettingsServer.Active active)throws IOException{
-        if(!active.valid())throw new PhoneSettingsServer.Ended();
-        if(field.equals("save")&&value instanceof JSONObject){JSONObject note=(JSONObject)value;if(note.length()!=2||!(note.opt("id") instanceof String)||!(note.opt("text") instanceof String))throw new PhoneSettingsServer.BadInput();String id=note.optString("id"),text=note.optString("text").trim();if(!FileTransferPolicy.id(id)||text.isEmpty()||text.length()>MemoStore.MAX_TEXT)throw new PhoneSettingsServer.BadInput();memos().save(id,text);}
-        else if(field.equals("toggle")&&value instanceof String)memos().toggle((String)value);
-        else if(field.equals("remove")&&value instanceof String)memos().remove((String)value);
-        else throw new PhoneSettingsServer.BadInput();changed.run();
-    }
 }
