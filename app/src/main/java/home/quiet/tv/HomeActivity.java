@@ -151,12 +151,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private HomeHeaderView homeHeader;
     private volatile HomeQuickControlOverlay quickControls;
     private boolean quickControlsOpening,quickDesktopSwitching,quickSettingsOpening;
-    private boolean weatherLaunchCovered,weatherLaunchWallpaperReady,weatherLaunchDesktopReady;
-    private final Runnable weatherLaunchTimeout=()->{
-        if(!weatherLaunchCovered)return;
-        weatherLaunchWallpaperReady=true;
-        weatherLaunchDesktopReady=true;
-        revealWeatherLaunchIfReady();
+    private boolean launchCovered,launchWallpaperReady,launchContentReady;
+    private final Runnable launchTimeout=()->{
+        if(!launchCovered)return;
+        launchWallpaperReady=true;
+        launchContentReady=true;
+        revealDesktopLaunchIfReady();
     };
     private Bundle restoredQuickControls;
     private DesktopSettingsStore desktopSettings;
@@ -509,7 +509,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         });
         list.setLayoutManager(layout);
         root.addView(list,new FrameLayout.LayoutParams(px(960),-1,Gravity.CENTER_HORIZONTAL));
-        wallpapers.observeDesktopPresented(this::weatherWallpaperPrepared);
+        wallpapers.observeLaunchPrepared(this::launchBackgroundPrepared);
         list.setOnDragListener((view,event)->tileDrag!=null && event.getLocalState()==tileDrag && tileDrag.handle(event));
         list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             int height=Math.max(px(HOME_HEADER_HEIGHT),b-t);
@@ -772,13 +772,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         long desktopReadyAt=SystemClock.uptimeMillis();
         if(screensaver==null||!screensaver.showing()){
             wallpapers.resume();
-            if(wallpapers.weatherLaunchPending()){
-                weatherLaunchCovered=true;
-                weatherLaunchWallpaperReady=false;
-                weatherLaunchDesktopReady=ready;
+            if(wallpapers.desktopLaunchPending()){
+                launchCovered=true;
+                launchWallpaperReady=wallpapers.desktopLaunchPrepared();
+                launchContentReady=ready;
                 list.setVisibility(View.INVISIBLE);
-                main.removeCallbacks(weatherLaunchTimeout);
-                main.postDelayed(weatherLaunchTimeout,20_000);
+                main.removeCallbacks(launchTimeout);
+                main.postDelayed(launchTimeout,20_000);
+                revealDesktopLaunchIfReady();
             }
         }
         syncWallpaperWeatherDemand();weather.resume();screensaver.availabilityChanged();
@@ -807,17 +808,16 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
     }
 
-    private void weatherWallpaperPrepared(){
-        if(!weatherLaunchCovered)return;
-        weatherLaunchWallpaperReady=true;
-        revealWeatherLaunchIfReady();
+    private void launchBackgroundPrepared(){
+        launchWallpaperReady=true;
+        revealDesktopLaunchIfReady();
     }
 
-    private void revealWeatherLaunchIfReady(){
-        if(!weatherLaunchCovered||!weatherLaunchWallpaperReady||!weatherLaunchDesktopReady)return;
-        weatherLaunchCovered=false;
-        main.removeCallbacks(weatherLaunchTimeout);
-        wallpapers.revealWeatherLaunch();
+    private void revealDesktopLaunchIfReady(){
+        if(!launchCovered||!launchWallpaperReady||!launchContentReady)return;
+        launchCovered=false;
+        main.removeCallbacks(launchTimeout);
+        wallpapers.revealDesktopLaunch();
         list.setVisibility(View.VISIBLE);
         if(resumed)focusCurrent(false);
     }
@@ -1016,7 +1016,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     @Override protected void onDestroy(){
-        main.removeCallbacks(weatherLaunchTimeout);
+        main.removeCallbacks(launchTimeout);
         if(holiday!=null)holiday.close();
         clearLongBackState();
         legacyIconsDestroyed=true;
@@ -1348,8 +1348,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 pendingAppFocus="";keepAppActionPositionUntilRefresh=false;folderMoveFocus=false;
                 boolean first=!ready;dockPreviewReady=false;ready=true;
                 if(first){
-                    weatherLaunchDesktopReady=true;
-                    revealWeatherLaunchIfReady();
+                    launchContentReady=true;
+                    revealDesktopLaunchIfReady();
                 }
                 if(first){main.removeCallbacks(warmMenuGlass);warmMenuAttempts=0;main.postDelayed(warmMenuGlass,1200);}
                 appAdapter.notifyItemChanged(1);
@@ -1365,7 +1365,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 Log.i(TAG,"Loaded dock="+dock.size()+" apps="+apps.size());
             });
             } catch (RuntimeException e) {
-                main.post(()->{if(catalogSequence!=sequence)return;catalogRefresh.failed();if(!ready)dockPreviewReady=false;if(!ready){weatherLaunchDesktopReady=true;revealWeatherLaunchIfReady();}pendingAppFocus="";if(resumed&&ready)focusCurrent(false);Log.w(TAG,"App refresh failed; retaining current tiles",e);DiagnosticLog.error("app.catalog.failed",e);});
+                main.post(()->{if(catalogSequence!=sequence)return;catalogRefresh.failed();if(!ready)dockPreviewReady=false;if(!ready){launchContentReady=true;revealDesktopLaunchIfReady();}pendingAppFocus="";if(resumed&&ready)focusCurrent(false);Log.w(TAG,"App refresh failed; retaining current tiles",e);DiagnosticLog.error("app.catalog.failed",e);});
             }
         });
     }
