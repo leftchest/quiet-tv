@@ -28,8 +28,18 @@ final class AppArtwork {
         return load(context,info,allowCustom,null);
     }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom,String source){
-        if(allowCustom){Bitmap custom=custom(context,info.activityInfo.packageName);if(custom!=null)return custom;}
-        return original(context,info,width(context),source==null?sourceKey(context,info):source);
+        int outputWidth=width(context);
+        String artworkSource=source==null?sourceKey(context,info):source;
+        if(allowCustom){
+            String pkg=info.activityInfo.packageName;
+            java.io.File file=AppCoverStore.get(context).file(pkg);
+            if(file!=null){
+                Bitmap custom=AppArtworkCache.loadAnySize(context,"cover|"+outputWidth+"|"+artworkSource+"|"+file.getName(),
+                    ()->decodeCustom(context,file));
+                if(custom!=null)return custom;
+            }
+        }
+        return original(context,info,outputWidth,artworkSource);
     }
     static String artworkSource(String pkg,long updatedAt){return pkg+":"+updatedAt;}
     private static Bitmap original(Context context,ResolveInfo info,int outputWidth,String source){

@@ -1118,12 +1118,12 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 +(legacyIcons==null?"":":legacy-art:"+(legacyArtworkStarted?legacyIcons.signature():"stock_start")));
     }
 
-    private App buildApp(HomeAppCatalog.Entry entry,PackageManager pm,LegacyIconRecovery recovery,boolean allowLegacyArtwork,boolean grouped,Map<String,App> freshCache,Map<String,Long> updateTimes){
+    private App buildApp(HomeAppCatalog.Entry entry,PackageManager pm,LegacyIconRecovery recovery,boolean allowLegacyArtwork,boolean grouped,Map<String,App> freshCache){
         ResolveInfo info=entry.info;if(info==null)return null;
         String pkg=info.activityInfo.packageName;
         String key=new ComponentName(pkg,info.activityInfo.name).flattenToString();
-        Long stamp=updateTimes!=null?updateTimes.get(pkg):null;
-        if(stamp==null){
+        long stamp=entry.updatedAt;
+        if(stamp<0){
             try{stamp=pm.getPackageInfo(pkg,0).lastUpdateTime;}
             catch(PackageManager.NameNotFoundException e){return null;}
         }
@@ -1185,12 +1185,6 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             try {
             final long workerStarted=SystemClock.uptimeMillis();
             PackageManager pm=getPackageManager();
-            HashMap<String,Long> updateTimes=new HashMap<>();
-            try{
-                for(PackageInfo info:pm.getInstalledPackages(0)){
-                    if(info!=null&&info.packageName!=null)updateTimes.put(info.packageName,info.lastUpdateTime);
-                }
-            }catch(RuntimeException ignored){}
             AppFolderStore.State folders=new AppFolderStore(this).read();
             ArrayList<HomeAppCatalog.Entry> catalog=new HomeAppCatalog(this).load(folders.catalogPins(savedPinned));
             final List<String> pinned=HomeAppCatalog.pinnedIds(folders.project(catalog),savedPinned);
@@ -1214,7 +1208,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     }
                     HomeAppCatalog.Entry entry=entriesById.get(pkg);
                     if(entry==null)continue;
-                    App app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache,updateTimes);
+                    App app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache);
                     if(app!=null){prebuilt.put(pkg,app);previewDock.add(app);}
                 }
                 if(!previewDock.isEmpty()){
@@ -1242,7 +1236,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     App preview=prebuilt.get(entry.id);
                     if(preview!=null){built[position]=preview;continue;}
                     int index=position,grouped=folders.enabled&&folders.member(entry.id)!=null?1:0;
-                    tasks.add(artworkLoader.submit(()->{built[index]=buildApp(entry,pm,recovery,false,grouped!=0,freshCache,updateTimes);}));
+                    tasks.add(artworkLoader.submit(()->{built[index]=buildApp(entry,pm,recovery,false,grouped!=0,freshCache);}));
                 }
                 for(java.util.concurrent.Future<?> task:tasks)try{task.get();}
                 catch(java.util.concurrent.ExecutionException failed){
@@ -1256,7 +1250,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 for(HomeAppCatalog.Entry entry:catalog) {
                     if(entry.info==null)continue;
                     App app=prebuilt.get(entry.id);
-                    if(app==null)app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache,updateTimes);
+                    if(app==null)app=buildApp(entry,pm,recovery,allowLegacyArtwork,folders.enabled&&folders.member(entry.id)!=null,freshCache);
                     if(app!=null)found.add(app);
                 }
             }
@@ -1294,7 +1288,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }
             // Keep the complete saved order; visibility is projected only when drawing the grid.
             ArrayList<String> defaults=appIds(found);
-            ArrayList<String> gridOrder=new HomeOrderStore(this).order(defaults,updateTimes.isEmpty()?null:updateTimes.keySet());
+            ArrayList<String> gridOrder=new HomeOrderStore(this).order(defaults);
             final long preparedAt=SystemClock.uptimeMillis();
             main.post(()->{
                 if(UiCompat.destroyed(this)||catalogSequence!=sequence)return;
