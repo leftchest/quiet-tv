@@ -459,6 +459,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(ready && !homeReadyDrawn){homeReadyDrawn=true;QuietApplication.notifyHomeFirstDraw(this);scheduleHomeUpdate();scheduleUpdateReminder();scheduleFirstDesktopPrompt();finishHomeEvidence();checkBootApp();if(holiday!=null)holiday.check();}
         });
         setContentView(root);
+        getWindow().setBackgroundDrawable(null);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((before,after)->{
             if(before!=after&&longBackTracking&&!longBackFired)cancelLongBackWaiting();
         });
@@ -2562,9 +2563,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(quickControls!=null){quickControls.syncHeader();return;}
         View header=layout.findViewByPosition(0);
         if(row<0&&(header==null||header.getTop()!=0))return;
-        boolean visible=row<0;
-        for(TextView pill:pills){boolean focused=visible && visiblePills.indexOf(pill)==topColumn;if(pill.isActivated()!=focused){pill.setActivated(focused);SettingsFocusMotion.update(pill,focused);}if(!focused)pill.setPressed(false);}
-        homeHeader.controlVisibility();
+        TextView active=row<0&&header!=null&&header.getTop()==0&&topColumn>=0&&topColumn<visiblePills.size()?visiblePills.get(topColumn):null;
+        boolean changed=false;
+        for(TextView pill:pills){
+            boolean focused=pill==active;
+            if(pill.isActivated()!=focused){pill.setActivated(focused);SettingsFocusMotion.update(pill,focused);changed=true;}
+            if(!focused)pill.setPressed(false);
+        }
+        if(changed)homeHeader.controlVisibility();
     }
 
     private final int[] weatherBandLocation=new int[2],weatherRootLocation=new int[2];
