@@ -33,6 +33,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private static final String TEMPORARY_OPAQUE="__screensaver_opaque__";
     private final Activity activity;
     private final FrameLayout root,background;
+    private final View launchShade;
     private TopShelfBackdrop topShelfBackdrop;
     private final WallpaperStore store;
     private final DesktopSettingsStore desktopSettings;
@@ -110,6 +111,8 @@ final class WallpaperController implements GlassStyle.Listener {
     private float desktopProgress;
     private int desktopBrightness=100,desktopFade=1000;
     private boolean fadePending,desktopRevealed;
+    private boolean weatherLaunchWaiting,weatherLaunchPrepared,weatherLaunchChecked;
+    private Runnable desktopPresented;
     private volatile String playingVideo="";
     private String failedVideo="";
     private final Set<String> failedMedia=new HashSet<>();
@@ -220,6 +223,7 @@ final class WallpaperController implements GlassStyle.Listener {
         };
         background.setPivotX(0);background.setPivotY(0);
         root.addView(background,new FrameLayout.LayoutParams(-1,-1));
+        launchShade=new View(activity);launchShade.setBackgroundColor(Color.BLACK);launchShade.setVisibility(View.GONE);root.addView(launchShade,new FrameLayout.LayoutParams(-1,-1));
         // Compose video and cover in the same View frame; ready waits for the texture update.
         video=new VideoWallpaperPlayer(activity,background,true,previewOnly?"desktop_preview":"home");
         current=image();current.setBackgroundColor(Color.BLACK);incoming=image();incoming.setAlpha(0f);background.addView(current,new FrameLayout.LayoutParams(-1,-1));background.addView(incoming,new FrameLayout.LayoutParams(-1,-1));
@@ -260,6 +264,7 @@ final class WallpaperController implements GlassStyle.Listener {
                 @Override public void changed(boolean settled){staticWeatherFrame(settled);}
                 @Override public void failed(){
                     if(previewOnly&&!staticWeather.showing())previewFailed(tr("静态天气图片暂不可用","Weather image unavailable"));
+                    if(weatherLaunchWaiting){weatherUnderlay(false);weatherLaunchPresented();}
                 }
             });
         String id=store.snapshot().current;
@@ -287,7 +292,7 @@ final class WallpaperController implements GlassStyle.Listener {
         home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
     }
     private void createGpu(){
-        gpu=new WallpaperGpuView(activity,new WallpaperGpuView.Listener(){public void ready(){if(gpuRequested&&!destroyed){gpuShowing=true;gpu.displayView().setAlpha(1f);weatherCover.setVisibility(View.GONE);ambient.setVisibility(View.INVISIBLE);updateWeatherSound();updateWallpaperLayers();if(dockInvalidation!=null)notifyGlassViews();requestBackdrop();checkPreview();}}public void failed(String detail){gpuFailed();}});
+        gpu=new WallpaperGpuView(activity,new WallpaperGpuView.Listener(){public void ready(){if(gpuRequested&&!destroyed){gpuShowing=true;gpu.displayView().setAlpha(1f);weatherCover.setVisibility(View.GONE);ambient.setVisibility(View.INVISIBLE);updateWeatherSound();updateWallpaperLayers();if(dockInvalidation!=null)notifyGlassViews();requestBackdrop();checkPreview();weatherLaunchPresented();}}public void failed(String detail){gpuFailed();}});
         gpu.displayView().setAlpha(0f);gpu.displayView().setVisibility(View.GONE);background.addView(gpu.displayView(),background.indexOfChild(weatherCover)+1,new FrameLayout.LayoutParams(-1,-1));
     }
     private void componentChanged(){
@@ -431,6 +436,23 @@ final class WallpaperController implements GlassStyle.Listener {
         return temporaryMedia==null&&!(previewOnly?previewWeather:store.weatherEnabled())&&WallpaperCatalog.DAILY.equals(selectedId())&&WallpaperCatalog.DAILY.equals(shown)?store.displayedMovie(shownKey):null;
     }
     void observeBackdrop(Runnable invalidation){backdropInvalidation=invalidation;}
+    void observeDesktopPresented(Runnable listener){desktopPresented=listener;}
+
+    private void weatherLaunchPresented(){
+        if(!weatherLaunchWaiting||weatherLaunchPrepared)return;
+        weatherLaunchPrepared=true;
+        if(desktopPresented!=null)desktopPresented.run();
+    }
+
+    boolean weatherLaunchPending(){return weatherLaunchWaiting;}
+
+    void revealWeatherLaunch(){
+        if(!weatherLaunchWaiting)return;
+        weatherLaunchWaiting=false;
+        weatherLaunchPrepared=false;
+        launchShade.setVisibility(View.GONE);
+    }
+
     // Source commits mark one pending snapshot; reveal frames only flush it when stable.
     private void backdropReady(){backdropPending=true;flushBackdrop();}
     private void flushBackdrop(){if(destroyed||!backdropPending||appearance==null||!appearance.revealed()||incomingBlur!=null)return;backdropPending=false;if(backdropInvalidation!=null)backdropInvalidation.run();}
@@ -589,6 +611,7 @@ final class WallpaperController implements GlassStyle.Listener {
             if(fadePending){fadePending=false;desktopRevealed=true;}
             backdropReady();
             checkPreview();
+            weatherLaunchPresented();
         }
         if(dockInvalidation!=null)notifyGlassViews();
     }
@@ -751,6 +774,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(weatherAudio!=null)weatherAudio.stop();
         backdropRetries=0;
         if(gpu==null)return;gpu.active(false);gpu.displayView().setVisibility(View.GONE);gpu.displayView().setAlpha(0f);if(gpuShowing){gpuShowing=false;boolean plain=current.getDrawable()==null&&!video.ready()&&weatherCover.getVisibility()!=View.VISIBLE;ambient.setVisibility(plain?View.VISIBLE:View.INVISIBLE);}updateWallpaperLayers();
+        if(weatherLaunchWaiting&&!weatherUnderlayHidden&&(current.getDrawable()!=null||ambient.getVisibility()==View.VISIBLE))weatherLaunchPresented();
     }
     private void updateGpuBackground(){
         if(gpu==null||destroyed||ambient==null)return;
@@ -806,6 +830,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(!active||temporaryMedia!=null||picker!=null)return;
         if(fadePending){fadePending=false;desktopRevealed=true;appearance.fadeIn(STARTUP_FADE_MS);}
         else if(changed){desktopRevealed=true;appearance.fadeIn(desktopFade);}
+        if(weatherLaunchWaiting&&!weatherUnderlayHidden)weatherLaunchPresented();
     }
     String settingsWeatherKey(){
         if(!previewOnly||destroyed||!weatherSelected()||!store.weatherEnabled()||followWeatherDayNight()!=store.weatherDayNight())return null;
@@ -1680,6 +1705,11 @@ final class WallpaperController implements GlassStyle.Listener {
             if(DiagnosticProbe.allow("wallpaper.resume_retained",2000))DiagnosticProbe.observed("wallpaper.resume_retained","kind=fixed_static evidence=retained_drawable_not_panel");
         }else restoreSelected();
         main.removeCallbacks(weatherTick);weatherTick.run();if(video.ready()&&videoFade==null&&(current.getAlpha()>0f||hasVideoTransition()))revealVideo(videoRequest);if(liveBackdropVisible()){backdropRetries=0;requestBackdrop();if(dockInvalidation!=null&&(liveBackdrop==null||!liveBackdropKey.equals(backdropKey())))notifyGlassViews();}daily.resume();schedule();recordVideoState("resume");
+        if(!weatherLaunchChecked&&!previewOnly){
+            weatherLaunchChecked=true;
+            weatherLaunchWaiting=store.snapshot().weather;
+            if(weatherLaunchWaiting)launchShade.setVisibility(View.VISIBLE);
+        }
     }
     private boolean canRetainStaticOnResume(){
         if(previewOnly||fadePending||!desktopRevealed||restoreDesktopPending||temporaryMedia!=null||picker!=null
