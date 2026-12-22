@@ -53,7 +53,7 @@
     "src/SaverClock.tsx": "fc672ff4521480ec377a325330cfc467e4e978f3d29a90deaf46ac82818b0bba",
     "src/SourceSettings.tsx": "89a7fe0048e1a56104a947a5336a47890433452652550e3c28b177cf95e43345",
     "src/TaskResult.tsx": "e9cbc4d885d381af1814dc8b72955caed28f4893e0edcf6772a804eab917d84f",
-    "src/Tools.tsx": "161579b9fe80d4a2cf9d019db5c6ed3fe20b613d3ebddef985604c9259041c0c",
+    "src/Tools.tsx": "997d98a04bcf36f32824475b701ee59418e4a96623aa50209df60e107ae2ccf3",
     "src/TopShelfSupport.tsx": "589670181f46a708ae8b78baa0430d00d15ae315e09719689379af698f3b2249",
     "src/UpdateSettings.tsx": "9abdbd5f49ba148221001af73e24dd23855862cd1223bca6cf2b3fd71c70337b",
     "src/WallpaperUpload.tsx": "5685867240043c541e2e9a3b7c828ba1082cfa2cdf22745228c1f5a239f1ab80",
@@ -88,7 +88,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "976849f9b5832589d969daf189a1b378c2c8c4057bc2bab09859f8f711f2fd84",
+    "app.js": "f376ec7f3f523f71a563efcadf3e457598f3d4aa8eb75e7ba0ffc9b6fb7391c4",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",

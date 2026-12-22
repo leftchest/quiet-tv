@@ -124,8 +124,8 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       </div>
       <Group title="天气来源"><div className="weather-source-options" role="group" aria-label="天气来源">
         {[
-          ['auto','自动切换'],['qweather','和风天气'],['uapi','UAPI'],
-          ['openweather','OpenWeather'],['openmeteo','Open-Meteo'],['xiaomi','小米天气'],
+          ['auto','自动切换'],['xiaomi','小米天气'],['qweather','和风天气'],
+          ['uapi','UAPI'],['openweather','OpenWeather'],['openmeteo','Open-Meteo'],
         ].map(([id,title])=>{
           const automatic=id==='auto';
           const selected=id===v.provider;

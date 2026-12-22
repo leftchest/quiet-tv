@@ -30,7 +30,7 @@ final class WeatherSettingsSheet {
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
     private DesktopSettingsRow automatic,city,refreshRow,serviceRow;
-    private TextView status,autoSummary,serviceCopy,weatherAttribution;
+    private TextView status,autoSummary,serviceCopy;
     private String root="sources",error="",lastWeatherState;
     private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
     private View origin;
@@ -95,7 +95,7 @@ final class WeatherSettingsSheet {
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
-        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=weatherAttribution=null;
+        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=null;
         if(root.equals("location")){
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
@@ -105,9 +105,12 @@ final class WeatherSettingsSheet {
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
             city=row(group,tr("手动选择位置","Choose location manually"),"weather-sheet-city",this::showCity,false);
-            sheet.body.addView(ui.section(tr("来源与服务","Sources and services")));
+            TextView sourceTitle=ui.section(tr("来源与服务","Sources and services"));
+            ((LinearLayout.LayoutParams)sourceTitle.getLayoutParams()).setMargins(0,ui.px(12),0,ui.px(12));
+            sheet.body.addView(sourceTitle);
             LinearLayout sourcesGroup=ui.group();sheet.body.addView(sourcesGroup,new LinearLayout.LayoutParams(-1,-2));
             renderSources(sourcesGroup);
+            renderService(sheet.body);
             LinearLayout statusGroup=ui.group();sheet.body.addView(statusGroup,new LinearLayout.LayoutParams(-1,-2));
             refreshRow=row(statusGroup,tr("立即刷新","Refresh now"),"weather-sheet-refresh",this::refreshWeather,false);
             refreshRow.tail("");
@@ -115,8 +118,6 @@ final class WeatherSettingsSheet {
             status=copy("");
             androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
             statusGroup.addView(status);
-            weatherAttribution=copy("");
-            statusGroup.addView(weatherAttribution);
         }else{
             LinearLayout group=ui.group();
             LinearLayout.LayoutParams header=new LinearLayout.LayoutParams(-1,-2);
@@ -128,9 +129,8 @@ final class WeatherSettingsSheet {
             status=copy("");
             androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
             sheet.body.addView(status);
-            weatherAttribution=copy("");
-            sheet.body.addView(weatherAttribution);
             renderSources(sheet.body);
+            renderService(sheet.body);
         }
         refresh();
         sheet.body.post(()->{
@@ -144,7 +144,7 @@ final class WeatherSettingsSheet {
     private void renderSources(LinearLayout parent){
         int cardHeight=ui.px(51);
         parent.addView(sourceCard("auto"),new LinearLayout.LayoutParams(-1,cardHeight));
-        for(String[] pair:new String[][]{{"qweather","uapi"},{"openweather","openmeteo"}}){
+        for(String[] pair:new String[][]{{"xiaomi","qweather"},{"uapi","openweather"}}){
             LinearLayout line=ui.row();
             LinearLayout.LayoutParams rowLayout=new LinearLayout.LayoutParams(-1,cardHeight);
             rowLayout.topMargin=ui.px(8);
@@ -155,16 +155,23 @@ final class WeatherSettingsSheet {
                 line.addView(sourceCard(pair[i]),tileLayout);
             }
         }
-        LinearLayout.LayoutParams xiaomiLayout=new LinearLayout.LayoutParams(-1,cardHeight);
-        xiaomiLayout.topMargin=ui.px(8);
-        parent.addView(sourceCard("xiaomi"),xiaomiLayout);
-        serviceRow=row(parent,tr("服务说明","Service information"),"weather-sheet-service",()->{
+        LinearLayout.LayoutParams openMeteoLayout=new LinearLayout.LayoutParams(-1,cardHeight);
+        openMeteoLayout.topMargin=ui.px(8);
+        parent.addView(sourceCard("openmeteo"),openMeteoLayout);
+    }
+    private void renderService(LinearLayout parent){
+        LinearLayout serviceGroup=ui.group();
+        LinearLayout.LayoutParams serviceLayout=new LinearLayout.LayoutParams(-1,-2);
+        serviceLayout.topMargin=ui.px(8);
+        serviceLayout.bottomMargin=ui.px(8);
+        parent.addView(serviceGroup,serviceLayout);
+        serviceRow=row(serviceGroup,tr("服务说明","Service information"),"weather-sheet-service",()->{
             serviceExpanded=!serviceExpanded;
             refresh();
         },false);
         serviceCopy=copy("");
-        serviceCopy.setPadding(ui.px(12),0,ui.px(12),ui.px(6));
-        parent.addView(serviceCopy);
+        serviceCopy.setPadding(ui.px(12),ui.px(2),ui.px(12),0);
+        serviceGroup.addView(serviceCopy);
     }
     private LinearLayout sourceCard(String id){
         boolean auto=id.equals("auto");
@@ -252,11 +259,6 @@ final class WeatherSettingsSheet {
         if(refreshRow!=null){
             refreshRow.available(true);
             refreshRow.value(updateLabel(ui,data,weatherLoading,controller.errorMessage()));
-            String attribution=data!=null?data.attribution(ui.chinese()):"";
-            if(weatherAttribution!=null){
-                weatherAttribution.setText(attribution);
-                weatherAttribution.setVisibility(attribution.isEmpty()?View.GONE:View.VISIBLE);
-            }
         }
         String selected=store.provider();
         for(Map.Entry<String,LinearLayout> entry:providers.entrySet()){
@@ -277,6 +279,8 @@ final class WeatherSettingsSheet {
                 if("openmeteo".equals(selected)||("auto".equals(selected)&&store.meteoFallback())||meteoData)
                     information+="\n"+tr("Open-Meteo 提供模型估算。免费接口仅限非商业使用，有请求限额。","Open-Meteo provides model estimates. Free API access is for non-commercial use and has request limits.");
                 if(meteoData)information+="\n"+tr("天气数据由 Open-Meteo 提供，按 CC BY 4.0 使用。","Weather data by Open-Meteo, under CC BY 4.0.");
+                String attribution=data!=null?data.attribution(ui.chinese()):"";
+                if(!attribution.isEmpty())information+="\n"+attribution;
                 serviceCopy.setText(information);
             }
         }
