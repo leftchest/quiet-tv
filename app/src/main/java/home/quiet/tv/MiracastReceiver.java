@@ -1,14 +1,19 @@
 package home.quiet.tv;
 
 import android.content.ComponentName;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.net.wifi.p2p.WifiP2pInfo;
+import android.net.wifi.p2p.WifiP2pManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcel;
+import androidx.core.content.ContextCompat;
 import home.quiet.tv.core.QuietExecutors;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -25,8 +30,44 @@ final class MiracastReceiver {
     private static final String DESCRIPTOR="com.xiaomi.mitv.smartshare.castmanager.ICastManagerInterface";
     private static final int NOTIFY_SPECIAL_COMMAND=7;
     private static final long TIMEOUT_SECONDS=4;
+    private static final long RECONCILE_DELAY_MS=1500, RECONCILE_RETRY_MS=4000;
+    private static final int RECONCILE_MAX_ATTEMPTS=3;
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static final ExecutorService WORKER=QuietExecutors.backgroundSerial("quiet-miracast",15);
+    private static final Object INIT_LOCK=new Object();
+    private static Context APP;
+    private static boolean initialized, homeVisible, discoveryRunning, monitoring, connectionActive, p2pEnabled=true;
+    private static int autoAttempts;
+    private static boolean reconcileInFlight;
+    private static final Runnable RECONCILE=MiracastReceiver::reconcile;
+    private static final BroadcastReceiver P2P=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            String action=intent.getAction();
+            if(WifiP2pManager.WIFI_P2P_DISCOVERY_CHANGED_ACTION.equals(action)){
+                monitoring=true;
+                int state=intent.getIntExtra(WifiP2pManager.EXTRA_DISCOVERY_STATE,0);
+                if(state==WifiP2pManager.WIFI_P2P_DISCOVERY_STARTED){
+                    discoveryRunning=true;autoAttempts=0;
+                    MAIN.removeCallbacks(RECONCILE);
+                }else if(state==WifiP2pManager.WIFI_P2P_DISCOVERY_STOPPED){
+                    discoveryRunning=false;autoAttempts=0;
+                    scheduleReconcile();
+                }
+                return;
+            }
+            if(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(action)){
+                WifiP2pInfo info=intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_INFO);
+                connectionActive=info!=null&&info.groupFormed;
+                if(connectionActive)MAIN.removeCallbacks(RECONCILE);else{autoAttempts=0;scheduleReconcile();}
+                return;
+            }
+            if(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(action)){
+                int state=intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE,-1);
+                p2pEnabled=state==WifiP2pManager.WIFI_P2P_STATE_ENABLED;
+                if(p2pEnabled){autoAttempts=0;scheduleReconcile();}else MAIN.removeCallbacks(RECONCILE);
+            }
+        }
+    };
 
     interface Callback{void complete(boolean success,String message);}
     static final class Result{
@@ -35,6 +76,28 @@ final class MiracastReceiver {
     }
 
     private MiracastReceiver(){}
+
+    static void init(Context context){
+        Context app=context.getApplicationContext();
+        synchronized(INIT_LOCK){
+            if(initialized)return;
+            initialized=true;APP=app;
+        }
+        IntentFilter filter=new IntentFilter();
+        filter.addAction(WifiP2pManager.WIFI_P2P_DISCOVERY_CHANGED_ACTION);
+        filter.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
+        filter.addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION);
+        ContextCompat.registerReceiver(app,P2P,filter,ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    static void setHomeVisible(Context context,boolean visible){
+        init(context);
+        MAIN.post(()->{
+            homeVisible=visible;
+            if(visible&&enabled(context)){autoAttempts=0;scheduleReconcile();}
+            else if(!visible)MAIN.removeCallbacks(RECONCILE);
+        });
+    }
 
     static boolean enabled(Context context){
         return context.getSharedPreferences(PREFS,0).getBoolean(ENABLED,false);
@@ -46,6 +109,7 @@ final class MiracastReceiver {
     }
 
     static void restore(Context context){
+        init(context);
         if(enabled(context))setEnabledAsync(context,true,null);
     }
 
@@ -68,7 +132,17 @@ final class MiracastReceiver {
         Result result=command(context,enabled);
         if(!result.success)return result;
         boolean saved=preferences(context).edit().putBoolean(ENABLED,enabled).commit();
-        return saved?result:new Result(false,"无线镜像设置未保存");
+        if(!saved)return new Result(false,"无线镜像设置未保存");
+        MAIN.post(()->{
+            autoAttempts=0;
+            if(!enabled){
+                discoveryRunning=false;
+                MAIN.removeCallbacks(RECONCILE);
+            }else if(!monitoring){
+                discoveryRunning=true;
+            }
+        });
+        return result;
     }
 
     private static SharedPreferences preferences(Context context){
@@ -141,5 +215,29 @@ final class MiracastReceiver {
 
     private static void unbind(Context context,ServiceConnection connection){
         try{context.unbindService(connection);}catch(RuntimeException ignored){}
+    }
+
+    private static void scheduleReconcile(){
+        scheduleReconcile(RECONCILE_DELAY_MS);
+    }
+
+    private static void scheduleReconcile(long delay){
+        MAIN.removeCallbacks(RECONCILE);
+        if(APP==null||!homeVisible||connectionActive||!p2pEnabled||!enabled(APP))return;
+        MAIN.postDelayed(RECONCILE,delay);
+    }
+
+    private static void reconcile(){
+        Context context=APP;
+        if(context==null||!homeVisible||connectionActive||!p2pEnabled||!enabled(context))return;
+        if(monitoring&&discoveryRunning)return;
+        if(reconcileInFlight||autoAttempts>=RECONCILE_MAX_ATTEMPTS)return;
+        reconcileInFlight=true;
+        autoAttempts++;
+        setEnabledAsync(context,true,(success,failure)->{
+            reconcileInFlight=false;
+            if(success)autoAttempts=0;
+            else if(autoAttempts<RECONCILE_MAX_ATTEMPTS)scheduleReconcile(RECONCILE_RETRY_MS);
+        });
     }
 }

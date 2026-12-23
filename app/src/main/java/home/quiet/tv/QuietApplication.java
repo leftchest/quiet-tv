@@ -74,6 +74,7 @@ public class QuietApplication extends Application {
         QuietMemory.register(PREVIEW_TRIM);
         QuietMemory.register(SAVER_TRIM);
         QuietMemory.register(ICON_TRIM);
+        MiracastReceiver.init(this);
         if(HomeGuardState.unlocked(this)){
             DesktopBackups.initializeFast(this);
             HomeStartupWarmup.schedule(this);
@@ -81,8 +82,8 @@ public class QuietApplication extends Application {
         PowerTimerNotice timerNotice=new PowerTimerNotice(mainHandler);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks(){
             public void onActivityCreated(Activity activity,Bundle state){DiagnosticLog.info("page.create",activity.getClass().getSimpleName());if(HomeGuardState.unlocked(activity)){KeyFeedback.attach(activity.getWindow().getDecorView());DesktopBackups.redirect(activity);}}
-            public void onActivityResumed(Activity activity){if(DesktopBackups.resumed(activity))return;timerNotice.resume(activity);SettingsPageCapture.returned(activity);DiagnosticLog.info("page.resume",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(((HomeActivity)activity).desktopInitialized());}
-            public void onActivityPaused(Activity activity){timerNotice.pause(activity);DesktopBackups.paused(activity);DiagnosticLog.info("page.pause",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(false);}
+            public void onActivityResumed(Activity activity){if(activity instanceof HomeActivity)MiracastReceiver.setHomeVisible(activity,true);if(DesktopBackups.resumed(activity))return;timerNotice.resume(activity);SettingsPageCapture.returned(activity);DiagnosticLog.info("page.resume",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(((HomeActivity)activity).desktopInitialized());}
+            public void onActivityPaused(Activity activity){timerNotice.pause(activity);DesktopBackups.paused(activity);DiagnosticLog.info("page.pause",activity.getClass().getSimpleName());if(activity instanceof HomeActivity){HomeGuardService.homeResumed(false);MiracastReceiver.setHomeVisible(activity,false);}}
             public void onActivityStarted(Activity activity){}
             public void onActivityStopped(Activity activity){}
             public void onActivitySaveInstanceState(Activity activity,Bundle state){}
