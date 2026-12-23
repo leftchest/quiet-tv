@@ -25,7 +25,6 @@ final class DesktopSettingsStore {
         // Older builds shared one focus style; freeze the previous second-screen choice once.
         if(!preferences.contains(SECOND_APP_FOCUS_STYLE))preferences.edit().putString(SECOND_APP_FOCUS_STYLE,appFocusStyle()).apply();
         initializeKeySoundsDefault();
-        normalizeWeatherExclusive(app);
     }
     private void initializeKeySoundsDefault(){
         if(preferences.contains("key-sounds"))return;
@@ -51,24 +50,7 @@ final class DesktopSettingsStore {
     boolean showSeconds(){return preferences.getBoolean("show-seconds",false);}
     void showSeconds(boolean show)throws IOException{savePhoneValue("show-seconds",show);}
     boolean showLunarDate(){return preferences.getBoolean("show-lunar-date",false);}
-    void showLunarDate(boolean show)throws IOException{saveWeatherLunar(app,show?Boolean.FALSE:null,show);}
-    static void saveWeatherLunar(Context context,Boolean weatherValue,Boolean lunarValue)throws IOException{
-        SharedPreferences desktop=context.getSharedPreferences("desktop-settings",0),weather=context.getSharedPreferences("weather",0);
-        synchronized(MUTATIONS){
-            boolean hadWeather=weather.contains("enabled"),oldWeather=weather.getBoolean("enabled",true),hadLunar=desktop.contains("show-lunar-date"),oldLunar=desktop.getBoolean("show-lunar-date",false);
-            boolean weatherSaved=weatherValue==null||weather.edit().putBoolean("enabled",weatherValue).commit();
-            boolean lunarSaved=!weatherSaved||lunarValue==null||desktop.edit().putBoolean("show-lunar-date",lunarValue).commit();
-            if(!weatherSaved||!lunarSaved){
-                SharedPreferences.Editor weatherRollback=weather.edit();if(hadWeather)weatherRollback.putBoolean("enabled",oldWeather);else weatherRollback.remove("enabled");weatherRollback.commit();
-                SharedPreferences.Editor desktopRollback=desktop.edit();if(hadLunar)desktopRollback.putBoolean("show-lunar-date",oldLunar);else desktopRollback.remove("show-lunar-date");desktopRollback.commit();
-                throw new IOException("保存失败，请检查电视存储空间后重试");
-            }
-        }
-    }
-    static void normalizeWeatherExclusive(Context context){
-        SharedPreferences desktop=context.getSharedPreferences("desktop-settings",0),weather=context.getSharedPreferences("weather",0);
-        synchronized(MUTATIONS){if(desktop.getBoolean("show-lunar-date",false)&&weather.getBoolean("enabled",true))desktop.edit().putBoolean("show-lunar-date",false).apply();}
-    }
+    void showLunarDate(boolean show)throws IOException{savePhoneValue("show-lunar-date",show);}
     boolean showHomeQuote(){return showHomeQuote(WallpaperStore.get(app).dailyMovieSelected());}
     boolean showHomeQuote(boolean movieWallpaper){return preferences.getBoolean(DailyQuote.HOME,false)&&!showMovieInfo(movieWallpaper);}
     boolean weatherSound(){return preferences.getBoolean(WEATHER_SOUND,false);}

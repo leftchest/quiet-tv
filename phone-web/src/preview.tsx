@@ -127,8 +127,8 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
   const applicationTop=!v.homeApps?540:v.appNames==='top-left'&&selected.length?titleTop(geometry.focusedTop):geometry.top;
   const galleryOffset=Math.max(0,Math.min(56,applicationTop-280));
   const now=new Date(Date.now()+Number(client.metadata?.clockOffsetMs||0)),zone=client.metadata?.timeZone||'UTC';
-  let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');}catch{time='时间暂不可用';}
-  const lunar=!v.weatherEnabled&&v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
+  let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=`${now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric'})}  ${now.toLocaleDateString('zh-CN',{timeZone:zone,weekday:'long'})}`;const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');}catch{time='时间暂不可用';}
+  const lunar=v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
   const showWeather=!!v.weatherEnabled&&v.weatherPreviewAvailable!==false&&!!v.weatherCondition&&!!v.weatherTemperature;
     const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
   const forecast=showWeather?v.forecast as ForecastPair|undefined:undefined;
@@ -161,8 +161,7 @@ export function Preview({client,page,suspended=false,children}:{client:PhoneClie
           {(v.showGreeting||v.showAvatar)&&<span className="tv-greeting">{!!v.showAvatar&&!!v.avatar&&<ResourceImage src={client.resource(String(v.avatar))} alt="头像"/>}{!!v.showGreeting&&<span>{String(v.greeting||v.automaticGreeting||'')}</span>}</span>}
         </div>
         <div className="tv-time-row">{v.showTime&&<strong>{time}</strong>}{v.showTime&&(v.showDate||showWeather)&&<span className="tv-time-divider"/>}{(v.showDate||showWeather)&&<span className="tv-calendar">
-          {v.showDate&&<span className="tv-date">{date}</span>}
-          {v.showDate&&lunar&&<span className="tv-lunar-date">{lunar}</span>}
+          {v.showDate&&<span className="tv-date-row"><span className="tv-date">{date}</span>{lunar&&<span className="tv-lunar-date">{'\u00a0\u00a0'}{lunar}</span>}</span>}
           {showWeather&&<WeatherLine condition={String(v.weatherCondition)} temperature={String(v.weatherTemperature)} icon={String(v.weatherIcon||'')} tomorrow={tomorrow}/>}
         </span>}</div>
         {quote&&<Quote quote={quote}/>}

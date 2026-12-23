@@ -617,26 +617,29 @@ export function App(){
         {metadata?.fields.showTime?<>
           <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
-          {holidayEntry}
         </>:<>
           {metadata?.fields.showGreeting&&controls(['showGreeting'])}
           <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
             navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
-          {holidayEntry}
         </>}
-        {controls(['weatherEnabled'],false,undefined,{weatherEnabled:'开启会自动关闭农历'})}
-        {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-          navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         {metadata?.fields.showTime&&<>
           {controls(['showTime'])}
           {v.showTime&&controls(['showSeconds'].filter(key=>!!metadata.fields[key]))}
           {controls(['showDate'])}
-          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气'})}
-          <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
-            navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
+          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
+          {controls(['weatherEnabled'])}
+          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
         </>}
+        {!metadata?.fields.showTime&&<>
+          {controls(['weatherEnabled'])}
+          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
+        </>}
+        {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
+        {holidayEntry}
+        {metadata?.fields.showTime&&<Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
+          navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>}
       </Group>;
     }
     case 'apps':return <Group>

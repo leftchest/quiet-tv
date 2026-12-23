@@ -57,7 +57,8 @@
 .tv-time-divider { flex:none; width:.104167cqw; height:2.916667cqw; margin:0 1.666667cqw; background:#ffffff70; }
 .tv-calendar { display:flex; flex-direction:column; justify-content:center; min-width:0; gap:.208333cqw; }
 .tv-time-row .tv-calendar { flex:1 1 0; }
-.tv-lunar-date { font-size:1.25cqw; line-height:1.5; white-space:nowrap; }
+.tv-date-row { display:flex; align-items:baseline; min-width:0; white-space:nowrap; }
+.tv-lunar-date { font-size:1.458333cqw; line-height:1.5; letter-spacing:.08em; white-space:nowrap; }
 .tv-date { font-size:1.458333cqw; font-weight:500; letter-spacing:.08em; white-space:pre; }
 .tv-entries { position:absolute; top:6%; right:2.5%; display:flex; align-items:center; justify-content:flex-end; gap:1cqw; }
 .tv-entry { display:flex; align-items:center; justify-content:center; width:3.7cqw; height:3.7cqw; border-radius:50%; background:#0003; box-shadow:inset 0 0 0 .05cqw #ffffff4d; backdrop-filter:blur(1.2cqw); }
@@ -119,7 +120,7 @@
 .tv-empty-symbol { display:flex; align-items:center; justify-content:center; border-radius:50%; background:#ffffff0f; }.tv-empty-symbol>.glyph { width:40%; height:40%; filter:drop-shadow(var(--wallpaper-text-shadow)); }.tv-empty-title { line-height:1.2; white-space:nowrap; text-shadow:var(--wallpaper-text-shadow); }
 .gallery-layout .tv-information { top:13.888889%; left:21.979167%; width:56.041667%; align-items:center; gap:.833333cqw; }
 .gallery-layout .tv-intro,.gallery-layout .tv-time-row { display:contents; }
-.gallery-layout .tv-greeting { order:0; font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-time-row strong { order:1; font-size:8.229167cqw; line-height:8.958333cqw; }.gallery-layout .tv-calendar { flex:none; width:100%; order:2; align-items:center; }.gallery-layout .tv-lunar-date { font-size:1.354167cqw; }.gallery-layout .tv-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-weather-row { width:100%; justify-content:center; font-size:1.5625cqw; }.gallery-layout .tv-time-divider { display:none; }
+.gallery-layout .tv-greeting { order:0; font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-time-row strong { order:1; font-size:8.229167cqw; line-height:8.958333cqw; }.gallery-layout .tv-calendar { flex:none; width:100%; order:2; align-items:center; }.gallery-layout .tv-lunar-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-date { font-size:1.5625cqw; letter-spacing:.02em; }.gallery-layout .tv-weather-row { width:100%; justify-content:center; font-size:1.5625cqw; }.gallery-layout .tv-time-divider { display:none; }
 .tv-quote { max-width:40.625cqw; margin-top:1.875cqw; color:#fff; font-size:1.666667cqw; line-height:1.2; text-shadow:var(--wallpaper-text-shadow); }
 .tv-quote span { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .tv-quote small { display:block; margin-top:.416667cqw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#e0e0e0; font-size:1.145833cqw; }

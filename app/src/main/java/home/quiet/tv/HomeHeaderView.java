@@ -19,7 +19,7 @@ final class HomeHeaderView extends FrameLayout {
     final FrameLayout buttons;
     final ArrayList<TextView> pills=new ArrayList<>();
     final ArrayList<String> buttonIds=new ArrayList<>();
-    private final LinearLayout information,intro,greetingRow,dateColumn;
+    private final LinearLayout information,intro,greetingRow,dateRow,dateColumn;
     private final WeatherSummaryView weatherRow;
     private final TextView lunarDate;
     private final GreetingAvatarView avatar;
@@ -82,8 +82,11 @@ final class HomeHeaderView extends FrameLayout {
         if(Build.VERSION.SDK_INT>=26)clock.setFontVariationSettings("'wght' 500");
         if(Build.VERSION.SDK_INT>=21)clock.setFontFeatureSettings("tnum");
         date=text("",14,500,UiPalette.TEXT);UiCompat.letterSpacing(date,.08f);
-        lunarDate=text("",12,400,UiPalette.TEXT);dateColumn=new LinearLayout(context);dateColumn.setOrientation(LinearLayout.VERTICAL);dateColumn.setGravity(Gravity.CENTER_VERTICAL);
-        dateColumn.addView(date,new LinearLayout.LayoutParams(-1,px(22)));LinearLayout.LayoutParams lunarPosition=new LinearLayout.LayoutParams(-1,px(18));lunarPosition.topMargin=px(2);dateColumn.addView(lunarDate,lunarPosition);
+        lunarDate=text("",12,400,UiPalette.TEXT);dateRow=new LinearLayout(context);dateRow.setOrientation(LinearLayout.HORIZONTAL);dateRow.setGravity(Gravity.CENTER_VERTICAL);
+        dateColumn=new LinearLayout(context);dateColumn.setOrientation(LinearLayout.VERTICAL);dateColumn.setGravity(Gravity.CENTER_VERTICAL);
+        dateRow.addView(date,new LinearLayout.LayoutParams(-2,px(22)));
+        dateRow.addView(lunarDate,new LinearLayout.LayoutParams(-2,px(22)));
+        dateColumn.addView(dateRow,new LinearLayout.LayoutParams(-1,px(22)));
         LinearLayout.LayoutParams weatherPosition=new LinearLayout.LayoutParams(-1,px(18));weatherPosition.topMargin=px(2);dateColumn.addView(weatherRow,weatherPosition);
         divider=new View(context);divider.setBackgroundColor(0x70ffffff);
         buttons=new FrameLayout(context);buttons.setClipChildren(false);buttons.setClipToPadding(false);place(buttons,125.76f,35.52f,0,24);
@@ -235,20 +238,21 @@ final class HomeHeaderView extends FrameLayout {
         }
         information.setGravity((gallery?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.TOP);
         for(TextView v:new TextView[]{greeting,clock,date,lunarDate})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        dateRow.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
         clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
-        lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?13:12));
+        lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
         greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weatherRow.textSize(gallery?15:14);
-        UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);
+        UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);UiCompat.letterSpacing(lunarDate,gallery?.02f:.08f);
         FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)information.getLayoutParams();int width=px(gallery?538:510),left=px(gallery?211:CLASSIC_INFORMATION_LEFT);
         float galleryTop=galleryMovie?8+galleryOffset:settings.showTime()?75:97;
         if(galleryQuote)galleryTop=Math.min(galleryTop,Math.max(8,applicationAreaTop-258));
         int top=px(gallery?galleryTop:32);
         if(ip.width!=width||ip.leftMargin!=left||ip.topMargin!=top){ip.width=width;ip.leftMargin=left;ip.topMargin=top;information.setLayoutParams(ip);}
         boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherVisible=weatherAvailable&&weatherSelected;
-        boolean lunarVisible=showDate&&settings.showLunarDate()&&!weatherSelected&&lunarDate.length()>0;
+        boolean lunarVisible=showDate&&settings.showLunarDate()&&lunarDate.length()>0;
         weatherRow.show(weatherData,forecast);
-        greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clock.setVisibility(showTime?VISIBLE:GONE);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
+        greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clock.setVisibility(showTime?VISIBLE:GONE);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);dateRow.setVisibility(showDate?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
         avatar.show(settings.avatarEnabled()?avatars.existing(settings.avatarFile()):null,settings.avatarEnabled());
         boolean hasAvatar=avatar.getVisibility()==VISIBLE,hasGreeting=settings.greetingEnabled()||hasAvatar;
         LinearLayout.LayoutParams gp=(LinearLayout.LayoutParams)greeting.getLayoutParams();int gap=hasAvatar&&settings.greetingEnabled()?px(8):0;
@@ -337,7 +341,11 @@ final class HomeHeaderView extends FrameLayout {
         String day=now.get(Calendar.YEAR)+"-"+now.get(Calendar.MONTH)+"-"+now.get(Calendar.DAY_OF_MONTH)+":"+now.getTimeZone().getID();
         if(!day.equals(calendarDay)){calendarDay=day;date.setText(new SimpleDateFormat(chinese?"M月d日  EEEE":"EEEE, MMMM d",chinese?Locale.SIMPLIFIED_CHINESE:Locale.US).format(now.getTime()));}
         boolean hadLunar=lunarDate.length()>0;
-        if(settings.showLunarDate()&&!day.equals(lunarDay)){lunarDay=day;lunarDate.setText(LunarDate.format(now));}
+        if(settings.showLunarDate()&&!day.equals(lunarDay)){
+            lunarDay=day;
+            String lunar=LunarDate.screenText(now);
+            lunarDate.setText(lunar.isEmpty()?"":"  "+lunar);
+        }
         return hadLunar!=(lunarDate.length()>0);
     }
     private void updateTime(Calendar now){String value=(settings.showSeconds()?secondFormat:minuteFormat).format(now.getTime());if(!value.contentEquals(clock.getText()))clock.setText(value);}
