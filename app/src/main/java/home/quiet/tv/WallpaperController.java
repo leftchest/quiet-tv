@@ -96,7 +96,7 @@ final class WallpaperController implements GlassStyle.Listener {
     private Runnable pendingFocusVideo;
     private final ImageView current,incoming,videoTransition;
     private static final int VIDEO_DISSOLVE_MS=1100;
-    private static final int STARTUP_FADE_MS=10;
+    private static final int STARTUP_FADE_MS=1; // 非天气壁纸模式桌面真机冷启动淡入时间
     private Bitmap ownedVideoFrame;
     private final View pickerShade;
     private final WallpaperAmbientView ambient;

@@ -61,6 +61,8 @@ Ignore rules do not preserve paths removed by a Git update. After updating an ex
 3. 修改生产源码、资源或构建配置时执行构建、Lint 和配置校验；仅文档修改执行链接与差异检查。
 4. 在 PR 中说明问题、行为变化、范围及可复现的验证结果。构建、安装、哈希核对和真机功能验收分别报告。
 
+上游修复按[上游关系与同步记录](docs/UPSTREAM.md)逐项核对和移植，不整版合并上游，也不为整版合并保持额外兼容。
+
 远程 `main` 要求 PR、成功的 `Validate` 检查和解决全部讨论，统一 Squash merge；不绕过分支保护或强推。CI 检查提交文件中的文档链接、Python 语法、固件配置，并按修改范围构建和 Lint 主应用；不依赖本地测试目录，不连接电视或自动发布 APK。必需检查名称保持 `Validate`。
 
 首次贡献者的 Actions 可能需要维护者批准运行。按 [CODEOWNERS](.github/CODEOWNERS) 评审，保留 [Issue 模板](.github/ISSUE_TEMPLATE/) 与 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)。较大功能先在 [Discussions](https://github.com/BeatsAD/quiet-tv/discussions) 讨论；任务认领与反馈通过 [Issues](https://github.com/BeatsAD/quiet-tv/issues)。安全问题按 [SECURITY.md](SECURITY.md) 私密报告。
