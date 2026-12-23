@@ -105,7 +105,8 @@ final class PhoneSettingsGeneral {
         },active);
     }
     JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut()).put("developerSettingsAvailable",new SystemSettingsRouter(context).hasDirectDeveloperSettings())
-        .put("keepAdb",HomeGuardAdb.enabled(context)).put("keepAdbReady",HomeGuardAdb.ready(context)).put("keepAdbPermission",HomeGuardRecovery.writeAllowed(context)).put("keepAdbStatus",HomeGuardAdb.summary(context));}
+        .put("keepAdb",HomeGuardAdb.enabled(context)).put("keepAdbReady",HomeGuardAdb.ready(context)).put("keepAdbPermission",HomeGuardRecovery.writeAllowed(context)).put("keepAdbStatus",HomeGuardAdb.summary(context))
+        .put("mirror",MiracastReceiver.enabled(context)).put("mirrorAvailable",MiracastReceiver.supported(context));}
     JSONObject inputs()throws IOException{try{SourcePairing pairing=SourcePairing.get(context);JSONObject state=pairing.snapshot();return state.put("busy",pairing.blocksExternalInput()).put("owned",scope.equals(state.optString("owner"))).put("startupTarget",new BootAppStore(context).target());}catch(Exception e){throw new IOException("信号源状态无法读取",e);}}
     void closed(){SourcePairing pairing=SourcePairing.existing();if(pairing!=null&&scope.equals(pairing.owner()))pairing.cancel(scope,true);}
     JSONObject write(String domain,String field,Object value,PhoneSettingsServer.Active active)throws IOException{
@@ -134,7 +135,18 @@ final class PhoneSettingsGeneral {
                 if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
             }
             if(domain.equals("management")){
-                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings","keepAdb").contains(field))throw new IllegalArgumentException();
+                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings","keepAdb","mirror").contains(field))throw new IllegalArgumentException();
+                if(field.equals("mirror")){
+                    if(!active.valid())throw new PhoneSettingsServer.Ended();
+                    boolean enabled=!MiracastReceiver.enabled(context);
+                    if(enabled&&!MiracastReceiver.supported(context))throw new PhoneSettingsServer.Rejected("当前电视没有可用的安卓无线镜像服务");
+                    MiracastReceiver.Result result=MiracastReceiver.setEnabled(context,enabled);
+                    if(!active.valid())throw new PhoneSettingsServer.Ended();
+                    if(!result.success)throw new PhoneSettingsServer.Rejected(result.message.isEmpty()?"安卓无线镜像设置未生效":result.message);
+                    changed.run();
+                    try{return new JSONObject().put("message",enabled?"已开启安卓无线镜像":"已关闭安卓无线镜像");}
+                    catch(JSONException failure){throw new IOException(failure);}
+                }
                 if(field.equals("keepAdb")){
                     boolean enabled=!HomeGuardAdb.enabled(context);
                     if(enabled&&!HomeGuardRecovery.writeAllowed(context)){

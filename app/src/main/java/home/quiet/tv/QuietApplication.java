@@ -89,6 +89,7 @@ public class QuietApplication extends Application {
             public void onActivityDestroyed(Activity activity){}
         });
         startupWorker.execute(()->{
+            MiracastReceiver.restore(this);
             BluetoothDiagnostics.init(this);
             SystemDiagnosticTimeline.init(this);
             if(HomeGuardState.unlocked(this)){
