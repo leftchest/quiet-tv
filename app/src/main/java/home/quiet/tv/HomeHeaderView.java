@@ -87,7 +87,7 @@ final class HomeHeaderView extends FrameLayout {
         dateRow.addView(date,new LinearLayout.LayoutParams(-2,px(22)));
         dateRow.addView(lunarDate,new LinearLayout.LayoutParams(-2,px(22)));
         dateColumn.addView(dateRow,new LinearLayout.LayoutParams(-1,px(22)));
-        LinearLayout.LayoutParams weatherPosition=new LinearLayout.LayoutParams(-1,px(18));weatherPosition.topMargin=px(2);dateColumn.addView(weatherRow,weatherPosition);
+        LinearLayout.LayoutParams weatherPosition=new LinearLayout.LayoutParams(-2,px(18));weatherPosition.topMargin=px(2);dateColumn.addView(weatherRow,weatherPosition);
         divider=new View(context);divider.setBackgroundColor(0x70ffffff);
         buttons=new FrameLayout(context);buttons.setClipChildren(false);buttons.setClipToPadding(false);place(buttons,125.76f,35.52f,0,24);
         for(int i=0;i<4;i++){
@@ -239,6 +239,7 @@ final class HomeHeaderView extends FrameLayout {
         information.setGravity((gallery?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.TOP);
         for(TextView v:new TextView[]{greeting,clock,date,lunarDate})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         dateRow.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+        dateColumn.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
         clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
         lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
