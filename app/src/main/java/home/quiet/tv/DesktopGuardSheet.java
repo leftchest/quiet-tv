@@ -54,6 +54,7 @@ final class DesktopGuardSheet {
         switch(status){
             case "direct":
             case "running":
+            case "connected":
                 row.statusValue(label,"circle-check",UiPalette.STATUS_SUCCESS,0xff146c2e);break;
             case "working":
                 row.statusValue(label,"loader-circle",UiPalette.STATUS_PROGRESS,0xff005bb8);break;
@@ -227,8 +228,13 @@ final class DesktopGuardSheet {
             block(statuses,8,0);
             status(statuses,state.optJSONObject("systemDefault"));
             JSONArray overview=settings.optJSONArray("overview");
-            if(guard)status(statuses,overview.optJSONObject(1));
-            if(lock)status(statuses,overview.optJSONObject(2));
+            for(int i=0;overview!=null&&i<overview.length();i++){
+                JSONObject item=overview.optJSONObject(i);
+                if(item==null)continue;
+                String id=item.optString("id");
+                if(screen.equals(id)||guard&&("route".equals(id)||"tcl-startup".equals(id))
+                        ||quiet&&("common-home".equals(id)||"home-warning".equals(id)||"tcl-boot".equals(id)))status(statuses,item);
+            }
         }
         if(entry==null&&!awaitingSelection)return;
         LinearLayout group=ui.listGroup();block(group,12,0);
@@ -278,8 +284,9 @@ final class DesktopGuardSheet {
         if(setup.optBoolean("replacesRecorded"))
             originalRow.description("将替换旧记录  "+setup.optString("recordedLabel"));
         if(canAuto&&(!allowed||!bound||needUsage)){
-            row(group,working?"正在配置守护权限":"自动开启守护权限","使用已授权权限","guard-auto-authorize",
+            DesktopSettingsRow authorize=row(group,working?"正在配置守护权限":"自动开启守护权限","使用已授权权限","guard-auto-authorize",
                     ()->execute("setup-guard-authorize",revision),available);
+            if(!setup.optString("startupHint").isEmpty())authorize.description(setup.optString("startupHint"));
         }
         DesktopSettingsRow accessibility=row(group,allowed?"无障碍":"开启无障碍权限","",
                 "guard-accessibility",setup.optBoolean("accessibilitySettings")?()->permission("accessibility"):null,available);

@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 /** Process-independent cache for generated app cards. Every read returns an owned bitmap. */
 final class AppArtworkCache {
     private static final String DIRECTORY="app-artwork";
-    private static final int POLICY_VERSION=4;
+    private static final int POLICY_VERSION=5;
     private static final int MAX_FILES=192;
     private static final AtomicInteger WRITES=new AtomicInteger();
     private static final Comparator<File> OLDEST_FIRST=(left,right)->Long.compare(left.lastModified(),right.lastModified());

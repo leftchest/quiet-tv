@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat;
 public class AppManagementActivity extends ManagementUi {
     static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
     static final float FILTER_TAB_LABEL_INSET=9;
+    static final int FILTER_TAB_HEIGHT=33;
     static final String OPEN_DESKTOP_GUARD="open-desktop-guard";
 
     private final ManagementPanel[] panels=new ManagementPanel[SettingsPages.COUNT];

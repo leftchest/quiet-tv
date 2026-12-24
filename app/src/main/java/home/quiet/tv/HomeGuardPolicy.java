@@ -15,6 +15,8 @@ final class HomeGuardPolicy {
     static final long INPUT_TRANSITION_MS=8000;
     static final long USAGE_POLL_MS=1000, USAGE_LOOKBACK_MS=10000;
     static final long BOOT_RECHECK_FIRST_MS=30000, BOOT_RECHECK_SECOND_MS=45000, DEAF_CHECK_MS=20000;
+    static final long COVER_CHECK_MS=GoogleHomeGuard.CHECK_MS;
+    static final long COVER_RETRY_MS=450;
     // Empty before any observation, null after a window event without an identity.
     private String window="";
     private long arrived,usageTakenAt=Long.MIN_VALUE;
@@ -87,7 +89,26 @@ final class HomeGuardPolicy {
     static boolean bootRecheck(long uptime){return uptime>=0 && uptime<BOOT_WINDOW_MS;}
     static boolean recheckTarget(String selected,String front,long at,long now){return recheckTarget(Collections.singleton(selected),front,at,now);}
     static boolean recheckTarget(Collection<String> selected,String front,long at,long now){
-        return !front.isEmpty() && !selected.isEmpty() && selected.contains(front) && at>0 && now>=at && now-at<=BOOT_WINDOW_MS;
+        return recheckTarget(selected,front,at,now,0);
+    }
+    static boolean recheckTarget(Collection<String> selected,String front,long at,long now,long wakeAt){
+        return recheckTarget(selected,front,at,now,wakeAt,false);
+    }
+    static boolean recheckTarget(Collection<String> selected,String front,long at,long now,long wakeAt,boolean matchPackage){
+        return at>=wakeAt && !front.isEmpty() && !selected.isEmpty() && matchesComponent(selected,front,matchPackage)
+                && at>0 && now>=at && now-at<=BOOT_WINDOW_MS;
+    }
+    static Collection<String> companionEventHomes(String selected){
+        if("com.ktcp.launcher/com.ktcp.launcher.activity.LauncherMainActivity".equals(canonicalComponent(selected)))
+            return Collections.singletonList("com.ktcp.launcher/com.ktcp.launcher.activity.LauncherHomeActivity");
+        return Collections.emptyList();
+    }
+    static boolean coveredDuringHandover(long requestedUptime,long requestedWall,long observedUptime,long observedWall){
+        if(observedUptime>=0 && requestedUptime>0)return observedUptime>requestedUptime;
+        return requestedWall>0 && observedWall>requestedWall;
+    }
+    static boolean currentUsage(long at,long wakeAt,long lastActivityAt){
+        return at>=wakeAt && at>=lastActivityAt;
     }
     static boolean countRevival(boolean interactive,long uptime,boolean alreadyNoted,long sinceUpdate){return interactive && uptime>=120000 && !alreadyNoted && (sinceUpdate<0 || sinceUpdate>=120000);}
     static boolean vendorHome(String category){
@@ -95,9 +116,25 @@ final class HomeGuardPolicy {
             || "android.intent.category.HOME.CC_MAIN".equals(category)
             || "smartdevice.intent.category.LITE_HOME".equals(category);
     }
-    static boolean excludedHome(String pkg){
+    // Keep the stored rule format readable across upgrades. Apply newer exclusions at runtime.
+    static boolean invalidObservationPackage(String pkg){
         return java.util.Arrays.asList("com.tcl.tv","com.xiaomi.mitv.tvplayer","com.skyworth.tv","com.hisilicon.tvui",
                 "com.stv.appdaemon","com.letv.lekids","com.cvte.factory.at").contains(pkg);
+    }
+    static boolean excludedHome(String pkg){
+        return invalidObservationPackage(pkg) || java.util.Arrays.asList("com.hisense.uifac","com.telink.lt",
+                "com.android.settings","com.android.tv.settings","com.android.provision","com.jmgo.tv",
+                "com.jmgo.fallbackhome",HomeTakeoverPlan.SETUP).contains(pkg);
+    }
+    static boolean retainFirmwareHome(String pkg,int sdk,String product,String device,String display,String fingerprint){
+        if("com.xgimi.home".equals(pkg))return "XGIMI/Product_dapeng/horse_popular:14/UQ1A.240105.004.A1/v6.15.62:user/test-keys".equals(fingerprint);
+        return (HomeTakeoverPlan.GOOGLE.equals(pkg) || HomeTakeoverPlan.SETUP.equals(pkg)) && sdk==34
+            && ("G10_4K_US_NF".equals(product) || "G10_4K_US_NF".equals(device))
+            && (display+" "+fingerprint).matches(".*\\bUTT2\\.250416\\.001[ /]+AU12\\b.*");
+    }
+    static boolean placeholder(String pkg,String cls){
+        return "android".equals(pkg) || excludedHome(pkg) || cls.endsWith("FallbackHome")
+            || cls.endsWith("RecoveryActivity") || cls.endsWith("ResolverActivity");
     }
     static boolean matches(String selected,String pkg,String cls){return matches(Collections.singleton(selected),pkg,cls);}
     static boolean matches(Collection<String> selected,String pkg,String cls){
@@ -111,7 +148,13 @@ final class HomeGuardPolicy {
         return false;
     }
     static boolean matches(Collection<String> selected,String pkg,String cls,boolean matchPackage){
-        return matchPackage?matchesPackage(selected,pkg):matches(selected,pkg,cls);
+        return matchPackage && !HomeTakeoverPlan.GOOGLE.equals(pkg)?matchesPackage(selected,pkg):matches(selected,pkg,cls);
+    }
+    static boolean matchesComponent(Collection<String> selected,String component,boolean matchPackage){
+        if(selected.isEmpty() || component==null || component.isEmpty())return false;
+        int slash=component.indexOf('/');
+        if(slash<=0 || slash>=component.length()-1)return selected.contains(component);
+        return matches(selected,component.substring(0,slash),component.substring(slash+1),matchPackage);
     }
     static boolean migrateAuto(boolean present,boolean enabled,String status){
         if(!present || enabled)return true;
@@ -119,15 +162,20 @@ final class HomeGuardPolicy {
             || status.startsWith("启动被系统拒绝") || status.startsWith("原主页或适用条件已变化")
             || status.startsWith("检测到独立中转助手");
     }
+    private static String canonicalComponent(String entry){
+        if(entry==null||entry.isEmpty())return "";
+        String[] parts=entry.split("/",2);
+        return parts.length==2 && parts[1].startsWith(".")?parts[0]+"/"+parts[0]+parts[1]:entry;
+    }
     static String services(String current,String own,boolean include){
+        String canonicalOwn=canonicalComponent(own);
         LinkedHashSet<String> entries=new LinkedHashSet<>();
         if(current!=null)for(String entry:current.split(":")){
             if(entry.isEmpty() || "null".equals(entry))continue;
-            String[] parts=entry.split("/",2);
-            String canonical=parts.length==2 && parts[1].startsWith(".")?parts[0]+"/"+parts[0]+parts[1]:entry;
-            if(!own.equals(canonical))entries.add(entry);
+            String canonical=canonicalComponent(entry);
+            if(!canonicalOwn.equals(canonical))entries.add(entry);
         }
-        if(include)entries.add(own);
+        if(include && !canonicalOwn.isEmpty())entries.add(canonicalOwn);
         StringBuilder joined=new StringBuilder();for(String entry:entries){if(joined.length()>0)joined.append(':');joined.append(entry);}return joined.toString();
     }
     boolean observe(String selected,String pkg,String cls,long now){return observe(Collections.singleton(selected),pkg,cls,now);}
@@ -159,14 +207,17 @@ final class HomeGuardPolicy {
         consumed=true;return true;
     }
     private boolean selectedWindow(Collection<String> selected,boolean matchPackage){
-        if(!matchPackage)return selected.contains(window);
+        if(!matchPackage || GoogleHomeGuard.selected(window))return selected.contains(window);
         int slash=window.indexOf('/');
         return slash>0 && matchesPackage(selected,window.substring(0,slash));
     }
     // Wall-clock timestamps from UsageEvents are separate from accessibility's uptime.
     boolean consumeUsage(String selected,String pkg,String cls,long at,long now){return consumeUsage(Collections.singleton(selected),pkg,cls,at,now);}
     boolean consumeUsage(Collection<String> selected,String pkg,String cls,long at,long now){
-        if(at<=usageTakenAt || now<at || now-at>USAGE_LOOKBACK_MS || !matches(selected,pkg,cls))return false;
+        return consumeUsage(selected,pkg,cls,at,now,false);
+    }
+    boolean consumeUsage(Collection<String> selected,String pkg,String cls,long at,long now,boolean matchPackage){
+        if(at<=usageTakenAt || now<at || now-at>USAGE_LOOKBACK_MS || !matches(selected,pkg,cls,matchPackage))return false;
         usageTakenAt=at;return true;
     }
     void ignoreUsageThrough(long now){usageTakenAt=Math.max(usageTakenAt,now);}
@@ -175,7 +226,10 @@ final class HomeGuardPolicy {
     // A second boot check may answer a previously consumed home window, but never another app.
     boolean bootRecheck(String selected,boolean allowUnknown){return bootRecheck(Collections.singleton(selected),allowUnknown);}
     boolean bootRecheck(Collection<String> selected,boolean allowUnknown){
-        return !incompleteWindow() && (window.isEmpty()?allowUnknown:selected.contains(window));
+        return bootRecheck(selected,allowUnknown,false);
+    }
+    boolean bootRecheck(Collection<String> selected,boolean allowUnknown,boolean matchPackage){
+        return !incompleteWindow() && (window.isEmpty()?allowUnknown:selectedWindow(selected,matchPackage));
     }
     void confirmed(){unknownUsed=true;}
     void invalidateWindow(){window=null;arrived=0;consumed=false;}

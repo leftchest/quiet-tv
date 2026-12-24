@@ -718,7 +718,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void managementPageSelected(int page){
         managementPage=page;
-        for(int i:MANAGEMENT_ORDER){managementTabs[i].setSelected(i==SettingsPages.section(page));if(unifiedSettings())managementTabs[i].setTypeface(navigationTypeface(managementTabs[i].isSelected()));}
+        for(int i:MANAGEMENT_ORDER){managementTabs[i].setSelected(i==SettingsPages.section(page));}
         for(int i=0;i<header.getChildCount();i++)header.getChildAt(i).setNextFocusDownId(managementTab().getId());
     }
     ImageView icon(android.graphics.drawable.Drawable art,int size){ImageView image=new SurfaceCorners.Image(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,0,size*.24f));UiCompat.clipOutline(image);image.setImageDrawable(art);image.setLayoutParams(new LinearLayout.LayoutParams(px(size),px(size)));return image;}

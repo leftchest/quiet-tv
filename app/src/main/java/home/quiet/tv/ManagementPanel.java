@@ -43,6 +43,18 @@ abstract class ManagementPanel extends ContextWrapper {
         }
     }
     View managementEntryFocus(){return null;}
+    SettingsTabBar.Tab filterTab(SettingsTabBar tabs,String name,String tag,Runnable select){
+        SettingsTabBar.Tab tab=activity.settingsTab(tabs,name,select);
+        tab.setId(androidx.core.view.ViewCompat.generateViewId());
+        tab.setTag(tag);
+        tab.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);
+        int inset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
+        tab.setPadding(inset,0,inset,0);
+        tab.reserveLabelWidth(activity.navigationTypeface(false),activity.navigationTypeface(true));
+        tab.underlineSelection();
+        activity.marginAdd(tabs,tab,-2,AppManagementActivity.FILTER_TAB_HEIGHT,tabs.getChildCount()==0?0:12);
+        return tab;
+    }
     void focusManagementContent(){}
     void managementConnected(){}
     void activityResult(int request,int result,Intent data){}
