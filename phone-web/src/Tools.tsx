@@ -293,7 +293,3 @@ export function WeatherSettings({client,open}:Pick<Props,'client'|'open'>){
       navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},false)}/>
   </>;
 }
-
-export function WeatherSummary({client}:{client:PhoneClient}){
-  const v=client.values();return <div className="weather-background-summary" role="status"><strong>{String(v.locatedCity||v.city||'当前城市')}  {String(v.weatherSceneLabel||'天气待更新')}</strong><span>{String(v.weatherBackgroundState||'天气状态待核对')}  {String(v.weatherPeriod||'昼夜状态待核对')}</span></div>;
-}

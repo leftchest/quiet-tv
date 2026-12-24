@@ -69,7 +69,7 @@ public final class ComponentRepository {
     private String indexUrl(String id){return id.equals("weather")?WEATHER_INDEX:INDEX;}
     private long minimumRevision(String id){return preferences.getLong(id+".revision",WEATHER_STATIC.equals(id)?0:preferences.getLong("revision",0));}
     public static boolean isWeather(String id){return "weather".equals(id)||WEATHER_STATIC.equals(id);}
-    public synchronized void refresh(){for(String id:new String[]{"weather","tailscale"}){if(refreshing.contains(id)||refreshed.contains(id)||!reason(id).isEmpty())continue;refreshing.add(id);worker.execute(()->{try{ComponentManifest found=ComponentManifest.verify(fetchIndex(id,transfer(id,null)),key(),minimumRevision(id));synchronized(this){catalogs.put(id,found);}}catch(IOException e){State s=states.get(id);if(s.state.equals("missing"))s.message=e.getMessage();}finally{synchronized(this){refreshing.remove(id);refreshed.add(id);}notifyChanged();}});}}
+    public synchronized void refresh(){for(String id:new String[]{"weather",WEATHER_STATIC,"tailscale"}){if(refreshing.contains(id)||refreshed.contains(id)||!reason(id).isEmpty())continue;refreshing.add(id);worker.execute(()->{try{ComponentManifest found=ComponentManifest.verify(fetchIndex(id,transfer(id,null)),key(),minimumRevision(id));synchronized(this){catalogs.put(id,found);}}catch(IOException e){State s=states.get(id);if(s.state.equals("missing"))s.message=e.getMessage();}finally{synchronized(this){refreshing.remove(id);refreshed.add(id);}notifyChanged();}});}}
     private void notifyChanged(){main.post(()->{for(Listener listener:listeners)listener.changed();});}
     public String reason(String id){
         if(!isWeather(id)&&!id.equals("tailscale"))return "不支持的组件";

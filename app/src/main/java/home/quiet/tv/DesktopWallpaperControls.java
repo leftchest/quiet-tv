@@ -36,12 +36,12 @@ final class DesktopWallpaperControls {
     private static final String[] SOURCES={IMAGE,VIDEO,WallpaperCatalog.BING,WallpaperCatalog.MICROSOFT,WallpaperCatalog.MOVIE,WEATHER};
     private final Map<String,Button> buttons=new LinkedHashMap<>();
     private LinearLayout options;
-    private DisplayAppearanceChoice qualityChoice;
-    private DesktopSettingsRow choose,changeMedia,rotationRow,dayNight,weatherSound,dailyDetails,movieInfo,sharedWeather,sound,volume,component,staticComponent,intervalRow,rotateAll;
+    private DisplayAppearanceChoice weatherModeChoice,qualityChoice;
+    private DesktopSettingsRow choose,changeMedia,rotationRow,dayNight,weatherSound,dailyDetails,movieInfo,sharedWeather,sound,volume,intervalRow,rotateAll;
     private boolean componentsListening;
     private final ComponentRepository.Listener componentsChanged=this::refreshComponent;
-    private TextView rotationNote,lowNote,summary,summaryDetail;
-    private LinearLayout weatherSummary,soundNotice;
+    private TextView rotationNote,lowNote;
+    private LinearLayout soundNotice;
     private WallpaperIntervalEditor intervalEditor;
     private ManagementUi.Sheet details;
     private TextView dailyStatus,dailySource,dailyTitle,dailyMetadata,dailyAttribution;
@@ -54,7 +54,7 @@ final class DesktopWallpaperControls {
     private static final String SAVE_STATUS_PREFS="daily-save-status";
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private String error="";
-    private boolean expanded,libraryOpen,libraryFromMedia,manageWeather,intervalOpen,busy,destroyed;
+    private boolean expanded,libraryOpen,libraryFromMedia,intervalOpen,busy,destroyed;
     private String savedStatusKey="",savedLibraryId="",savedGalleryLocator="";
     private boolean savedLibrary,savedGallery;
     private int generation;
@@ -169,7 +169,29 @@ final class DesktopWallpaperControls {
         group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
         dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
         movieInfo=row(tr("显示影片信息","Show movie information"),"wall-movie-info",()->saveHomeContent(DesktopSettingsStore.MOVIE_INFO,!movieInfo.checked()));
-        weatherSummary=ui.row();weatherSummary.setGravity(Gravity.CENTER_VERTICAL);weatherSummary.setPadding(ui.px(13.44f),ui.px(10.56f),ui.px(13.44f),ui.px(10.56f));ImageView weatherIcon=new ImageView(ui);weatherIcon.setImageDrawable(new QuickControlIcon("cloud-sun"));LinearLayout.LayoutParams iconPosition=new LinearLayout.LayoutParams(ui.px(18),ui.px(18));iconPosition.rightMargin=ui.px(9.6f);weatherSummary.addView(weatherIcon,iconPosition);LinearLayout weatherCopy=ui.column();summary=ui.label("",14);QuickControlPreviewView.type(summary,19.2f,26.88f,ui.unit,UiPalette.TEXT);QuickControlPreviewView.weight(summary,500);weatherCopy.addView(summary);summaryDetail=ui.muted("",10);QuickControlPreviewView.type(summaryDetail,13.056f,20.8896f,ui.unit,UiPalette.SECONDARY);LinearLayout.LayoutParams detailPosition=new LinearLayout.LayoutParams(-1,-2);detailPosition.topMargin=ui.px(2.4f);weatherCopy.addView(summaryDetail,detailPosition);weatherSummary.addView(weatherCopy,new LinearLayout.LayoutParams(0,-2,1));group.addView(weatherSummary);
+        weatherModeChoice=new DisplayAppearanceChoice(ui,"wall-weather-mode",tr("天气壁纸模式","Weather wallpaper mode"),
+                new String[]{"weather",WEATHER_STATIC},new String[]{tr("动态天气","Dynamic weather"),tr("静态天气","Static weather")},
+                new DisplayAppearanceChoice.Access(){
+                    public String read(){
+                        boolean dynamic=WallpaperGpuSupport.available(ui),stat=ComponentRepository.get(ui).reason(WEATHER_STATIC).isEmpty();
+                        if(!dynamic&&stat)return WEATHER_STATIC;
+                        if(dynamic&&!stat)return "weather";
+                        return store.preferStaticWeather()?WEATHER_STATIC:"weather";
+                    }
+                    public void save(String value)throws IOException{
+                        boolean staticMode=WEATHER_STATIC.equals(value);
+                        if(!staticMode&&!WallpaperGpuSupport.available(ui))
+                            throw new IOException(tr("此设备不支持动态天气壁纸","Dynamic weather wallpaper is unavailable on this device"));
+                        if(staticMode&&!ComponentRepository.get(ui).reason(WEATHER_STATIC).isEmpty())
+                            throw new IOException(tr("此设备不支持静态天气壁纸","Static weather wallpaper is unavailable on this device"));
+                        if(store.weatherEnabled()&&WeatherWallpaperMode.available(ui,value))store.applyWeatherComponent(value);
+                        else store.preferStaticWeather(staticMode);
+                        scene();ui.refreshBackdrop();PhoneSettingsSession.get(ui).configurationChanged();
+                        if(!WeatherWallpaperMode.available(ui,value))DesktopMedia.show(ui,value,false,()->applyWeatherDownload(value));
+                    }
+                },false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired)
+                .solidSelection().twoColumns().immediateSwitch().errors(this::error);
+        group.addView(weatherModeChoice,1,new LinearLayout.LayoutParams(-1,-2));
         qualityChoice=new DisplayAppearanceChoice(ui,"wall-weather-quality",tr("天气画质上限","Weather quality limit"),
                 WeatherPerformance.MODES,ui.chinese()?WeatherPerformance.LABELS:new String[]{"Auto","Smooth","Standard","HD","Ultra HD"},
                 new DisplayAppearanceChoice.Access(){
@@ -200,14 +222,6 @@ final class DesktopWallpaperControls {
         rotateAll=row(tr("自动轮换","Rotate"),"wall-rotate-all",this::rotateAll);
         lowNote=note(tr("此设备不支持天气动态效果，保留静态背景","Weather effects are unavailable on this device. Static backgrounds remain available."));group.addView(lowNote);
         for(DesktopSettingsRow arrow:new DesktopSettingsRow[]{choose,sharedWeather,dailyDetails})arrow.getLayoutParams().height=ui.px(44.72f);
-        if(WallpaperGpuSupport.available(ui)){
-            component=row(OptionalComponentsUi.title(ui,"weather"),"wall-weather-component",()->ui.componentSettings("weather"));
-            component.tail("arrow");
-        }
-        if(ComponentRepository.get(ui).reason(WEATHER_STATIC).isEmpty()){
-            staticComponent=row(OptionalComponentsUi.title(ui,WEATHER_STATIC),"wall-static-weather-component",()->ui.componentSettings(WEATHER_STATIC));
-            staticComponent.tail("arrow");
-        }
         group.addView(media.library);
         refresh();
     }
@@ -221,7 +235,7 @@ final class DesktopWallpaperControls {
     private boolean sourceAvailable(WallpaperCatalog state,String key){
         Button button=buttons.get(key);
         if(button==null||!button.isEnabled())return false;
-        if(WEATHER.equals(key))return WeatherWallpaperMode.ready(ui);
+        if(WEATHER.equals(key))return WeatherWallpaperMode.supported(ui);
         return !local(key)||!localSourceItem(state,key).isEmpty();
     }
     private void applySource(String key){
@@ -232,6 +246,7 @@ final class DesktopWallpaperControls {
             if(!id.isEmpty())applyFixed(id);
         }else if(WEATHER.equals(key)){
             if(WeatherWallpaperMode.ready(ui))applyWeather(state.weatherDayNight);
+            else showWeatherDownload();
         }else if(!store.dailyPending().isEmpty()){
             error(tr("正在获取壁纸，请稍候","Getting wallpaper. Please wait"));
         }else switchSource(key);
@@ -283,7 +298,6 @@ final class DesktopWallpaperControls {
     private void selectSource(String key){
         clearError();
         libraryFromMedia=false;
-        manageWeather=false;
         intervalOpen=false;
         libraryOpen=local(key);
         if(libraryOpen){
@@ -295,7 +309,7 @@ final class DesktopWallpaperControls {
         WallpaperCatalog state=store.snapshot();
         if(WEATHER.equals(key)){
             if(!WeatherWallpaperMode.ready(ui)){
-                manageWeather=expanded;refresh();scene();OptionalComponentsUi.missing(ui);
+                showWeatherDownload();
             }else if(!state.weather)applyWeather(state.weatherDayNight);
             else{refresh();dayNight.requestFocusFromTouch();}
         }else if(key.equals(sourceOf(state))){
@@ -358,13 +372,12 @@ final class DesktopWallpaperControls {
         }else dailyDetails.value("");
         media.visible(expanded&&libraryOpen);
         allState(state);
-        boolean components=settings&&(weather||manageWeather);
+        boolean weatherStyle=WEATHER.equals(key);
         String selected=weather?WeatherWallpaperMode.selected(ui):"";
-        if(component!=null)component.setVisibility(components?View.VISIBLE:View.GONE);
-        if(staticComponent!=null)staticComponent.setVisibility(components?View.VISIBLE:View.GONE);
-        if(components)componentLabels(selected);
+        weatherModeChoice.refreshConfirmed();weatherModeChoice.available(!busy);
         qualityChoice.refreshConfirmed();qualityChoice.available(!busy);
-        for(View v:new View[]{weatherSummary,qualityChoice,dayNight,sharedWeather})v.setVisibility(weather?View.VISIBLE:View.GONE);
+        weatherModeChoice.setVisibility(weatherStyle?View.VISIBLE:View.GONE);
+        for(View v:new View[]{qualityChoice,dayNight,sharedWeather})v.setVisibility(weather?View.VISIBLE:View.GONE);
         weatherSound.setVisibility("weather".equals(selected)?View.VISIBLE:View.GONE);
         weatherSound.checked(desktop.weatherSound());
         soundNotice.setVisibility("weather".equals(selected)&&desktop.weatherSound()?View.VISIBLE:View.GONE);
@@ -374,7 +387,6 @@ final class DesktopWallpaperControls {
             String weatherPlace=weatherStore.automatic()||"xiaomi".equals(weatherStore.provider())?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city();
             String weatherSource=weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider());
             sharedWeather.value(weatherPlace.isEmpty()?weatherSource:weatherPlace+"  "+weatherSource);
-            weatherSummary(data,state.weatherDayNight);
         }
         lowNote.setVisibility(WallpaperGpuSupport.available(ui)?View.GONE:View.VISIBLE);
         if(!rotating)intervalOpen=false;
@@ -487,6 +499,19 @@ final class DesktopWallpaperControls {
         clearError();refresh();scene();
         PhoneSettingsSession.get(ui).configurationChanged();
     }
+    private void showWeatherDownload(){
+        String id=WeatherWallpaperMode.styleDownloadId(ui);
+        refresh();scene();
+        DesktopMedia.show(ui,id,false,()->applyWeatherDownload(id));
+    }
+    private void applyWeatherDownload(String id){
+        try{
+            store.applyWeatherComponent(id);
+            changed();ui.refreshBackdrop();
+            String title=weatherTitle();
+            ui.success(tr(title+"已应用",title+" applied"));
+        }catch(IOException failure){refresh();error(failure.getMessage());}
+    }
     private void switchSource(String key){
         busy=true;int request=++generation;
         daily.apply(key,(success,message)->{
@@ -546,11 +571,6 @@ final class DesktopWallpaperControls {
             refresh();
             scene();
         }catch(IOException failure){error(failure.getMessage());}
-    }
-    private String cityTitle(){String value=new WeatherStore(ui).city();return value.isEmpty()?tr("当前城市","Current city"):value;}
-    private void weatherSummary(WeatherData data,boolean followDayNight){
-        boolean usable=data!=null&&data.usable(System.currentTimeMillis());String key=(data==null?"cloudy":WeatherWallpaperScene.key(data));WeatherIllumination light=WeatherIllumination.at(System.currentTimeMillis(),data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,followDayNight);
-        summary.setText((data==null?cityTitle():data.city)+"  "+WeatherWallpaperScene.name(key,ui.chinese()));android.net.ConnectivityManager manager=(android.net.ConnectivityManager)ui.getApplicationContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();String state=!usable?(WeatherWallpaperMode.staticReady(ui)?tr("暂用多云图景，等待天气更新","Using cloudy scenery until weather updates"):tr("天气可用后恢复动态背景","Weather wallpaper resumes when data is available")):network==null||!network.isConnected()?tr("天气更新暂停，沿用上次天气","Updates paused; using the previous weather"):tr("跟随当前城市天气","Follows the current city's weather");String period=!followDayNight?tr("白天效果","Daytime effect"):light.period(ui.chinese());summaryDetail.setText(state+"  "+period);
     }
     private void details(){
         if(details!=null)return;details=ui.new Sheet(tr("当前图片详情","Current image details"));ManagementUi.Sheet current=details;
@@ -811,10 +831,11 @@ final class DesktopWallpaperControls {
     boolean contains(View view){while(view!=null){if(view==group)return true;view=view.getParent() instanceof View?(View)view.getParent():null;}return false;}
     boolean expanded(){return expanded;}
     void collapse(){
-        expanded=false;libraryOpen=false;libraryFromMedia=false;manageWeather=false;intervalOpen=false;
-        qualityChoice.cancel(false);clearError();refresh();scene();
+        expanded=false;libraryOpen=false;libraryFromMedia=false;intervalOpen=false;
+        weatherModeChoice.cancel(false);qualityChoice.cancel(false);clearError();refresh();scene();
     }
     boolean back(){
+        if(weatherModeChoice.back())return true;
         if(qualityChoice.back())return true;
         if(intervalOpen){intervalOpen=false;refresh();intervalRow.requestFocusFromTouch();return true;}
         if(libraryOpen){
@@ -844,30 +865,22 @@ final class DesktopWallpaperControls {
     private void refreshComponent(){
         if(destroyed)return;
         if(choose!=null&&(WEATHER.equals(sourceOf(store.snapshot()))||store.weatherEnabled())){refresh();scene();}
-        else componentLabels("");
-    }
-    private void componentLabels(String selected){
-        ComponentRepository repository=ComponentRepository.get(ui);
-        if(component!=null)component.value(OptionalComponentsUi.weatherLabel(ui,repository.state("weather"),"weather".equals(selected)));
-        if(staticComponent!=null)staticComponent.value(OptionalComponentsUi.weatherLabel(ui,repository.state(WEATHER_STATIC),WEATHER_STATIC.equals(selected)));
     }
     void focusComponent(String id){
-        clearError();expanded=true;manageWeather=true;libraryOpen=false;libraryFromMedia=false;refresh();
-        DesktopSettingsRow row=WEATHER_STATIC.equals(id)?staticComponent:component;
-        if(row!=null&&row.isShown())row.requestFocusFromTouch();
-        else choose.requestFocusFromTouch();
+        clearError();expanded=true;libraryOpen=false;libraryFromMedia=false;refresh();
+        if(weatherModeChoice.isShown())weatherModeChoice.focusTrigger();else choose.requestFocusFromTouch();
     }
     void resume(){if(!componentsListening){componentsListening=true;ComponentRepository.get(ui).add(componentsChanged);}store.observeDaily(dailyStateChanged);daily.resume();media.resume();verifyDailySaveStatus();refresh();}
-    void pause(){media.pause();store.forgetDaily(dailyStateChanged);group.removeCallbacks(refreshDailyState);if(componentsListening){componentsListening=false;ComponentRepository.get(ui).remove(componentsChanged);}intervalOpen=false;qualityChoice.cancel(false);++generation;busy=false;daily.pause();}
+    void pause(){media.pause();store.forgetDaily(dailyStateChanged);group.removeCallbacks(refreshDailyState);if(componentsListening){componentsListening=false;ComponentRepository.get(ui).remove(componentsChanged);}intervalOpen=false;weatherModeChoice.cancel(false);qualityChoice.cancel(false);++generation;busy=false;daily.pause();}
     void save(Bundle state){
         state.putBoolean("wall-expanded",expanded);state.putBoolean("wall-library",libraryOpen);
-        state.putBoolean("wall-manage-weather",manageWeather);state.putBoolean("wall-interval-open",intervalOpen);
+        state.putBoolean("wall-interval-open",intervalOpen);
         state.putString("wall-error",error);state.putBoolean("wall-daily-details",details!=null);media.save(state);
     }
     void restore(Bundle state){
         if(state==null)return;
         libraryOpen=state.getBoolean("wall-library");expanded=state.getBoolean("wall-expanded",libraryOpen);
-        manageWeather=state.getBoolean("wall-manage-weather");intervalOpen=state.getBoolean("wall-interval-open");
+        intervalOpen=state.getBoolean("wall-interval-open");
         error=state.getString("wall-error","");media.restore(state);refresh();
         if(state.getBoolean("wall-daily-details"))details();
     }

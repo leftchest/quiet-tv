@@ -44,10 +44,20 @@ final class WeatherWallpaperMode {
     }
 
     static String downloadId(Context context){
-        if(!dynamicAvailable(context))return WEATHER_STATIC;
+        return downloadId(context,WallpaperStore.get(context).preferStaticWeather());
+    }
+
+    static String styleDownloadId(Context context){
+        return downloadId(context,false);
+    }
+
+    private static String downloadId(Context context,boolean preferStatic){
         ComponentRepository repository=ComponentRepository.get(context);
-        if(!repository.isReady("weather")&&"failed".equals(repository.state("weather").optString("state")))
+        if(preferStatic&&repository.reason(WEATHER_STATIC).isEmpty())
             return WEATHER_STATIC;
+        if(!dynamicAvailable(context))return WEATHER_STATIC;
+        if(!repository.isReady("weather")&&"failed".equals(repository.state("weather").optString("state")))
+            return repository.reason(WEATHER_STATIC).isEmpty()?WEATHER_STATIC:"weather";
         return "weather";
     }
 

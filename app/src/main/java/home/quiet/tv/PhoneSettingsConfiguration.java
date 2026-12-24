@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.File;
 import java.util.*;
 import org.json.*;
+import static home.quiet.components.ComponentManifest.WEATHER_STATIC;
 
 /** Explicit phone fields over shared TV configuration. No arbitrary preference keys are accepted. */
 final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
@@ -40,7 +41,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                     String staticPreview=HomeActivity.staticWeatherPreviewKey();
                     String selected=mode.equals("weather")?WeatherWallpaperMode.selected(context):"";
                     String engine=selected.isEmpty()?"none":!staticPreview.isEmpty()||"weather-static".equals(selected)?"static":"gpu";
-                    return new JSONObject().put("weatherComponent",selected).put("weatherEngine",engine).put("weatherStaticReady",WeatherWallpaperMode.staticReady(context)).put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode)
+                    boolean dynamicWeather=WallpaperGpuSupport.available(context),staticWeather=home.quiet.components.ComponentRepository.get(context).reason(WEATHER_STATIC).isEmpty();
+                    String weatherMode=!dynamicWeather&&staticWeather?WEATHER_STATIC:dynamicWeather&&!staticWeather?"weather":store.preferStaticWeather()?WEATHER_STATIC:"weather";
+                    return new JSONObject().put("weatherComponent",selected).put("weatherWallpaperMode",weatherMode).put("weatherEngine",engine).put("weatherStaticReady",WeatherWallpaperMode.staticReady(context)).put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode)
                         .put("wallRotationIds",new JSONArray(catalog.selection.ids)).put("wallSubset",catalog.subset())
                         .put("wallImageInterval",catalog.imageInterval()).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("wallVolume",catalog.volume).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("weatherSound",desktop.weatherSound()).put("manualVersion",store.manualVersion()).put("previewKey",engine.equals("static")?staticPreview:store.imageKey(catalog.current));
                 }
@@ -260,6 +263,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));
         if(weather)fields.put("weatherSound",field("wallpaper","雨声和雷声","toggle"));
+        if(weather)choice(fields,"weatherWallpaperMode","wallpaper","天气壁纸模式",new Object[]{"weather",WEATHER_STATIC},new String[]{"动态天气","静态天气"});
         if(WallpaperGpuSupport.available(context))choice(fields,"weatherQuality","wallpaper","天气画质上限",WeatherPerformance.MODES,WeatherPerformance.LABELS);
         fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
         if(catalog.dynamic()){fields.put("wallSound",field("wallpaper","背景声音","toggle"));if(catalog.rotating||catalog.weather)fields.getJSONObject("wallSound").put("disabledReason","当前方式保持静音");}
@@ -563,6 +567,18 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 try{store.applyWeatherComponent((String)value);}
                 catch(IOException error){throw new PhoneSettingsServer.Rejected(error.getMessage());}
                 break;
+            case "weatherWallpaperMode":{
+                if(!(value instanceof String)||!("weather".equals(value)||WEATHER_STATIC.equals(value)))throw new PhoneSettingsServer.BadInput();
+                String id=(String)value;
+                if("weather".equals(id)&&!WallpaperGpuSupport.available(context))
+                    throw new PhoneSettingsServer.Rejected("此设备不支持动态天气壁纸");
+                if(WEATHER_STATIC.equals(id)&&!home.quiet.components.ComponentRepository.get(context).reason(WEATHER_STATIC).isEmpty())
+                    throw new PhoneSettingsServer.Rejected("此设备不支持静态天气壁纸");
+                if(!active.valid())throw new PhoneSettingsServer.Ended();
+                if(catalog.weather&&WeatherWallpaperMode.available(context,id))store.applyWeatherComponent(id);
+                else store.preferStaticWeather(WEATHER_STATIC.equals(id));
+                break;
+            }
             case "weatherQuality":
                 if(!catalog.weather||!"weather".equals(WeatherWallpaperMode.selected(context))||!(value instanceof String))throw new IllegalArgumentException();
                 store.weatherQuality((String)value);break;
@@ -717,7 +733,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     private JSONObject componentSnapshot()throws org.json.JSONException{
         JSONObject result=home.quiet.components.ComponentRepository.get(context).snapshot();
         result.getJSONObject("weather-static")
-            .put("preferred","weather-static".equals(WeatherWallpaperMode.downloadId(context)))
+            .put("preferred",WallpaperStore.get(context).preferStaticWeather())
             .put("applyWhenReady",WeatherComponentActions.pending());
         result.put("mediaPacks",home.quiet.components.MediaPacks.get(context).snapshot());
         return result;

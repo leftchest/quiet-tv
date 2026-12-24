@@ -847,12 +847,13 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if("home-button-config".equals(tag))return tr("确定编辑顶部按钮","OK to edit top buttons");
         if("appearance-effect-scope".equals(tag))return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
         if("appearance-layout".equals(tag))return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
+        if("appearance-wall-weather-mode".equals(tag))return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
         if("appearance-wall-mode".equals(tag))return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
         if("appearance-wall-media".equals(tag))return tr("左右切换  确定打开素材库","Left/right to switch  OK to open library");
         if("appearance-wall-rotation-media".equals(tag))return tr("确定编辑轮播素材","OK to edit rotation media");
         for(DisplayAppearanceChoice choice:appearanceChoices)if(choice.quickFocused())
             return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
-        if(tag.equals("wall-daily-details"))return tr("查看/保存图片，也可手动刷新今日壁纸；","View/save image details or manually refresh today's wallpaper.");
+        if(tag.equals("wall-daily-details"))return tr("查看/保存图片，也可手动刷新今日壁纸。","View/save image details or manually refresh today's wallpaper.");
         if(tag.startsWith("appearance-saver-wait"))return tr("无操作达到此时间后进入屏保。","Starts the screensaver after this idle time.");
         if(tag.equals("saver-double-ok"))return tr("长按返回键进入屏保。","Long-press Back to start the screensaver.");
         if(tag.equals("saver-fade"))return tr("调整屏保图片切换时的淡入时间。","Adjust the fade-in duration when screensaver images change.");
@@ -968,7 +969,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     }
     private void remember(){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();scrollY=desktopScroll.getScrollY();}
     @Override void managementMoreOptions(LinearLayout menu){managementMoreOption(menu,tr("设为桌面","Set as Home"),()->startActivity(new Intent(activity,MaintenanceHelpActivity.class)));super.managementMoreOptions(menu);}
-    void weatherComponent(String id){selectSection(Section.WALLPAPER);ensureWallpaper();revealSection();wallControls.focusComponent(id);OptionalComponentsUi.show(activity,id);}
+    void weatherComponent(String id){selectSection(Section.WALLPAPER);ensureWallpaper();revealSection();wallControls.focusComponent(id);}
     @Override void resetTabEntry(){
         focusTag=null;
         selectSection(Section.HOME);

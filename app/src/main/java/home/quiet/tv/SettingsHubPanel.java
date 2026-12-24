@@ -3,6 +3,7 @@ package home.quiet.tv;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
+import home.quiet.components.ComponentRepository;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,6 +18,7 @@ final class SettingsHubPanel extends ManagementPanel {
     private final UpdateRepository.Listener updatesChanged=this::refreshUpdate;
     private final Runnable cacheChanged=this::refreshCache;
     private final Runnable mediaChanged=this::mediaStatus;
+    private final ComponentRepository.Listener componentsChanged=this::mediaStatus;
     private final ExecutorService cacheWorker=Executors.newSingleThreadExecutor();
     private AppCacheCleaner.Snapshot cacheSnapshot=new AppCacheCleaner.Snapshot(0,0);
     private ManagementUi.Sheet cacheSheet;
@@ -49,9 +51,20 @@ final class SettingsHubPanel extends ManagementPanel {
             gap(body,12);LinearLayout online=group(body,activity.tr("在线素材","Online media"));
             home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
             downloadAll=setting(online,activity.tr("全部下载","Download all"),"","media-all",()->{
-                try{if(packs.remaining()>0)packs.startAll();}
+                try{
+                    if(packs.remaining()>0)packs.startAll();
+                    ComponentRepository components=ComponentRepository.get(activity);
+                    for(String id:DesktopMedia.weatherIds(activity)){
+                        org.json.JSONObject componentState=components.state(id);
+                        if(componentState.optBoolean("supported")&&(!componentState.optBoolean("ready")||componentState.optBoolean("updateAvailable"))
+                            &&!WeatherComponentActions.busy(componentState))components.start(id);
+                    }
+                }
                 catch(java.io.IOException error){activity.message(error.getMessage());}
             });
+            for(String id:DesktopMedia.weatherIds(activity)){
+                mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
+            }
             for(String id:DesktopMedia.IDS)if(packs.supported(id)){
                 mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
             }
@@ -76,13 +89,25 @@ final class SettingsHubPanel extends ManagementPanel {
     private void mediaStatus(){
         if(downloadAll==null)return;
         home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+        ComponentRepository components=ComponentRepository.get(activity);
         boolean installed=true;
         for(String id:mediaRows.keySet()){
-            installed&=packs.ready(id);
-            String status="failed".equals(packs.state(id))?activity.tr("未完成，重试","Retry"):packs.label(id);
-            mediaRows.get(id).value(status+"  "+DesktopMedia.size(packs.size(id)));
+            if(DesktopMedia.isWeather(id)){
+                org.json.JSONObject state=components.state(id);
+                installed&=state.optBoolean("ready")&&!state.optBoolean("updateAvailable");
+                long bytes=state.optLong("totalBytes");
+                mediaRows.get(id).value(DesktopMedia.weatherStatus(activity,state)+(bytes>0?"  "+DesktopMedia.size(bytes):""));
+            }else{
+                installed&=packs.ready(id);
+                String status="failed".equals(packs.state(id))?activity.tr("未完成，重试","Retry"):packs.label(id);
+                mediaRows.get(id).value(status+"  "+DesktopMedia.size(packs.size(id)));
+            }
         }
         long remaining=packs.remaining();
+        for(String id:DesktopMedia.weatherIds(activity)){
+            org.json.JSONObject state=components.state(id);
+            if(!state.optBoolean("ready")||state.optBoolean("updateAvailable"))remaining+=state.optLong("totalBytes");
+        }
         downloadAll.value(remaining>0?DesktopMedia.size(remaining):installed?activity.tr("已全部安装","Installed"):activity.tr("处理中","In progress"));
     }
     private void openUpdate(){
@@ -147,6 +172,7 @@ final class SettingsHubPanel extends ManagementPanel {
         super.onResume();
         if(sounds!=null)sounds.checked(new DesktopSettingsStore(this).keySounds());
         if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
+        if(downloadAll!=null)ComponentRepository.get(activity).add(componentsChanged);
         if(update!=null){
             UpdateRepository repository=UpdateRepository.get(activity);
             repository.readback();
@@ -160,6 +186,7 @@ final class SettingsHubPanel extends ManagementPanel {
     @Override protected void onPause(){
         openingUpdateAfterCheck=false;
         if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).remove(mediaChanged);
+        if(downloadAll!=null)ComponentRepository.get(activity).remove(componentsChanged);
         if(update!=null)UpdateRepository.get(activity).remove(updatesChanged);
         if(clearCache!=null)PhoneSettingsSession.get(activity).forgetConfiguration(cacheChanged);
         View focus=getCurrentFocus();

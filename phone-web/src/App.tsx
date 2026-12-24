@@ -42,7 +42,7 @@ import { QuickIcon, quickSoundOn, type QuickIcons, type QuickItem } from './Quic
 import { DailyWallpaperDetails } from './DailyWallpaperDetails';
 import { DailyWallpaperSource } from './DailyWallpaperSource';
 import { TaskResult } from './TaskResult';
-import { BackupSettingsStatus, ToolBody, WeatherSettings, WeatherSummary } from './Tools';
+import { BackupSettingsStatus, ToolBody, WeatherSettings } from './Tools';
 import { FILE_TRANSFER_TITLE, FileDetail, FileTransfer, fileSource, type FileSource } from './FileTransfer';
 import { visibleTasks, taskHasAction, taskNeedsAttention, timerSummary, missingSettings, fieldPresentation, desktopFieldIcons, hasSavedSourceMenu } from './presentation';
 import { useContentMotion, usePageMotion, type PageDirection } from './motion';
@@ -410,6 +410,18 @@ export function App(){
     if(key==='appNames')setPage('home');
     const childSetting=field.domain==='child'||field.domain==='quiz';
     if(childSetting&&!client.childManaging)return false;
+    if(key==='weatherWallpaperMode'){
+      const id=value==='weather-static'?'weather-static':'weather';
+      if(!weatherComponent(client,id).ready){
+        const saved=await perform('wallpaper',key,value);
+        if(saved){
+          const component:View={kind:'weather-component',id,title:weatherComponentTitle(id)};
+          if(returnAfterSave){const current=nav.current;navigate(current.tab,[...current.trail.slice(0,-1),component],true);}
+          else open(component,true);
+        }
+        return saved;
+      }
+    }
     if(key==='wallMode'){
       const id=preferredWeatherComponent(client);
       if(value==='weather'&&!weatherComponent(client,id).ready&&!weatherComponent(client,'weather-static').ready){
@@ -622,7 +634,7 @@ export function App(){
           <p className="section-note">每天更新，断网保留当前背景。</p>
         </>}
         {v.wallMode==='weather'&&<>
-          <WeatherSummary client={client}/>
+          {metadata?.fields.weatherWallpaperMode&&inlineControls(['weatherWallpaperMode'])}
           {inlineControls(['dayNight'])}
           {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
           {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
@@ -633,8 +645,6 @@ export function App(){
         </>}
         {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
         {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
-        {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
-          onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
         {fold('effects','壁纸效果','MixerHorizontalIcon',effectSummary,<>
           <ChoiceField title="调整范围" options={[{value:'home',title:'首屏'},{value:'second',title:'第二屏'}]} value={effectScope}
             onChange={value=>{const next=value==='second'?'second':'home';setEffectScope(next);setPage(next);}}/>
@@ -1002,6 +1012,8 @@ export function App(){
     </Group>
     {client.frame?.domains.components?.mediaPacks&&<Group title="在线素材">
       <DownloadAll client={client} disabled={!canWrite||busy} start={()=>void perform('components','startAll','media',false)}/>
+      {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
+        onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)},true)}/>)}
       {mediaRow('holiday',true)}{mediaRow('rest',true)}{mediaRow('previews',true)}{mediaRow('ambience',true)}
     </Group>}
     {client.frame?.domains.cache&&<Group title="存储与缓存">
@@ -1137,7 +1149,7 @@ export function App(){
           <p className="section-note">每天更新，断网保留当前背景。</p>
         </>}
         {v.wallMode==='weather'&&<>
-          <WeatherSummary client={client}/>
+          {metadata?.fields.weatherWallpaperMode&&inlineControls(['weatherWallpaperMode'])}
           {inlineControls(['dayNight'])}
           {controls(['weatherQuality'])}
           {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
@@ -1148,7 +1160,6 @@ export function App(){
         </>}
         {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
         {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
-        <WeatherComponentRow client={client} id="weather" onClick={()=>open({kind:'weather-component',id:'weather',title:'动态天气壁纸组件'},true)}/>
       </Group>
     </>;
     case 'media-rotation':
