@@ -37,7 +37,8 @@ final class SettingsHubPanel extends ManagementPanel {
             setting(tools,activity.tr("文件传输","File transfer"),"logs","quick-files",()->activity.selectManagementPage(SettingsPages.FILES));
             setting(tools,activity.tr("信号源","Inputs"),"desktop","quick-source",()->activity.selectManagementPage(SettingsPages.STARTUP));
         }else{
-            LinearLayout software=group(body,activity.tr("软件更新","Software updates"));
+            body.addView(activity.settingsPageHeader(activity.tr("软件更新","Software updates")),new LinearLayout.LayoutParams(-1,activity.px(AppManagementActivity.FILTER_TAB_HEIGHT)));activity.gap(body,7.5f);
+            LinearLayout software=activity.group();body.addView(software);
             update=setting(software,activity.tr("软件更新","Software updates"),"refresh","help-update",this::openUpdate);
             UpdateRepository repository=UpdateRepository.get(activity);
             updateGuide=setting(software,activity.tr("查看更新指引","Update instructions"),"info","help-update-guide",

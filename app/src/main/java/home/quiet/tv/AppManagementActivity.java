@@ -126,7 +126,7 @@ public class AppManagementActivity extends ManagementUi {
     void addSettingsScroll(LinearLayout parent,ScrollView scroll){
         int overflow=px(9);
         scroll.setClipToPadding(false);scroll.setClipChildren(false);
-        ViewCompat.setPaddingRelative(scroll,px(SETTINGS_TAB_LABEL_INSET)+overflow,px(11.88f),px(12.36f),px(14.76f));
+        ViewCompat.setPaddingRelative(scroll,px(SETTINGS_TAB_LABEL_INSET)+overflow,px(9),px(SETTINGS_CONTENT_RIGHT_INSET)+overflow,px(14.76f));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(-overflow,-overflow,-overflow,-overflow);parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);
     }
     void attachPanel(View view){view.setVisibility(View.GONE);panelHost.addView(view,new FrameLayout.LayoutParams(-1,-1));}
@@ -142,16 +142,28 @@ public class AppManagementActivity extends ManagementUi {
     @Override void shiftManagementTab(int focusedTab,int direction){
         KeyFeedback.ownMove(panelHost);
         int next=adjacentManagementTab(pendingTab<0?focusedTab:pendingTab,direction);
-        boolean posted=pendingTab>=0;
         pendingTab=next;pendingTabSteps+=direction;enterPendingTab=false;++pageRequest;
-        if(next==SettingsPages.section(page)){cancelPendingTab();return;}
-        if(!posted)androidx.core.view.ViewCompat.postOnAnimation(panelHost,applyPendingTab);
+        panelHost.removeCallbacks(applyPendingTab);
+        Button tab=managementTabFor(next);
+        if(next==SettingsPages.section(page)){
+            cancelPendingTab();
+            tab=managementTab();
+        }
+        if(tab.getParent() instanceof SettingsTabBar)((SettingsTabBar)tab.getParent()).requestKeyFocus(tab,true);
+        else tab.requestFocus();
+    }
+    @Override void finishManagementTabShift(){
+        if(pendingTab<0)return;
+        panelHost.removeCallbacks(applyPendingTab);
+        ViewCompat.postOnAnimation(panelHost,applyPendingTab);
     }
     @Override void enterManagementTab(){
         if(pendingTab<0)super.enterManagementTab();
         else{
             KeyFeedback.ownMove(panelHost);
             enterPendingTab=true;
+            panelHost.removeCallbacks(applyPendingTab);
+            panelHost.post(applyPendingTab);
         }
     }
     private void cancelPendingTab(){
@@ -196,7 +208,7 @@ public class AppManagementActivity extends ManagementUi {
             current.resetTabEntry();
         }
         current.pageRoot.setVisibility(View.VISIBLE);
-        if(previous!=null){UiMotion.settle(previous.pageRoot);previous.pageRoot.setVisibility(View.GONE);UiMotion.panel(current.pageRoot,px(tabPosition(next)>tabPosition(oldPage)?10:-10));}
+        if(previous!=null){UiMotion.settle(previous.pageRoot);previous.pageRoot.setVisibility(View.GONE);UiMotion.settle(current.pageRoot);}
         View tab=managementTab();
         if(tabSteps!=0&&tab.getParent() instanceof SettingsTabBar){
             // Multiple queued arrows can skip tabs within the row; wrapping still lands directly.

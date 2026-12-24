@@ -36,7 +36,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
         activity.attachPanel(pageRoot);
         weather=new WeatherSettingsSheet(activity,this::refreshWeatherRow);
         ArrayList<DesktopSettingsRow> rows=new ArrayList<>();
-        gap(pageBody,12);pageBody.addView(activity.section(activity.tr("工具","Tools")));
+        pageBody.addView(activity.settingsPageHeader(activity.tr("工具","Tools")),new LinearLayout.LayoutParams(-1,px(AppManagementActivity.FILTER_TAB_HEIGHT)));activity.gap(pageBody,7.5f);
         LinearLayout toolGroup=activity.group();pageBody.addView(toolGroup);
         tools=new ToolsSettingsPanel(this,toolGroup);
         Collections.addAll(rows,tools.rows());

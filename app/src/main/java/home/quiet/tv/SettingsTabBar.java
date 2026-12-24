@@ -204,6 +204,7 @@ class SettingsTabBar extends LinearLayout {
         private final RectF underlineBounds=new RectF();
         private Typeface regularLabel,selectedLabel;
         private boolean underline;
+        private CharSequence underlineAnchor;
 
         Tab(SettingsTabBar bar) {
             super(bar.getContext());
@@ -263,6 +264,8 @@ class SettingsTabBar extends LinearLayout {
             selectedSurface(Color.TRANSPARENT,false);
         }
 
+        void underlineCenteredOn(CharSequence anchor){underlineAnchor=anchor;}
+
         @Override protected void onDraw(Canvas canvas) {
             Layout layout=getLayout();
             boolean overlaps=getRight()>bar.capsule.left && getLeft()<bar.capsule.right;
@@ -273,6 +276,7 @@ class SettingsTabBar extends LinearLayout {
             }
             if (underline && isSelected() && bar.focusedTab!=this) {
                 float center=getWidth()/2f, height=3*bar.unit, halfWidth=9*bar.unit;
+                if(underlineAnchor!=null&&layout!=null)center+=(Layout.getDesiredWidth(underlineAnchor,getPaint())-layout.getLineWidth(0))/2f;
                 underlinePaint.setColor(UiPalette.TEXT);
                 int saved=canvas.save();
                 canvas.translate(getScrollX(),getScrollY());

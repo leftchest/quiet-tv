@@ -130,7 +130,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         desktop.setClipChildren(false);
         desktop.setClipToPadding(false);
         pageRoot.addView(desktop,new LinearLayout.LayoutParams(-1,-1));
-        int inset=px(12.36f), top=px(9), headerHeight=px(AppManagementActivity.FILTER_TAB_HEIGHT), headerGap=px(8);
+        int inset=px(12.36f), top=px(9), headerHeight=px(AppManagementActivity.FILTER_TAB_HEIGHT), headerGap=px(7.5f);
         LinearLayout left=column();
         left.setClipChildren(false);
         LinearLayout.LayoutParams leftPosition=new LinearLayout.LayoutParams(px(286),-1);

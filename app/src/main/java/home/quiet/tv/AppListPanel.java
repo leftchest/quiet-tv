@@ -119,9 +119,11 @@ final class AppListPanel extends ManagementPanel {
         adb=session.adb;
         shape=new DesktopSettingsStore(activity).iconShape();renameSheet=new AppRenameSheet(activity);
         LinearLayout body=managementContent(),filters=managementInfo;pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);body.setClipChildren(false);body.setClipToPadding(false);
-        filters.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
+        filters.getLayoutParams().height=px(AppManagementActivity.FILTER_TAB_HEIGHT);
+        filters.setPadding(0,0,px(ManagementUi.SETTINGS_CONTENT_RIGHT_INSET),0);
+        ((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=0;
         SettingsTabBar filterTabs=activity.addSettingsFilters(filters);
-        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=filterTab(filterTabs,FILTERS[i],"app-filter-"+i,()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
+        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=filterTab(filterTabs,FILTERS[i],"app-filter-"+i,()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.underlineCenteredOn(FILTERS[i]);option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
             option.setOnKeyListener((v,key,event)->{
                 if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
                 if(event.getAction()==KeyEvent.ACTION_UP)return true;
@@ -145,7 +147,7 @@ final class AppListPanel extends ManagementPanel {
         body.addView(grid,new LinearLayout.LayoutParams(-1,-1));
         list=new RecyclerView(activity);
         list.setTag("managed-app-grid");
-        ViewCompat.setPaddingRelative(list,px(ManagementUi.SETTINGS_TAB_LABEL_INSET),0,0,0);
+        ViewCompat.setPaddingRelative(list,px(ManagementUi.SETTINGS_TAB_LABEL_INSET-IconGridTile.ART_SIDE_INSET),0,px(ManagementUi.SETTINGS_CONTENT_RIGHT_INSET),0);
         list.setItemAnimator(null);
         list.setVerticalScrollBarEnabled(false);
         list.setLayoutManager(new GridLayoutManager(this,IconGridTile.COLUMNS));
