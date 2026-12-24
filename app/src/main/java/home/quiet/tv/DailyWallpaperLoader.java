@@ -86,9 +86,10 @@ final class DailyWallpaperLoader {
             image.day=day;image.checked=System.currentTimeMillis();check.run();
             Result result=new Result(image,prepared,duplicate,!online);prepared=null;return result;
         }catch(DailyWallpaperClient.Limited error){
+            check.run();
             store.dailyRetry(source,SystemClock.elapsedRealtime()+Math.max(DailyWallpaperController.COOLDOWN_MS,error.retryMs));throw error;
         }catch(InterruptedIOException cancelled){throw cancelled;}
-        catch(IOException error){store.dailyRetry(source,SystemClock.elapsedRealtime()+DailyWallpaperController.COOLDOWN_MS);throw error;}
+        catch(IOException error){check.run();store.dailyRetry(source,SystemClock.elapsedRealtime()+DailyWallpaperController.COOLDOWN_MS);throw error;}
         finally{
             if(download!=null&&download.isFile())download.delete();
             if(prepared!=null&&prepared.isFile())prepared.delete();
