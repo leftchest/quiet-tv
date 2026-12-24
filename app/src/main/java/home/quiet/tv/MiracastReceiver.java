@@ -9,6 +9,7 @@ import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.net.wifi.p2p.WifiP2pInfo;
 import android.net.wifi.p2p.WifiP2pManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -30,16 +31,18 @@ final class MiracastReceiver {
     private static final String DESCRIPTOR="com.xiaomi.mitv.smartshare.castmanager.ICastManagerInterface";
     private static final int NOTIFY_SPECIAL_COMMAND=7;
     private static final long TIMEOUT_SECONDS=4;
-    private static final long RECONCILE_DELAY_MS=1500, RECONCILE_RETRY_MS=4000;
+    private static final long RECONCILE_DELAY_MS=1500, RECONCILE_RETRY_MS=4000, NETWORK_SETTLE_MS=1000;
     private static final int RECONCILE_MAX_ATTEMPTS=3;
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static final ExecutorService WORKER=QuietExecutors.backgroundSerial("quiet-miracast",15);
     private static final Object INIT_LOCK=new Object();
     private static Context APP;
-    private static boolean initialized, homeVisible, discoveryRunning, monitoring, connectionActive, p2pEnabled=true;
-    private static int autoAttempts;
-    private static boolean reconcileInFlight;
+    private static boolean initialized, homeVisible, discoveryRunning, monitoring, networkPaused;
+    private static volatile boolean connectionActive, networkValidated, p2pEnabled=true;
+    private static int autoAttempts, policyAttempts;
+    private static boolean reconcileInFlight, policyInFlight;
     private static final Runnable RECONCILE=MiracastReceiver::reconcile;
+    private static final Runnable NETWORK_POLICY=MiracastReceiver::applyNetworkPolicy;
     private static final BroadcastReceiver P2P=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             String action=intent.getAction();
@@ -49,6 +52,7 @@ final class MiracastReceiver {
                 if(state==WifiP2pManager.WIFI_P2P_DISCOVERY_STARTED){
                     discoveryRunning=true;autoAttempts=0;
                     MAIN.removeCallbacks(RECONCILE);
+                    if(!networkValidated&&!connectionActive)scheduleNetworkPolicy();
                 }else if(state==WifiP2pManager.WIFI_P2P_DISCOVERY_STOPPED){
                     discoveryRunning=false;autoAttempts=0;
                     scheduleReconcile();
@@ -58,13 +62,21 @@ final class MiracastReceiver {
             if(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(action)){
                 WifiP2pInfo info=intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_INFO);
                 connectionActive=info!=null&&info.groupFormed;
-                if(connectionActive)MAIN.removeCallbacks(RECONCILE);else{autoAttempts=0;scheduleReconcile();}
+                if(connectionActive){
+                    MAIN.removeCallbacks(RECONCILE);MAIN.removeCallbacks(NETWORK_POLICY);
+                }else{
+                    autoAttempts=0;policyAttempts=0;scheduleNetworkPolicy();
+                }
                 return;
             }
             if(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(action)){
                 int state=intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE,-1);
                 p2pEnabled=state==WifiP2pManager.WIFI_P2P_STATE_ENABLED;
-                if(p2pEnabled){autoAttempts=0;scheduleReconcile();}else MAIN.removeCallbacks(RECONCILE);
+                if(p2pEnabled){
+                    autoAttempts=0;scheduleNetworkPolicy();
+                }else{
+                    MAIN.removeCallbacks(RECONCILE);MAIN.removeCallbacks(NETWORK_POLICY);
+                }
             }
         }
     };
@@ -88,6 +100,60 @@ final class MiracastReceiver {
         filter.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
         filter.addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION);
         ContextCompat.registerReceiver(app,P2P,filter,ContextCompat.RECEIVER_NOT_EXPORTED);
+        initNetwork(app);
+    }
+
+    private static void initNetwork(Context context){
+        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.LOLLIPOP){networkValidated=true;return;}
+        try{
+            NetworkMonitor.start(context);
+        }catch(RuntimeException unavailable){
+            networkValidated=true;
+        }
+    }
+
+    private static final class NetworkMonitor{
+        private static final java.util.Set<android.net.Network> VALIDATED=new java.util.HashSet<>();
+
+        static void start(Context context){
+            android.net.ConnectivityManager connectivity=(android.net.ConnectivityManager)
+                    context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if(connectivity==null){networkValidated=true;return;}
+            for(android.net.Network network:connectivity.getAllNetworks()){
+                if(validated(connectivity.getNetworkCapabilities(network)))VALIDATED.add(network);
+            }
+            networkValidated=!VALIDATED.isEmpty();
+            android.net.NetworkRequest request=new android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build();
+            connectivity.registerNetworkCallback(request,new android.net.ConnectivityManager.NetworkCallback(){
+                @Override public void onCapabilitiesChanged(android.net.Network network,android.net.NetworkCapabilities capabilities){
+                    MAIN.post(()->update(network,capabilities));
+                }
+                @Override public void onLost(android.net.Network network){
+                    MAIN.post(()->lose(network));
+                }
+            });
+        }
+
+        private static boolean validated(android.net.NetworkCapabilities capabilities){
+            if(capabilities==null||!capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET))return false;
+            return Build.VERSION.SDK_INT<Build.VERSION_CODES.M
+                    ||capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        }
+
+        private static void update(android.net.Network network,android.net.NetworkCapabilities capabilities){
+            boolean ready=validated(capabilities);
+            boolean changed=ready?VALIDATED.add(network):VALIDATED.remove(network);
+            if(!changed)return;
+            networkValidated=!VALIDATED.isEmpty();
+            networkStateChanged();
+        }
+
+        private static void lose(android.net.Network network){
+            if(!VALIDATED.remove(network))return;
+            networkValidated=!VALIDATED.isEmpty();
+            networkStateChanged();
+        }
     }
 
     static void setHomeVisible(Context context,boolean visible){
@@ -129,17 +195,22 @@ final class MiracastReceiver {
             }
             return new Result(false,"当前电视没有可用的安卓无线镜像服务");
         }
-        Result result=command(context,enabled);
+        boolean commandSent=enabled&&networkValidated&&!connectionActive&&p2pEnabled;
+        Result result=commandSent||!enabled?command(context,enabled):new Result(true,"");
         if(!result.success)return result;
         boolean saved=preferences(context).edit().putBoolean(ENABLED,enabled).commit();
         if(!saved)return new Result(false,"无线镜像设置未保存");
         MAIN.post(()->{
-            autoAttempts=0;
+            autoAttempts=0;policyAttempts=0;
             if(!enabled){
                 discoveryRunning=false;
+                networkPaused=false;
+                MAIN.removeCallbacks(RECONCILE);MAIN.removeCallbacks(NETWORK_POLICY);
+            }else if(commandSent){
+                discoveryRunning=true;networkPaused=false;
                 MAIN.removeCallbacks(RECONCILE);
-            }else if(!monitoring){
-                discoveryRunning=true;
+            }else{
+                scheduleNetworkPolicy();
             }
         });
         return result;
@@ -223,13 +294,60 @@ final class MiracastReceiver {
 
     private static void scheduleReconcile(long delay){
         MAIN.removeCallbacks(RECONCILE);
-        if(APP==null||!homeVisible||connectionActive||!p2pEnabled||!enabled(APP))return;
+        if(APP==null||!homeVisible||connectionActive||!p2pEnabled||!networkValidated||!enabled(APP))return;
         MAIN.postDelayed(RECONCILE,delay);
+    }
+
+    private static void networkStateChanged(){
+        autoAttempts=0;policyAttempts=0;
+        MAIN.removeCallbacks(RECONCILE);MAIN.removeCallbacks(NETWORK_POLICY);
+        MAIN.postDelayed(NETWORK_POLICY,NETWORK_SETTLE_MS);
+    }
+
+    private static void scheduleNetworkPolicy(){
+        MAIN.removeCallbacks(NETWORK_POLICY);
+        MAIN.postDelayed(NETWORK_POLICY,NETWORK_SETTLE_MS);
+    }
+
+    private static void applyNetworkPolicy(){
+        Context context=APP;
+        if(context==null||!enabled(context)||connectionActive||!p2pEnabled)return;
+        if(!networkValidated){
+            if(!networkPaused&&!policyInFlight)runNetworkPolicy(false);
+            return;
+        }
+        if(!policyInFlight&&(networkPaused||!monitoring||!discoveryRunning))runNetworkPolicy(true);
+    }
+
+    private static void runNetworkPolicy(boolean enable){
+        Context context=APP;
+        if(context==null||policyInFlight||policyAttempts>=RECONCILE_MAX_ATTEMPTS)return;
+        policyInFlight=true;
+        policyAttempts++;
+        WORKER.execute(()->{
+            boolean needed=enable
+                    ?enabled(context)&&networkValidated&&!connectionActive&&p2pEnabled
+                    :enabled(context)&&!networkValidated&&!connectionActive&&p2pEnabled;
+            Result result=needed?command(context,enable):new Result(true,"");
+            MAIN.post(()->{
+                policyInFlight=false;
+                if(!needed)return;
+                if(result.success){
+                    policyAttempts=0;
+                    autoAttempts=0;
+                    discoveryRunning=enable;
+                    networkPaused=!enable;
+                    if(enable)MAIN.removeCallbacks(RECONCILE);
+                }else if(policyAttempts<RECONCILE_MAX_ATTEMPTS){
+                    MAIN.postDelayed(NETWORK_POLICY,RECONCILE_RETRY_MS);
+                }
+            });
+        });
     }
 
     private static void reconcile(){
         Context context=APP;
-        if(context==null||!homeVisible||connectionActive||!p2pEnabled||!enabled(context))return;
+        if(context==null||!homeVisible||connectionActive||!p2pEnabled||!networkValidated||!enabled(context))return;
         if(monitoring&&discoveryRunning)return;
         if(reconcileInFlight||autoAttempts>=RECONCILE_MAX_ATTEMPTS)return;
         reconcileInFlight=true;
