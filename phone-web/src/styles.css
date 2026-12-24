@@ -138,6 +138,13 @@
 .gallery-layout.has-movie-info .tv-time-row strong { font-size:6.041667cqw; line-height:6.666667cqw; }
 .setting-section { margin:20px 0 0; }.setting-section:first-child { margin-top:4px; }.section-heading { display:flex; align-items:center; justify-content:space-between; margin:0 3px 10px; min-height:24px; }.section-heading h2,.about-brand-line { margin:0; font-size:17px; font-weight:600; line-height:1.5; }
 .setting-group { overflow:hidden; border-radius:12px; background:var(--surface); border:1px solid #ffffff08; }
+.desktop-fold-trigger .chevron { width:16px; height:16px; transform:rotate(90deg); transition:transform 160ms cubic-bezier(.22,1,.36,1); }
+.desktop-fold[data-open=true]>.desktop-fold-trigger .chevron { transform:rotate(-90deg); }
+.desktop-fold-body { background:var(--surface); border-top:.5px solid var(--line); }
+.desktop-fold-body>.setting-section { margin:0; }
+.desktop-fold-body>.setting-section>.setting-group { border:0; border-radius:0; background:transparent; }
+.desktop-fold-body>.section-note { margin-inline:13px; }
+.desktop-fold-body>.wallpaper-upload-actions { margin-inline:13px; }
 .setting-row { position:relative; display:flex; align-items:center; width:100%; min-height:44px; gap:9px; padding:8px 13px !important; color:var(--ink); text-align:left; line-height:1.4; }
 :is(.setting-row,.range-field-inline)+:is(.setting-row,.range-field-inline):before { content:''; position:absolute; top:0; left:47px; right:12px; height:.5px; background:var(--line); }
 :is(.setting-row,.range-field-inline):has(.row-icon)+:is(.setting-row,.range-field-inline):before { left:47px; }

@@ -10,6 +10,16 @@ export function ParentPinInput({label,value,onChange,autoComplete='off'}:{label:
   return <div className="parent-pin-field"><label htmlFor={id}>{label}</label><div className="parent-pin-control"><input id={id} className="parent-pin" aria-label={label} type={visible?'text':'password'} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete={autoComplete} value={value} onChange={event=>onChange(event.target.value.replace(/[^0-9]/g,''))}/><button type="button" className="icon-button parent-pin-toggle" aria-label={`${visible?'隐藏':'显示'}${label}`} aria-pressed={visible} aria-controls={id} onPointerDown={event=>event.preventDefault()} onClick={()=>setVisible(previous=>!previous)}><Icon name={visible?'EyeNoneIcon':'EyeOpenIcon'}/></button></div></div>;
 }
 export function Group({title,action,children}:{title?:string;action?:ReactNode;children:ReactNode}){return <section className="setting-section">{(title||action)&&<div className="section-heading"><h2>{title}</h2>{action}</div>}<div className="setting-group">{children}</div></section>;}
+export function Disclosure({title,icon,value,open,onToggle,children}:{title:string;icon:string;value?:ReactNode;open:boolean;onToggle:()=>void;children:ReactNode}){
+  const id=useId();
+  return <div className="desktop-fold" data-open={open}>
+    <button type="button" className="setting-row desktop-fold-trigger" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+      <Icon name={icon} className="row-icon"/><span className="row-title">{title}</span>{value!==undefined&&<span className="row-value">{value}</span>}
+      <Icon name="ChevronDownIcon" className="chevron"/>
+    </button>
+    {open&&<div id={id} className="desktop-fold-body">{children}</div>}
+  </div>;
+}
 export function Row({title,titleAccessory,value,icon,hint,onClick,children,danger,disabled,navigate=false}:{title:string;titleAccessory?:ReactNode;value?:ReactNode;icon?:ReactNode;hint?:string;onClick?:()=>void;children?:ReactNode;danger?:boolean;disabled?:boolean;navigate?:boolean}){
   const content=<>{icon&&(typeof icon==='string'?<Icon name={icon} className="row-icon"/>:icon)}<span className="row-title">{title}{titleAccessory}{hint&&<small className="row-note">{hint}</small>}</span>{value!==undefined&&<span className="row-value">{value}</span>}{children}{onClick&&navigate&&<Icon name="ChevronRightIcon" className="chevron"/>}</>;
   return onClick?<button className={`setting-row ${danger?'danger':''}`} disabled={disabled} onClick={onClick}>{content}</button>:<div className="setting-row" aria-disabled={disabled||undefined}>{content}</div>;

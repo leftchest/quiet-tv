@@ -26,9 +26,9 @@ import { RotationInterval, rotationLabel } from './RotationInterval';
 import { AppRename, appRenameTarget } from './AppRename';
 import { QuizSettingsForm, QuizQuestions, QuizQuestionEditor, ChildRestPicker, quizDraft as newQuizDraft, type QuizDraft } from './ChildQuiz';
 import { WallpaperUpload } from './WallpaperUpload';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { PhoneClient, ApiError, UploadError, type Value, type App as TvApp, type Media, newId } from './api';
-import { EmptyState, Group, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
+import { EmptyState, Group, Disclosure, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
 import { Preview, SaverPreview, PreviewPagePicker, dockEntries, dockGeometry } from './preview';
 import { clearResourceImages } from './ResourceImageCache';
 import { CoverCrop } from './CoverCrop';
@@ -50,8 +50,7 @@ import { AboutSettings, type AboutTab } from './AboutSettings';
 const tabs=['桌面显示','快捷控制','应用与图标','儿童模式','通用设置','更新与帮助'];
 const childTab=3,generalTab=4,helpTab=5;
 const desktopCategories=[
-  ['home','首屏'],['wallpaper','壁纸'],
-  ['apps','菜单栏'],['second','第二屏'],['saver','屏保'],
+  ['home','首屏与外观'],['apps','应用布局'],['wallpaper','屏保和壁纸'],
 ] as const;
 type DesktopCategory=typeof desktopCategories[number][0];
 const defaultDesktopCategory=desktopCategories[0][0];
@@ -130,12 +129,13 @@ export function App(){
   const [pageActionsHost,setPageActionsHost]=useState<HTMLDivElement|null>(null);
   const [movieWallFooterHost,setMovieWallFooterHost]=useState<HTMLDivElement|null>(null);
   const [desktopSelection,setDesktopSelection]=useState<DesktopCategory>(defaultDesktopCategory);
+  const [desktopFold,setDesktopFold]=useState('');
   const [wallpaperFiles,setWallpaperFiles]=useState<File[]>([]),[uploadSelection,setUploadSelection]=useState(0), wallpaperTarget=useRef(''),operationTasks=useRef<Record<string,string[]>>({});
   const [renameLink,setRenameLink]=useState(()=>mediaRenameTarget(connectionRoute()));
   const view=trail.at(-1),sync=client.sync,metadata=client.metadata,v=client.values();
   const appFolders=folderState(client);
-  const desktopTabs=desktopCategories.filter(([id])=>id==='second'?!!metadata?.fields.secondBlur:
-    id==='saver'?!!metadata?.fields.idle:true);
+  const desktopTabs=desktopCategories.filter(([id])=>id==='home'||id==='apps'?true:
+    !!(metadata?.fields.wallMode||metadata?.fields.idle));
   const desktopCategory=desktopTabs.some(([id])=>id===desktopSelection)?desktopSelection:defaultDesktopCategory;
   const receipt=sync.receipt,checking=receipt.state==='checking',offline=sync.connection.state==='offline',ended=sync.connection.state==='ended';
   const reconnecting=client.reconnecting,canWrite=sync.connection.state==='connected'&&!checking&&!client.restoring;
@@ -167,7 +167,7 @@ export function App(){
   const pageView=lastPage(trail);
   const showDesktopTabs=tab===0&&!pageView;
   const previewOnPage=tab===0&&(!pageView||['screensaver','desktop-fields'].includes(pageView.kind));
-  const saverPreviewOnPage=pageView?pageView.kind==='screensaver':desktopCategory==='saver';
+  const saverPreviewOnPage=pageView?pageView.kind==='screensaver':desktopCategory==='wallpaper'&&desktopFold==='saver';
   const pageLocation=`${tab}:${viewKey(pageView)}`;
   useLayoutEffect(()=>{
     const node=root.current;
@@ -369,8 +369,14 @@ export function App(){
   function selectDesktopCategory(category:DesktopCategory){
     if(category===desktopCategory)return;
     setDesktopSelection(category);
-    setPage(category==='second'?'second':'home');
+    setDesktopFold('');
+    setPage('home');
     if(scroll.current)scroll.current.scrollTop=0;
+  }
+  function toggleDesktopFold(id:string){
+    const next=desktopFold===id?'':id;
+    setDesktopFold(next);
+    if(next)setPage(id==='second'?'second':'home');
   }
   function open(next:View,nested=false){
     if(next.kind==='tool'&&(next.id==='guard'||next.id==='desktop-switch')&&!next.keys?.length)next={...next,title:'桌面管理'};
@@ -397,7 +403,7 @@ export function App(){
     const field=metadata?.fields[key];if(!field)return;
     open({kind:'choice',title:field.title,id:key},true);
   }
-  function fields(title:string,keys:string[]){open({kind:title==='首页背景'||title==='第二屏背景'?'desktop-fields':'fields',title,keys},true);}
+  function fields(title:string,keys:string[]){open({kind:['首页背景','第二屏背景','首屏效果','第二屏效果'].includes(title)?'desktop-fields':'fields',title,keys},true);}
   async function selectValue(key:string,value:string|number,returnAfterSave=false){
     const field=metadata?.fields[key];if(!field)return false;
     if(key==='appNames')setPage('home');
@@ -473,7 +479,7 @@ export function App(){
   function feedbackKey(view?:View){return view?`${view.kind}:${view.id||''}:${(view.keys||[]).join(',')}`:`tab:${tab}`;}
   function taskDomains(view:View|undefined):string[]{
     if(view?.kind==='update')return ['update'];
-    if(!view)return tab===0&&desktopCategory==='wallpaper'?['wallpaper']:[];
+    if(!view)return tab===0&&desktopCategory==='wallpaper'?[desktopFold==='saver'?'screensaver':'wallpaper']:[];
     if(['image-upload','upload-options'].includes(view.kind))return [uploadDomain()];
     if(view.kind.startsWith('holiday-'))return ['holiday'];
     if(view.kind==='greeting')return ['greeting'];
@@ -554,6 +560,14 @@ export function App(){
     const topShelf=metadata?.fields.topShelf;
     const dockApps=(v.dockApps||[]) as string[];
     const homeButtons=(v.homeButtons||[]) as string[];
+    const fold=(id:string,title:string,icon:string,value:string,children:ReactNode)=>
+      <Disclosure title={title} icon={icon} value={value} open={desktopFold===id} onToggle={()=>toggleDesktopFold(id)}>{children}</Disclosure>;
+    const infoSummary=[
+      v.showGreeting!==false?'问候':'',v.showTime?'时间':'',v.showDate?'日期':'',v.showLunarDate?'农历':'',
+      v.weatherEnabled?'天气':'',v.showHomeQuote?'格言':'',
+    ].filter(Boolean).join('  ')||'已关闭';
+    const homeAppsSummary=v.homeApps===false?'已关闭':`${String(v.dockLimit??dockApps.length)} 个应用`;
+    const secondSummary=v.secondFollowHome!==false?'跟随首屏':`每行 ${String(v.secondGridLimit??'')} 个`;
     switch(desktopCategory){
     case 'wallpaper':{
       const mediaItems=metadata?.wallpapers.filter(item=>item.kind!=='daily'&&item.kind!=='color'
@@ -565,14 +579,14 @@ export function App(){
       const mediaSummary=v.wallSubset?`已选 ${selection(false).length} 项`:['fixed','rotation'].includes(String(v.wallMode))
         ?metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name
         :[staticCount?`静态 ${staticCount}`:'',videoCount?`视频 ${videoCount}`:''].filter(Boolean).join('  ')||'暂无素材';
-      return <>
-        <div className="paired-actions wallpaper-upload-actions">
-          <button type="button" className="primary-button" disabled={!!upload||!canWrite}
-            onClick={()=>pickFile('wallpaper','')}><Icon name="UploadIcon"/>从相册选</button>
-          <button type="button" className="secondary-button" disabled={!!upload||!canWrite}
-            onClick={()=>pickFile('wallpaper','',true)}><Icon name="FolderIcon"/>从文件选择</button>
-        </div>
-        <Group>
+      return <Group>
+        {fold('wallpaper','桌面壁纸','WallpaperIcon',String(label('wallMode')||'壁纸'),<>
+          <div className="paired-actions wallpaper-upload-actions">
+            <button type="button" className="primary-button" disabled={!!upload||!canWrite}
+              onClick={()=>pickFile('wallpaper','')}><Icon name="UploadIcon"/>从相册选</button>
+            <button type="button" className="secondary-button" disabled={!!upload||!canWrite}
+              onClick={()=>pickFile('wallpaper','',true)}><Icon name="FolderIcon"/>从文件选择</button>
+          </div>
           {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
           <Row title="壁纸素材" icon="ImageIcon" value={mediaSummary} navigate
             onClick={()=>open({kind:'media',title:'壁纸素材'})}/>
@@ -601,68 +615,73 @@ export function App(){
           {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
           {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
             onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
-        </Group>
-        <Group>
-          <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
-            navigate onClick={()=>fields('首页背景',home)}/>
-          {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
-            titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
-        </Group>
-      </>;
+        </>)}
+        {fold('effects','桌面效果','MixerHorizontalIcon',`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`,<>
+          <Row title="首屏效果" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
+            navigate onClick={()=>fields('首屏效果',home)}/>
+          <Row title="第二屏效果" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
+            navigate onClick={()=>fields('第二屏效果',second)}/>
+        </>)}
+        {fold('saver','屏保','MoonIcon',String(label('saverContent')||'屏保'),screensaverSettings())}
+      </Group>;
     }
     case 'home':{
       const greetingSummary=v.showGreeting===undefined?String(v.greeting||''):!v.showGreeting?(v.showAvatar?'仅头像':'已关闭'):(String(v.greeting||'')||'跟随时间');
       return <Group>
         {controls(['layout'])}
-        {metadata?.fields.showTime?<>
-          <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
-            navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
-        </>:<>
-          {metadata?.fields.showGreeting&&controls(['showGreeting'])}
-          <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
-            navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
-        </>}
-        {metadata?.fields.showTime&&<>
-          {controls(['showTime'])}
-          {v.showTime&&controls(['showSeconds'].filter(key=>!!metadata.fields[key]))}
-          {controls(['showDate'])}
-          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
-          {controls(['weatherEnabled'])}
-          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-        </>}
-        {!metadata?.fields.showTime&&<>
-          {controls(['weatherEnabled'])}
-          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-        </>}
-        {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
-        {holidayEntry}
-        {metadata?.fields.showTime&&<Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
-          navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>}
+        {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
+        {fold('info','首屏信息','ClockIcon',infoSummary,<>
+          {metadata?.fields.showTime?<>
+            <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
+              navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
+          </>:<>
+            {metadata?.fields.showGreeting&&controls(['showGreeting'])}
+            <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
+              navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
+          </>}
+          {metadata?.fields.showTime&&<>
+            {controls(['showTime'])}
+            {v.showTime&&controls(['showSeconds'].filter(key=>!!metadata.fields[key]))}
+            {controls(['showDate'])}
+            {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
+            {controls(['weatherEnabled'])}
+            {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
+          </>}
+          {!metadata?.fields.showTime&&<>
+            {controls(['weatherEnabled'])}
+            {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
+          </>}
+          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
+          {holidayEntry}
+        </>)}
+        {metadata?.fields.showTime&&fold('buttons','顶部按钮','SquareMousePointerIcon',`${homeButtons.length+1} 个按钮`,
+          <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
+            navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>)}
       </Group>;
     }
     case 'apps':return <Group>
-        {metadata?.fields.homeApps&&controls(['homeApps','appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
-        {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
-        {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
-        {metadata?.fields.dockLimit&&controls(['dockLimit'])}
-        {metadata?.fields.dockScale&&<>
-          <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
-            navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
-          {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
-        </>}
-        {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
+        {fold('home-apps','首屏应用栏','PanelBottomIcon',homeAppsSummary,<>
+          {metadata?.fields.homeApps&&controls(['homeApps','appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
+          {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
+          {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
+          {metadata?.fields.dockLimit&&controls(['dockLimit'])}
+          {metadata?.fields.dockScale&&<>
+            <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
+              navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
+            {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
+          </>}
+          {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
+            titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
+        </>)}
+        {fold('second','第二屏','PanelRightIcon',secondSummary,<>
+          {controls(['secondHideHomeApps','secondNames'])}
+          {controls(['recentApps','secondFollowHome'])}
+          {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
+          {metadata?.fields.secondAppFocusStyle&&controls(['secondAppFocusStyle'])}
+        </>)}
       </Group>;
-    case 'second':return <Group>
-        {controls(['secondHideHomeApps','secondNames'])}
-        {controls(['recentApps','secondFollowHome'])}
-        {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
-        {metadata?.fields.secondAppFocusStyle&&controls(['secondAppFocusStyle'])}
-        <Row title="第二屏背景" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
-          navigate onClick={()=>fields('第二屏背景',second)}/>
-      </Group>;
-    case 'saver':return screensaverSettings();
     }
   }
   const appFilterNames=['用户应用','预装应用','隐藏应用','已禁用','可恢复'];
@@ -1514,7 +1533,7 @@ export function App(){
       </div>
       {previewOnPage&&<ResourceImageRefresh.Provider value={desktopPreviewVersion}>
         {saverPreviewOnPage?<SaverPreview client={client} suspended={!!upload}/>:
-          holidayExpanded&&desktopCategory==='home'&&page!=='second'&&holidayState?
+          holidayExpanded&&desktopCategory==='home'&&desktopFold==='info'&&page!=='second'&&holidayState?
             <HolidayDesktop key={desktopPreviewVersion} client={client} theme={holidayState.next?.theme}
               title={holidayState.next?.title} wish={holidayState.next?.wish}/>:
             <Preview client={client} page={page} suspended={!!upload}/>}
