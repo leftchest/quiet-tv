@@ -26,14 +26,14 @@ final class DisplayAppearanceChoice extends LinearLayout {
     private androidx.core.view.OneShotPreDrawListener pendingReflow;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener outside=(old,next)->{if(inside(old)&&!inside(next))cancel(false);};
     DisplayAppearanceChoice(ManagementUi ui,DesktopSettingsStore store,String key,String title,String[] values,String[] names,Preview preview,Runnable rewired){
-        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():DesktopSettingsStore.SECOND_APP_FOCUS_STYLE.equals(key)?store.secondAppFocusStyle():GlassStyle.KEY.equals(key)?store.glassStyle().id:"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():"second-icon-shape".equals(key)?store.secondIconShape():"second-grid-limit".equals(key)?String.valueOf(store.secondGridLimit()):String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(value):value);}},values.length<=3&&!GlassStyle.KEY.equals(key),preview,rewired);asyncSave=true;
+        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():DesktopSettingsStore.SECOND_APP_FOCUS_STYLE.equals(key)?store.secondAppFocusStyle():GlassStyle.KEY.equals(key)?store.glassStyle().id:"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():"second-icon-shape".equals(key)?store.secondIconShape():"second-grid-limit".equals(key)?String.valueOf(store.secondGridLimit()):String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(value):value);}},false,preview,rewired);asyncSave=true;
     }
     DisplayAppearanceChoice(ManagementUi ui,String key,String title,String[] values,String[] names,Access access,boolean inline,Preview preview,Runnable rewired){
         super(ui);this.ui=ui;failure=ui::error;this.access=access;this.inline=inline;this.key=key;this.title=title;this.values=values;this.names=names;this.preview=preview;this.rewired=rewired;setOrientation(VERTICAL);setClipChildren(false);setClipToPadding(false);committed=current();draft=committed;
     }
     private int p(float n){return ui.px(n*.75f);}
     private String current(){return access.read();}
-    private boolean shapeChoice(){return "icon-shape".equals(key)||"second-icon-shape".equals(key);}
+    private boolean shapeChoice(){return false;}
     private boolean inside(View v){while(v!=null){if(v==this)return true;v=v.getParent() instanceof View?(View)v.getParent():null;}return false;}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!rendered)render();getViewTreeObserver().addOnGlobalFocusChangeListener(outside);}
     @Override protected void onDetachedFromWindow(){if(collapsing!=null){collapsing.finish();collapsing=null;}if(pendingReflow!=null){pendingReflow.removeListener();pendingReflow=null;}getViewTreeObserver().removeOnGlobalFocusChangeListener(outside);super.onDetachedFromWindow();}
@@ -94,8 +94,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
             for(int i=0;i<buttons.size();i++){Button b=buttons.get(i);
                 if(twoColumns){if(i%columns==0){gridRow=ui.row();gridRow.setClipChildren(false);gridSegment.clear();LayoutParams rp=new LayoutParams(-1,-2);if(i>0)rp.topMargin=p(6.4f);options.addView(gridRow,rp);}b.setMinHeight(p(43.52f));b.setMinimumHeight(p(43.52f));LayoutParams bp=new LayoutParams(0,-1,1);if(i%columns>0)bp.leftMargin=p(8);gridRow.addView(b,bp);gridSegment.add(b);if(i%columns==columns-1||i==values.length-1){rows.add(gridSegment.toArray(new View[0]));if(columns>1&&i%columns==0){LayoutParams space=new LayoutParams(0,-1,1);space.leftMargin=p(8);gridRow.addView(new View(ui),space);}}}
                 else{
-                    int height=matchLayoutButtons?ui.px(LAYOUT_BUTTON_HEIGHT):p(inline?(dialogStyle?51.2f:shapeChoice()?86.4f:43.52f):43.52f);
-                    if(inline&&shapeChoice()){b.setMinHeight(height);b.setMinimumHeight(height);height=-2;}
+                    int height=matchLayoutButtons?ui.px(LAYOUT_BUTTON_HEIGHT):p(inline?(dialogStyle?51.2f:shapeChoice()?86.4f:43.52f):singleRow&&shapeChoice()?86.4f:43.52f);
+                    if((inline||singleRow)&&shapeChoice()){b.setMinHeight(height);b.setMinimumHeight(height);height=-2;}
                     LayoutParams bp=new LayoutParams(horizontal?0:-1,height,horizontal?1:0);
                     if(horizontal){if(i>0)bp.leftMargin=ui.px(LAYOUT_BUTTON_GAP);}
                     else bp.setMargins(p(3.2f),p(3.2f),p(3.2f),p(3.2f));

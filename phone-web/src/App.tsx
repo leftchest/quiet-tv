@@ -565,7 +565,7 @@ export function App(){
       <Disclosure title={title} icon={icon} value={value} open={desktopFold===id} onToggle={()=>toggleDesktopFold(id)}>{children}</Disclosure>;
     const infoSummary=[
       v.showGreeting!==false?'问候':'',v.timeDisplay&&v.timeDisplay!=='off'?'时间':'',v.dateDisplay&&v.dateDisplay!=='off'?'日期':'',
-      v.weatherEnabled?'天气':'',v.homeInfo==='movie'?'影片信息':v.homeInfo==='quote'?'格言':'',
+      v.weatherEnabled?'天气':'',v.showMovieInfo?'影片信息':v.showHomeQuote?'格言':'',
     ].filter(Boolean).join('  ')||'已关闭';
     const homeAppsSummary=v.homeApps===false?'已关闭':`${String(v.dockLimit??dockApps.length)} 个应用`;
     const secondSummary=v.secondFollowHome!==false?'跟随首屏':`每行 ${String(v.secondGridLimit??'')} 个`;
@@ -602,6 +602,7 @@ export function App(){
             navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
           {v.wallMode==='daily'&&<>
             <DailyWallpaperSource client={client} disabled={busy}/>
+            {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
             <Row title="当前图片详情" icon="ImageIcon"
               value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
               onClick={()=>open({kind:'daily',title:'当前图片详情'})}/>
@@ -643,10 +644,7 @@ export function App(){
           {controls(['weatherEnabled'])}
           {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
             navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-          {metadata?.fields.homeInfo&&<ChoiceField title="桌面信息" icon="ReaderIcon"
-            options={[{value:'off',title:'关闭'},{value:'quote',title:'每日格言'},...(v.wallMode==='daily'&&v.dailySource==='movie-daily'?[{value:'movie',title:'影片信息'}]:[])]}
-            value={v.homeInfo} disabled={busy||!canWrite}
-            onChange={value=>void selectValue('homeInfo',value)}/>}
+          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
           {holidayEntry}
         </>)}
         {metadata?.fields.showTime&&fold('buttons','顶部按钮','SquareMousePointerIcon',`${homeButtons.length+1} 个按钮`,
@@ -1125,6 +1123,7 @@ export function App(){
           navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
         {v.wallMode==='daily'&&<>
           <DailyWallpaperSource client={client} disabled={busy}/>
+          {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
           <Row title="当前图片详情" icon="ImageIcon"
             value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
             onClick={()=>open({kind:'daily',title:'当前图片详情'},true)}/>

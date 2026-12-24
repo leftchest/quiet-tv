@@ -45,12 +45,12 @@ final class DesktopSettingsStore {
     String layout(){return "gallery".equals(preferences.getString("home-layout","classic"))?"gallery":"classic";}
     boolean galleryLayout(){return "gallery".equals(layout());}
     void layout(String layout){synchronized(MUTATIONS){if(!"classic".equals(layout)&&!"gallery".equals(layout))throw new IllegalArgumentException("Unknown home layout");preferences.edit().putString("home-layout",layout).apply();DiagnosticLog.info("desktop.layout",layout);}}
-    boolean showDate(){return preferences.getBoolean("show-date",true);}
+    boolean showDate(){return true;}
     void showDate(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-date",show).apply();DiagnosticLog.info("desktop.setting","show-date="+show);}}
-    String dateDisplay(){return !showDate()?"off":showLunarDate()?"lunar":"solar";}
+    String dateDisplay(){return showLunarDate()?"lunar":"solar";}
     void saveDateDisplay(String value)throws IOException{
-        if(!"off".equals(value)&&!"solar".equals(value)&&!"lunar".equals(value))throw new IllegalArgumentException("日期显示无效");
-        synchronized(MUTATIONS){saveValues("show-date",!"off".equals(value),"show-lunar-date","lunar".equals(value));}
+        if(!"solar".equals(value)&&!"lunar".equals(value))throw new IllegalArgumentException("日期显示无效");
+        synchronized(MUTATIONS){saveValues("show-date",true,"show-lunar-date","lunar".equals(value));}
     }
     boolean showSeconds(){return preferences.getBoolean("show-seconds",false);}
     void showSeconds(boolean show)throws IOException{savePhoneValue("show-seconds",show);}
@@ -119,11 +119,11 @@ final class DesktopSettingsStore {
     }
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}
     void keySounds(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("key-sounds",enabled).apply();}if(enabled)KeySounds.prepare(app);else KeySounds.stop();}
-    boolean showTime(){return preferences.getBoolean("show-time",true);}
-    String timeDisplay(){return !showTime()?"off":showSeconds()?"hms":"hm";}
+    boolean showTime(){return true;}
+    String timeDisplay(){return showSeconds()?"hms":"hm";}
     void saveTimeDisplay(String value)throws IOException{
-        if(!"off".equals(value)&&!"hm".equals(value)&&!"hms".equals(value))throw new IllegalArgumentException("时间显示无效");
-        synchronized(MUTATIONS){saveValues("show-time",!"off".equals(value),"show-seconds","hms".equals(value));}
+        if(!"hm".equals(value)&&!"hms".equals(value))throw new IllegalArgumentException("时间显示无效");
+        synchronized(MUTATIONS){saveValues("show-time",true,"show-seconds","hms".equals(value));}
     }
     String homeInfo(boolean movieWallpaper){
         if(showMovieInfo(movieWallpaper))return "movie";

@@ -165,11 +165,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"appFocusStyle","appearance","首屏应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         choice(fields,"secondAppFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
-        choice(fields,"timeDisplay","appearance","时间",new Object[]{"off","hm","hms"},new String[]{"关闭","时分","时分秒"});
-        choice(fields,"dateDisplay","appearance","日期",new Object[]{"off","solar","lunar"},new String[]{"关闭","公历","公历和农历"});
-        boolean movieWallpaper=WallpaperStore.get(context).dailyMovieSelected();
-        String[] homeInfoOptions=desktop.homeInfoOptions(movieWallpaper);
-        choice(fields,"homeInfo","appearance","桌面信息",homeInfoOptions,DesktopSettingsStore.homeInfoLabels(homeInfoOptions,true));
+        choice(fields,"timeDisplay","appearance","时间",new Object[]{"hm","hms"},new String[]{"时分","时分秒"});
+        choice(fields,"dateDisplay","appearance","日期",new Object[]{"solar","lunar"},new String[]{"公历","公历和农历"});
         String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首屏应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","图标布局静态跟随主屏"},{"secondNames","显示应用名称"},{"secondHideHomeApps","隐藏首屏应用"},{"recentApps","按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         if(!desktop.showHomeApps())fields.getJSONObject("secondHideHomeApps").put("disabledReason","首屏应用区域关闭时不生效");
@@ -179,9 +176,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         if(!desktop.avatarEnabled()&&new GreetingAvatarStore(context).existing(desktop.avatarFile())==null)fields.getJSONObject("showAvatar").put("disabledReason","请先上传头像");
         range(fields,"dockScale","dock","Dock 栏大小",70,130,5,"%",1);range(fields,"dockMagnification","dock","放大幅度",100,160,5,"%",1);
         choice(fields,"dockLimit","dock","Dock 应用数量",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
-        for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","首屏 Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
-        choice(fields,"glassStyle","dock","全局玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
-        fields.put("dockGlass",field("dock","全局玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
+        for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","玻璃效果"},{"dockBackground","首屏 Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
+        choice(fields,"glassStyle","dock","玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
+        fields.put("dockGlass",field("dock","玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
         choice(fields,"quickControlVisibility","buttons","显示方式",DesktopSettingsStore.CONTROL_VISIBILITY,new String[]{"始终显示","聚焦时显示"});
         fields.put("homeButtons",field("buttons","首页按钮","order")).put("quickControls",field("quick","快捷控制","order")).put("dockApps",field("dock","Dock 应用","order")).put("gridOrder",field("dock","第二屏应用顺序","order"));
     }
