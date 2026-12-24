@@ -117,7 +117,10 @@ final class FileToolsSheet {
         LinearLayout title=(LinearLayout)closeButton.getParent();
         sheet.heading.getLayoutParams().height=-1;sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,22*ui.unit);title.getLayoutParams().height=ui.px(36);
         sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,open()&&!applying&&(confirmation==null||!busy),this::back));sheet.dialog.setOnDismissListener(d->{if(sheet==own){clearUploadQr();finishPhonePermission("已关闭电视授权");dismissConfirmation();sheet=null;listPanel=null;storageGrid=null;sourceTabs=null;fileCount=null;uploadCard=null;uploadStatusText=null;uploadAddressText=null;uploadQrView=null;++jobVersion;++listVersion;busy=false;closeMediaViewer();stopPreview();if(!retaining)discard();if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();}});
-        String target=focus;render();sheet.show(null);focus=target;restoreFocus();if(store==null)worker.execute(()->{FileTransferStore ready=null;try{ready=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));}catch(IOException ignored){}FileTransferStore result=ready;main.post(()->{if(!open())return;store=result;if(result==null){error="文件接收目录不可用，已有文件已保留";render();}else readList();});});else if(phase.equals("list"))readList();
+        String target=focus;render();sheet.show(null);focus=target;
+        View initial=focusTarget(target);if(initial==null)initial=focusTarget(defaultFocus());
+        if(initial!=null)initial.requestFocusFromTouch();else closeButton.requestFocusFromTouch();
+        restoreFocus();if(store==null)worker.execute(()->{FileTransferStore ready=null;try{ready=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));}catch(IOException ignored){}FileTransferStore result=ready;main.post(()->{if(!open())return;store=result;if(result==null){error="文件接收目录不可用，已有文件已保留";render();}else readList();});});else if(phase.equals("list"))readList();
     }
     private void remember(){if(sheet==null||confirmation!=null)return;View view=sheet.dialog.getCurrentFocus();if(view!=null&&view.getTag() instanceof String)focus=(String)view.getTag();}
     private String detailFocus(){return FileTransferPolicy.apk(name())?"file-install":WallpaperImport.media(name())?"file-preview":receipt==null?"file-save":"file-download";}

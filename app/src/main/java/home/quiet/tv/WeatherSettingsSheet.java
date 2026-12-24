@@ -87,8 +87,29 @@ final class WeatherSettingsSheet {
     private void create(){
         origin=ui.getCurrentFocus();String title=root.equals("location")?tr("天气位置","Weather location"):root.equals("details")?tr("天气","Weather"):tr("来源与服务","Sources and services");
         sheet=ui.new Sheet(title);ManagementUi.Sheet current=sheet;
-        sheet.settingsLayout(tr("关闭","Close"),this::close);sheet.settingsActions(false);if(root.equals("sources"))sheet.contentSize(520,365);else if(root.equals("details"))sheet.contentSize(560,560);sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
-        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();sheet.show(null);updateDemand();
+        Button close=sheet.settingsLayout(tr("关闭","Close"),this::close);sheet.settingsActions(false);if(root.equals("sources"))sheet.contentSize(520,365);else if(root.equals("details"))sheet.contentSize(560,560);sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
+        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();
+        View initial=firstFocusable(sheet.body);
+        sheet.show(initial!=null?initial:close);
+        current.box.post(()->{
+            if(sheet!=current||!current.dialog.isShowing())return;
+            View target=firstFocusable(current.body);
+            if(target==null)target=close;
+            target.requestFocusFromTouch();
+        });
+        updateDemand();
+    }
+    private View firstFocusable(View view){
+        if(view==null||view.getVisibility()!=View.VISIBLE||!view.isEnabled())return null;
+        if(view.isFocusable())return view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                View found=firstFocusable(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
     }
     void showCity(){
         boolean restore=sheet!=null;if(restore)sheet.dialog.hide();cityPicker().show(()->{if(destroyed)return;if(restore&&sheet!=null&&active){sheet.dialog.show();render();}changed.run();});
@@ -136,8 +157,7 @@ final class WeatherSettingsSheet {
         sheet.body.post(()->{
             if(sheet!=current||version!=renderGeneration||!sheet.dialog.isShowing())return;
             View target=tag==null?null:sheet.box.findViewWithTag(tag);
-            if(target==null||!target.isShown()||!target.isEnabled())
-                target=automatic!=null?automatic:refreshRow.isEnabled()?refreshRow:providers.get(store.provider());
+            if(target==null||!target.isShown()||!target.isEnabled())target=firstFocusable(sheet.body);
             if(target!=null)target.requestFocusFromTouch();
         });
     }
