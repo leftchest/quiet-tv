@@ -141,15 +141,19 @@ public class AppManagementActivity extends ManagementUi {
     // Keep panel creation out of key dispatch, and resolve a burst against its latest requested tab.
     @Override void shiftManagementTab(int focusedTab,int direction){
         KeyFeedback.ownMove(panelHost);
-        int next=adjacentManagementTab(pendingTab<0?focusedTab:pendingTab,direction);
+        int from=pendingTab<0?focusedTab:pendingTab;
+        int next=adjacentManagementTab(from,direction);
+        boolean alongRow=tabPosition(next)-tabPosition(from)==direction;
         pendingTab=next;pendingTabSteps+=direction;enterPendingTab=false;++pageRequest;
         panelHost.removeCallbacks(applyPendingTab);
         Button tab=managementTabFor(next);
         if(next==SettingsPages.section(page)){
             cancelPendingTab();
             tab=managementTab();
+        }else{
+            selectManagementTab(next);
         }
-        if(tab.getParent() instanceof SettingsTabBar)((SettingsTabBar)tab.getParent()).requestKeyFocus(tab,true);
+        if(tab.getParent() instanceof SettingsTabBar)((SettingsTabBar)tab.getParent()).requestKeyFocus(tab,alongRow);
         else tab.requestFocus();
     }
     @Override void finishManagementTabShift(){
@@ -170,6 +174,7 @@ public class AppManagementActivity extends ManagementUi {
         if(pendingTab<0)return;
         pendingTab=-1;pendingTabSteps=0;enterPendingTab=false;
         panelHost.removeCallbacks(applyPendingTab);
+        if(page>=0)selectManagementTab(page);
     }
     private void navigate(int next,boolean restoreFocus){navigate(next,restoreFocus,0);}
     private void navigate(int next,boolean restoreFocus,int tabSteps){

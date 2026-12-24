@@ -703,6 +703,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         tab.setOnKeyListener((v,key,event)->{
             if(key!=KeyEvent.KEYCODE_DPAD_LEFT && key!=KeyEvent.KEYCODE_DPAD_RIGHT && key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
             if(event.getAction()==KeyEvent.ACTION_UP){finishManagementTabShift();return true;}
+            if(event.getRepeatCount()>0)return true;
             if(key==KeyEvent.KEYCODE_DPAD_DOWN)enterManagementTab();
             else shiftManagementTab(page,key==KeyEvent.KEYCODE_DPAD_RIGHT?1:-1);
             return true;
@@ -722,8 +723,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void managementPageSelected(int page){
         managementPage=page;
-        for(int i:MANAGEMENT_ORDER){managementTabs[i].setSelected(i==SettingsPages.section(page));}
+        selectManagementTab(page);
         for(int i=0;i<header.getChildCount();i++)header.getChildAt(i).setNextFocusDownId(managementTab().getId());
+    }
+    void selectManagementTab(int page){
+        for(int i:MANAGEMENT_ORDER)managementTabs[i].setSelected(i==SettingsPages.section(page));
     }
     ImageView icon(android.graphics.drawable.Drawable art,int size){ImageView image=new SurfaceCorners.Image(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,0,size*.24f));UiCompat.clipOutline(image);image.setImageDrawable(art);image.setLayoutParams(new LinearLayout.LayoutParams(px(size),px(size)));return image;}
     EditText input(String text,String hint){EditText edit=new EditText(this);edit.setText(text);edit.setHint(hint);edit.setSingleLine(true);edit.setTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):ColorStateList.valueOf(TEXT));edit.setHintTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.SECONDARY):ColorStateList.valueOf(MUTED));edit.setTextSize(TypedValue.COMPLEX_UNIT_PX,unifiedSettings()?15.36f*unit:px(14));edit.setPadding(px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10),px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10));edit.setBackgroundDrawable(focusSurface(unifiedSettings()?12:10));return edit;}
