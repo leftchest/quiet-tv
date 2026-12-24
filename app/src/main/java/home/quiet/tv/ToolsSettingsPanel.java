@@ -11,7 +11,7 @@ final class ToolsSettingsPanel {
     private final DesktopSettingsRow filesRow,foldersRow,remoteRow,backupRow,timer;
     private PowerTimerSheet timerSheet;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener timerChanged=(p,key)->{
-        if("armed".equals(key)||"revision".equals(key)||"result".equals(key))refreshTimer();
+        if("armed".equals(key)||"wakeAt".equals(key)||"revision".equals(key)||"result".equals(key))refreshTimer();
     };
     private final Runnable backupChanged=this::refreshBackup;
     private boolean destroyed;

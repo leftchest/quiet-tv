@@ -97,7 +97,8 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
             .put("standbyRequirement", standbyRequirement(true)).put("clipboardAvailable", true)
             .put("shutdownAvailable", Boolean.TRUE.equals(shutdown)).put("checkingShutdown", shutdown == null)
             .put("shutdownProblem", shutdownProblem(true)).put("wakeProblem", wakeProblem(true))
-            .put("dailyWakeMinute", timer.wake).put("nextWake", timer.wakeFirst())
+            .put("dailyWakeMinute", timer.wake).put("onceWakeAt", timer.onceWake)
+            .put("onceWakeMinutes", timer.wakeMinutes(false)).put("nextWake", timer.wakeFirst())
             .put("sleepAt", timer.once).put("dailySleepMinute", timer.daily).put("sleepMinutes", timer.delay)
             .put("onceShutdown", timer.onceShutdown).put("dailyShutdown", timer.dailyShutdown)
             .put("timerRevision", timer.revision).put("timerLabel", timer.summary(true))
@@ -105,28 +106,112 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
     }
 
     static boolean timerField(String field) {
-        return "timer".equals(field) || "wakeTimer".equals(field) || "sleepMinutes".equals(field) || "dailySleepMinute".equals(field);
+        return "timer".equals(field) || "timerPlan".equals(field) || "wakeTimer".equals(field)
+                || "sleepMinutes".equals(field) || "dailySleepMinute".equals(field);
     }
     static synchronized String saveWake(Context c, int minutes, long expected) throws IOException {
         if (!PowerTimer.valid(true, minutes) || expected < 0) throw new PhoneSettingsServer.BadInput();
         PowerTimer current = read(c);
         if (current.revision != expected) throw new PhoneSettingsServer.Rejected("定时已变化，请重新打开设置");
+        long now = System.currentTimeMillis();
         if (minutes >= 0) {
             String problem = wakeProblem(true);
             if (!problem.isEmpty()) throw new PhoneSettingsServer.Rejected(problem);
-            requireDifferentTimes(minutes, current.daily, current.once);
+            if (current.dailyShutdown || current.once > now && current.onceShutdown)
+                throw new PhoneSettingsServer.Rejected("彻底关机后无法定时唤醒，请将定时改为待机");
+            requireDistinct(current.daily, minutes, current.once > now ? current.once : 0,
+                    current.onceWake > now ? current.onceWake : 0);
         }
         if (!prefs(c).edit().putInt("wake", minutes).putString("result", "")
                 .putLong("revision", current.revision + 1).commit()) throw new IOException("定时未保存");
         schedule(c);
         return minutes < 0 ? "已取消每日唤醒" : "每日唤醒已保存到电视";
     }
-    static void requireDifferentTimes(int wake, int daily, long once) throws IOException {
-        if (wake < 0) return;
+    private static int minuteOfDay(long time) {
         Calendar at = Calendar.getInstance();
-        at.setTimeInMillis(once);
-        if (wake == daily || once > 0 && wake == at.get(Calendar.HOUR_OF_DAY) * 60 + at.get(Calendar.MINUTE))
-            throw new PhoneSettingsServer.Rejected("唤醒时间不能与待机或关机时间相同");
+        at.setTimeInMillis(time);
+        return at.get(Calendar.HOUR_OF_DAY) * 60 + at.get(Calendar.MINUTE);
+    }
+    private static void requireDistinct(int dailySleep, int dailyWake, long onceSleep, long onceWake) throws IOException {
+        boolean conflict = dailySleep >= 0 && dailyWake >= 0 && dailySleep == dailyWake
+                || dailySleep >= 0 && onceWake > 0 && dailySleep == minuteOfDay(onceWake)
+                || onceSleep > 0 && dailyWake >= 0 && dailyWake == minuteOfDay(onceSleep)
+                || onceSleep > 0 && onceWake > 0 && onceSleep / 60000L == onceWake / 60000L;
+        if (conflict) throw new PhoneSettingsServer.Rejected("唤醒时间不能与待机或关机时间相同");
+    }
+    static synchronized String savePlan(Context c, boolean daily, boolean sleepEnabled, int sleepMinutes,
+                                        boolean shutdown, boolean wakeEnabled, int wakeMinutes, long expected) throws IOException {
+        if (expected < 0) throw new PhoneSettingsServer.BadInput();
+        PowerTimer current = read(c);
+        if (current.revision != expected) throw new PhoneSettingsServer.Rejected("定时已变化，请重新打开设置");
+        if (daily) {
+            if (sleepEnabled && (!PowerTimer.valid(true, sleepMinutes) || sleepMinutes < 0))
+                throw new PhoneSettingsServer.BadInput();
+            if (wakeEnabled && (!PowerTimer.valid(true, wakeMinutes) || wakeMinutes < 0))
+                throw new PhoneSettingsServer.BadInput();
+        } else {
+            if (sleepEnabled && (sleepMinutes <= 0 || sleepMinutes >= 24 * 60))
+                throw new PhoneSettingsServer.BadInput();
+            if (wakeEnabled && (wakeMinutes <= 0 || wakeMinutes >= 24 * 60))
+                throw new PhoneSettingsServer.BadInput();
+        }
+        if (sleepEnabled) {
+            if (!available() && (shutdown || !guardStandbyAvailable()))
+                throw new PhoneSettingsServer.Rejected(shutdown ? "关机需连接本机 ADB" : standbyRequirement(true));
+            if (shutdown && !Boolean.TRUE.equals(shutdownAvailable()))
+                throw new PhoneSettingsServer.Rejected("当前电视无法确认支持彻底关机");
+        }
+        if (wakeEnabled) {
+            String problem = wakeProblem(true);
+            if (!problem.isEmpty()) throw new PhoneSettingsServer.Rejected(problem);
+        }
+        long now = System.currentTimeMillis();
+        int nextDaily = current.daily, nextDailyWake = current.wake;
+        boolean nextDailyShutdown = current.dailyShutdown;
+        long nextOnce = current.once > now ? current.once : 0;
+        long nextOnceWake = current.onceWake > now ? current.onceWake : 0;
+        int nextDelay = current.delay, nextOnceWakeDelay = current.onceWakeDelay;
+        boolean nextOnceShutdown = nextOnce > 0 && current.onceShutdown;
+        if (daily) {
+            nextDaily = sleepEnabled ? sleepMinutes : -1;
+            nextDailyShutdown = sleepEnabled && shutdown;
+            nextDailyWake = wakeEnabled ? wakeMinutes : -1;
+        } else {
+            if (sleepEnabled) {
+                long at = current.deadline(sleepMinutes, now);
+                if (at <= now) throw new PhoneSettingsServer.Rejected("定时已到期，请重新设置");
+                nextOnce = at;
+                nextDelay = sleepMinutes;
+                nextOnceShutdown = shutdown;
+            } else {
+                nextOnce = 0;
+                nextOnceShutdown = false;
+            }
+            if (wakeEnabled) {
+                long at = current.wakeDeadline(wakeMinutes, now);
+                if (at <= now) throw new PhoneSettingsServer.Rejected("定时已到期，请重新设置");
+                nextOnceWake = at;
+                nextOnceWakeDelay = wakeMinutes;
+            } else {
+                nextOnceWake = 0;
+            }
+        }
+        requireDistinct(nextDaily, nextDailyWake, nextOnce, nextOnceWake);
+        boolean shutdownPlanned = nextDaily >= 0 && nextDailyShutdown || nextOnce > 0 && nextOnceShutdown;
+        if (shutdownPlanned && (nextDailyWake >= 0 || nextOnceWake > 0))
+            throw new PhoneSettingsServer.Rejected("彻底关机后无法定时唤醒，请将关机改为待机或关闭唤醒");
+        SharedPreferences.Editor edit = prefs(c).edit().putString("result", "")
+                .putLong("revision", current.revision + 1);
+        if (daily)
+            edit.putInt("daily", nextDaily).putBoolean("dailyShutdown", nextDailyShutdown)
+                    .putInt("wake", nextDailyWake).remove("skipDaily");
+        else
+            edit.putLong("once", nextOnce).putInt("delay", nextDelay)
+                    .putBoolean("onceShutdown", nextOnceShutdown)
+                    .putLong("onceWake", nextOnceWake).putInt("onceWakeDelay", nextOnceWakeDelay);
+        if (!edit.commit()) throw new IOException("定时未保存");
+        schedule(c);
+        return sleepEnabled || wakeEnabled ? "定时已保存到电视" : "定时已取消";
     }
     static synchronized String save(Context c, boolean daily, int minutes, boolean shutdown, long expected) throws IOException {
         if (!PowerTimer.valid(daily, minutes)) throw new PhoneSettingsServer.BadInput();
@@ -137,16 +222,22 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
             throw new PhoneSettingsServer.Rejected(shutdown ? "关机需连接本机 ADB" : standbyRequirement(true));
         if (!cancel && shutdown && !Boolean.TRUE.equals(shutdownAvailable()))
             throw new PhoneSettingsServer.Rejected("当前电视无法确认支持彻底关机");
+        long now = System.currentTimeMillis();
+        long once = current.once > now ? current.once : 0;
+        long onceWake = current.onceWake > now ? current.onceWake : 0;
         SharedPreferences.Editor edit = prefs(c).edit().putString("result", "").putLong("revision", current.revision + 1);
         if (daily) {
-            if (!cancel) requireDifferentTimes(current.wake, minutes, 0);
+            if (!cancel) requireDistinct(minutes, current.wake, once, onceWake);
+            if (!cancel && shutdown && (current.wake >= 0 || onceWake > 0))
+                throw new PhoneSettingsServer.Rejected("彻底关机后无法定时唤醒，请先关闭唤醒或改为待机");
             edit.putInt("daily", minutes).putBoolean("dailyShutdown", !cancel && shutdown).remove("skipDaily");
         } else {
-            long now = System.currentTimeMillis();
             // Editing only the action keeps the original deadline. Old phone clients start a new timer.
             long at = expected < 0 ? now + minutes * 60000L : current.deadline(minutes, now);
             if (!cancel && at <= now) throw new PhoneSettingsServer.Rejected("定时已到期，请重新设置");
-            if (!cancel) requireDifferentTimes(current.wake, -1, at);
+            if (!cancel) requireDistinct(current.daily, current.wake, at, onceWake);
+            if (!cancel && shutdown && (current.dailyShutdown || current.wake >= 0 || onceWake > 0))
+                throw new PhoneSettingsServer.Rejected("彻底关机后无法定时唤醒，请先关闭唤醒或改为待机");
             edit.putLong("once", cancel ? 0 : at).putInt("delay", minutes).putBoolean("onceShutdown", !cancel && shutdown);
         }
         if (!edit.commit()) throw new IOException("定时未保存");
@@ -179,6 +270,17 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
                 if (!(plan.opt("minutes") instanceof Integer) || !(plan.opt("revision") instanceof Integer))
                     throw new PhoneSettingsServer.BadInput();
                 message = saveWake(c, plan.getInt("minutes"), plan.getInt("revision"));
+            } else if ("timerPlan".equals(field)) {
+                if (!(value instanceof JSONObject)) throw new PhoneSettingsServer.BadInput();
+                JSONObject plan = (JSONObject)value;
+                if (!(plan.opt("daily") instanceof Boolean) || !(plan.opt("sleep") instanceof Boolean)
+                        || !(plan.opt("sleepMinutes") instanceof Integer) || !(plan.opt("shutdown") instanceof Boolean)
+                        || !(plan.opt("wake") instanceof Boolean) || !(plan.opt("wakeMinutes") instanceof Integer)
+                        || !(plan.opt("revision") instanceof Integer) || plan.getInt("revision") < 0)
+                    throw new PhoneSettingsServer.BadInput();
+                message = savePlan(c, plan.getBoolean("daily"), plan.getBoolean("sleep"),
+                        plan.getInt("sleepMinutes"), plan.getBoolean("shutdown"),
+                        plan.getBoolean("wake"), plan.getInt("wakeMinutes"), plan.getInt("revision"));
             } else if ("timer".equals(field)) {
                 if (!(value instanceof JSONObject)) throw new PhoneSettingsServer.BadInput();
                 JSONObject plan = (JSONObject)value;
@@ -285,7 +387,9 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         if (once > 0 && once <= now.getTimeInMillis()) { once = 0; edit.remove("once"); }
         long at = PowerTimer.next(now, once, p.getInt("daily", -1), p.getLong("skipDaily", 0));
         int wake = p.getInt("wake", -1);
-        long wakeAt = wake < 0 ? 0 : nextDaily(now, wake);
+        long onceWake = p.getLong("onceWake", 0);
+        if (onceWake > 0 && onceWake <= now.getTimeInMillis()) { onceWake = 0; edit.remove("onceWake"); }
+        long wakeAt = PowerTimer.nextWake(now, wake, onceWake);
         long previous = p.getLong("armed", 0), previousWake = p.getLong("wakeAt", 0);
         if (previous != at) edit.putLong("armed", at);
         if (previousWake != wakeAt) edit.putLong("wakeAt", wakeAt);

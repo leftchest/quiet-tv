@@ -44,7 +44,7 @@
     "src/MediaRotation.tsx": "76c26fd2aa21a57d8b596143f86b645531bda1fc23719b51220b6303c3ea40e6",
     "src/MovieWallSettings.tsx": "663925215fb5340ee7e05db1a017b6eea1543cbbce9064d9335e66097f7d7111",
     "src/OperationFeedback.tsx": "e02496ba10722e6cf83223c1a29b795a1535f436a9197701edbfe6c7f7230175",
-    "src/PowerTimer.tsx": "23ed09e51a71c3486f1e153b5eb6436747f1e3dcbe7edde5cead53d5fee5f0a9",
+    "src/PowerTimer.tsx": "38bd1d5230febee475853e39a9a50129a0b0c0f8547261b7424c9af0f464d233",
     "src/QuickPreview.tsx": "57e27b78548d6f45d5ed5656ba1e4886c921709fb44a48d169d337d91dc38d7f",
     "src/QuickSort.tsx": "2d1975e76abcb84ffcc860c86348424a8fa339c1f153eef5fdb9db6fcce7b4ec",
     "src/ResourceImageCache.ts": "a56354b8d1f2581fcfb13740c2a20823483bf71a7e7035bc90b68b3e0b7ae86b",
@@ -89,7 +89,7 @@
   },
   "assets": {
     ".DS_Store": "15ba52914b93124315885c9e575a749acb398682018a0f11c37ab367773f0e45",
-    "app.js": "45888e5732e3b871cd2bb15253f477f753cae1903f29381fc0859ac3521cea2e",
+    "app.js": "53f7bdad9454de3eb94a5d34da7225556082efa450b3664fb6420e90acadbe76",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",

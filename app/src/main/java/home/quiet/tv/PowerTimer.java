@@ -6,8 +6,8 @@ import java.util.Locale;
 
 /** Wake is independent from the countdown and daily sleep plans. */
 final class PowerTimer {
-    final long once, armed, wakeAt, revision;
-    final int delay, daily, wake;
+    final long once, armed, wakeAt, onceWake, revision;
+    final int delay, daily, wake, onceWakeDelay;
     final boolean onceShutdown, dailyShutdown;
     final String result;
 
@@ -15,26 +15,36 @@ final class PowerTimer {
         once = p.getLong("once", 0);
         armed = p.getLong("armed", 0);
         wakeAt = p.getLong("wakeAt", 0);
+        onceWake = p.getLong("onceWake", 0);
         wake = p.getInt("wake", -1);
         revision = p.getLong("revision", 0);
         long remaining = once - System.currentTimeMillis();
         delay = once == 0 ? 30 : p.getInt("delay", remaining > 1800000 ? 60 : remaining > 900000 ? 30 : 15);
         daily = p.getInt("daily", -1);
+        onceWakeDelay = p.getInt("onceWakeDelay", 480);
         onceShutdown = once > 0 && p.getBoolean("onceShutdown", false);
         dailyShutdown = daily >= 0 && p.getBoolean("dailyShutdown", false);
         result = p.getString("result", "");
     }
 
     boolean isDaily() { return armed != 0 && armed != once; }
-    boolean wakeFirst() { return wakeAt > 0 && (armed == 0 || wakeAt < armed); }
+    boolean wakeFirst() { return wakeAt > 0 && (armed == 0 || wakeAt <= armed); }
     boolean wakeDueLast(long now) { return wakeAt > 0 && wakeAt <= now && (armed > now || wakeAt >= armed); }
     int wakeMinutes() { return wake < 0 ? 7 * 60 : wake; }
+    boolean wakeEnabled(boolean repeating) { return repeating ? wake >= 0 : onceWake > 0; }
+    int wakeMinutes(boolean repeating) {
+        if (repeating) return wakeMinutes();
+        return onceWake <= 0 ? 8 * 60 : onceWakeDelay;
+    }
     boolean shutdown() { return isDaily() ? dailyShutdown : onceShutdown; }
     boolean enabled(boolean repeating) { return repeating ? daily >= 0 : once > 0; }
     int minutes(boolean repeating) { return repeating ? (daily < 0 ? 23 * 60 : daily) : delay; }
     boolean action(boolean repeating) { return repeating ? dailyShutdown : onceShutdown; }
     long deadline(int minutes, long now) {
-        return once > 0 && minutes == delay ? once : now + minutes * 60000L;
+        return once > now && minutes == delay ? once : now + minutes * 60000L;
+    }
+    long wakeDeadline(int minutes, long now) {
+        return onceWake > now && minutes == onceWakeDelay ? onceWake : now + minutes * 60000L;
     }
 
     static boolean valid(boolean repeating, int minutes) {
@@ -58,9 +68,11 @@ final class PowerTimer {
         return shutdown ? (zh ? "关机" : "Shut down") : (zh ? "待机" : "Standby");
     }
     String summary(boolean zh) {
-        if (wakeFirst()) return when(wakeAt, zh) + (zh ? "  唤醒" : "  Wake");
-        if (armed == 0) return zh ? "未开启" : "Off";
-        return when(armed, zh) + "  " + label(shutdown(), zh);
+        if (armed == 0 && wakeAt == 0) return zh ? "未开启" : "Off";
+        String sleep = armed == 0 ? "" : when(armed, zh) + "  " + label(shutdown(), zh);
+        String wake = wakeAt == 0 ? "" : when(wakeAt, zh) + (zh ? "  唤醒" : "  Wake");
+        if (sleep.isEmpty() || wake.isEmpty()) return sleep + wake;
+        return wakeAt < armed ? wake + "  " + sleep : sleep + "  " + wake;
     }
 
     static long next(Calendar now, long once, int daily, long skipped) {
@@ -74,5 +86,12 @@ final class PowerTimer {
         }
         if (once / 60000L == next / 60000L) return once;
         return once == 0 ? next : Math.min(once, next);
+    }
+
+    static long nextWake(Calendar now, int daily, long once) {
+        if (once <= now.getTimeInMillis()) once = 0;
+        long next = daily < 0 ? 0 : PhonePowerReceiver.nextDaily(now, daily);
+        if (once <= 0) return next;
+        return next == 0 ? once : Math.min(once, next);
     }
 }
