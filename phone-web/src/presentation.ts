@@ -9,6 +9,7 @@ export const fieldPresentation:Record<string,{title:string;icon?:string}>={
   layout:{title:'桌面布局',icon:'DashboardIcon'},iconSize:{title:'Dock 图标大小'},iconShape:{title:'Dock 图标外形'},secondFollowHome:{title:'图标布局静态跟随主屏'},secondGridLimit:{title:'图标显示列数'},secondShape:{title:'图标外形'},
   dockScale:{title:'Dock 栏大小'},dockMagnification:{title:'放大幅度'},dockLimit:{title:'Dock 应用数量'},dockMagnify:{title:'聚焦放大'},glassStyle:{title:'全局玻璃效果'},globalGlass:{title:'全局玻璃效果'},dockBackground:{title:'首屏 Dock 背景'},
   showGreeting:{title:'显示问候语'},showAvatar:{title:'显示头像'},showTime:{title:'时间'},showDate:{title:'日期'},showSeconds:{title:'显示秒数'},showLunarDate:{title:'显示农历'},homeApps:{title:'首屏应用区域'},appNames:{title:'首屏应用名称'},appFocusStyle:{title:'首屏应用焦点样式'},secondAppFocusStyle:{title:'应用焦点样式'},
+  timeDisplay:{title:'时间'},dateDisplay:{title:'日期'},homeInfo:{title:'桌面信息'},
   weatherEnabled:{title:'天气',icon:'SunIcon'},autoLocation:{title:'自动定位',icon:'TargetIcon'},provider:{title:'天气来源',icon:'LayersIcon'},
   keySounds:{title:'按键音',icon:'SpeakerLoudIcon'},keySoundTheme:{title:'按键音色'},longBackAction:{title:'长按返回键',icon:'KeyboardIcon'},doubleOkAction:{title:'双击 OK 键'},wallSound:{title:'背景声音'},wallVolume:{title:'壁纸音量'},wallMode:{title:'壁纸模式'},rotation:{title:'轮换间隔'},dayNight:{title:'随昼夜变化'},weatherQuality:{title:'天气画质上限'},weatherSound:{title:'雨声和雷声'},
   idle:{title:'闲置等待时间'},saverDoubleOk:{title:'长按返回键进屏保'},saverContent:{title:'屏保模式'},saverSound:{title:'屏保声音'},saverVolume:{title:'屏保音量'},saverFadeMillis:{title:'淡入时间'},quickControlVisibility:{title:'显示方式'},saverClock:{title:'显示时钟'},saverWeather:{title:'显示天气'},
@@ -21,6 +22,7 @@ export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
   secondBlur:'FocusIcon',secondBrightness:'SunIcon',secondFade:'HourglassIcon',
   showGreeting:'MessageCircleIcon',showAvatar:'PersonIcon',showTime:'ClockIcon',
   showSeconds:'TimerIcon',showDate:'NotebookIcon',showLunarDate:'MoonIcon',
+  timeDisplay:'ClockIcon',dateDisplay:'NotebookIcon',homeInfo:'ReaderIcon',
   quickControlVisibility:'MixerHorizontalIcon',showHomeQuote:'QuoteIcon',showScreensaverQuote:'QuoteIcon',
   homeApps:'PanelsTopLeftIcon',appNames:'ReaderIcon',appFocusStyle:'FocusIcon',secondAppFocusStyle:'FocusIcon',iconSize:'ScalingIcon',iconShape:'CircleIcon',
   dockLimit:'GridCheckIcon',secondFollowHome:'HomeIcon',secondGridLimit:'PanelsTopLeftIcon',secondShape:'CircleIcon',dockScale:'MoveHorizontalIcon',dockMagnify:'PlusIcon',
@@ -31,7 +33,7 @@ export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
   saverFlipSeconds:'TimerIcon',saverFlipSound:'WallpaperSoundIcon',saverSeconds:'TimerIcon',
   saverAnalogClock:'WatchIcon',saverAnalogStyle:'CircleIcon',saverDigitalLayout:'DashboardIcon',
   saverCalendar:'NotebookIcon',saverLunarDate:'MoonIcon',
-  keySoundTheme:'WallpaperSoundIcon',wallSound:'SpeakerLoudIcon',wallMode:'Repeat2Icon',weatherSound:'WallpaperSoundIcon',
+  keySoundChoice:'KeyboardIcon',keySoundTheme:'WallpaperSoundIcon',wallSound:'SpeakerLoudIcon',wallMode:'Repeat2Icon',weatherSound:'WallpaperSoundIcon',
   rotation:'ReloadIcon',dayNight:'MoonIcon',weatherQuality:'MonitorPlayIcon',showMovieInfo:'MonitorPlayIcon',
 };
 

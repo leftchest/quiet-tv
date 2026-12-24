@@ -47,6 +47,11 @@ final class DesktopSettingsStore {
     void layout(String layout){synchronized(MUTATIONS){if(!"classic".equals(layout)&&!"gallery".equals(layout))throw new IllegalArgumentException("Unknown home layout");preferences.edit().putString("home-layout",layout).apply();DiagnosticLog.info("desktop.layout",layout);}}
     boolean showDate(){return preferences.getBoolean("show-date",true);}
     void showDate(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-date",show).apply();DiagnosticLog.info("desktop.setting","show-date="+show);}}
+    String dateDisplay(){return !showDate()?"off":showLunarDate()?"lunar":"solar";}
+    void saveDateDisplay(String value)throws IOException{
+        if(!"off".equals(value)&&!"solar".equals(value)&&!"lunar".equals(value))throw new IllegalArgumentException("日期显示无效");
+        synchronized(MUTATIONS){saveValues("show-date",!"off".equals(value),"show-lunar-date","lunar".equals(value));}
+    }
     boolean showSeconds(){return preferences.getBoolean("show-seconds",false);}
     void showSeconds(boolean show)throws IOException{savePhoneValue("show-seconds",show);}
     boolean showLunarDate(){return preferences.getBoolean("show-lunar-date",false);}
@@ -101,9 +106,47 @@ final class DesktopSettingsStore {
         return DesktopKeyActions.valid(action)?action:DesktopKeyActions.NONE;
     }
     KeySoundTheme keySoundTheme(){return KeySoundTheme.from(preferences.getString("key-sound-theme",KeySoundTheme.WOOD.id));}
+    String keySoundChoice(){return keySounds()?keySoundTheme().id:"off";}
+    void keySoundChoice(String choice)throws IOException{
+        boolean enabled=!"off".equals(choice);
+        if(enabled&&!KeySoundTheme.valid(choice))throw new PhoneSettingsServer.Rejected("按键音选项无效");
+        synchronized(MUTATIONS){
+            // Retain the last tone for the Quick Control switch and existing backups.
+            if(enabled)saveValues("key-sound-theme",choice,"key-sounds",true);
+            else saveValue("key-sounds",false);
+        }
+        KeySounds.playChoice(app,choice);
+    }
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}
     void keySounds(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("key-sounds",enabled).apply();}if(enabled)KeySounds.prepare(app);else KeySounds.stop();}
     boolean showTime(){return preferences.getBoolean("show-time",true);}
+    String timeDisplay(){return !showTime()?"off":showSeconds()?"hms":"hm";}
+    void saveTimeDisplay(String value)throws IOException{
+        if(!"off".equals(value)&&!"hm".equals(value)&&!"hms".equals(value))throw new IllegalArgumentException("时间显示无效");
+        synchronized(MUTATIONS){saveValues("show-time",!"off".equals(value),"show-seconds","hms".equals(value));}
+    }
+    String homeInfo(boolean movieWallpaper){
+        if(showMovieInfo(movieWallpaper))return "movie";
+        return showHomeQuote(movieWallpaper)?"quote":"off";
+    }
+    String[] homeInfoOptions(boolean movieWallpaper){return movieWallpaper?new String[]{"off","quote","movie"}:new String[]{"off","quote"};}
+    static String[] homeInfoLabels(String[] options,boolean chinese){
+        if(options.length==2)return chinese?new String[]{"关闭","每日格言"}:new String[]{"Off","Daily quote"};
+        boolean movie="movie".equals(options[2]);
+        return chinese?new String[]{"关闭","每日格言",movie?"影片信息":"天气预报"}:new String[]{"Off","Daily quote",movie?"Movie info":"Forecast"};
+    }
+    void saveHomeInfo(String value)throws IOException{
+        synchronized(MUTATIONS){
+            WallpaperStore wallpaper=WallpaperStore.get(app);
+            synchronized(wallpaper){
+                boolean movie=wallpaper.dailyMovieSelected();
+                if("movie".equals(value)&&!movie)throw new PhoneSettingsServer.Rejected("选择每日电影后可设置影片信息");
+                if(!"movie".equals(value)&&!"quote".equals(value)&&!"off".equals(value))throw new IllegalArgumentException("桌面信息无效");
+                if(movie)saveValues(DailyQuote.HOME,"quote".equals(value),MOVIE_INFO,"movie".equals(value));
+                else saveValue(DailyQuote.HOME,"quote".equals(value));
+            }
+        }
+    }
     // Older configurations and backups have only the visibility switch.
     String appTitlePosition(){return preferences.getString("app-title-position",preferences.getBoolean("show-app-title",true)?"below":"hidden");}
     static final String APP_FOCUS_STYLE="app-focus-style";
@@ -215,19 +258,21 @@ final class DesktopSettingsStore {
     }
     private void saveValue(String key,Object value)throws IOException{saveValue(key,value,null);}
     private void saveValue(String key,Object value,String clear)throws IOException {
+        if(clear==null)saveValues(key,value);
+        else saveValues(key,value,clear,false);
+    }
+    private void saveValues(Object... pairs)throws IOException {
         Map<String,?> before=preferences.getAll();
         SharedPreferences.Editor edit=preferences.edit();
-        put(edit,key,value);
-        if(clear!=null)edit.putBoolean(clear,false);
+        for(int i=0;i<pairs.length;i+=2)put(edit,(String)pairs[i],pairs[i+1]);
         if(!edit.commit()){
             SharedPreferences.Editor rollback=preferences.edit();
-            restore(rollback,before,key);
-            if(clear!=null)restore(rollback,before,clear);
+            for(int i=0;i<pairs.length;i+=2)restore(rollback,before,(String)pairs[i]);
             rollback.commit();
             DiagnosticLog.info("desktop.configuration.result","result=FAILED reason=commit_failed");
             throw new IOException("保存失败，已保留当前外观");
         }
-        DiagnosticLog.info("desktop.configuration.result","result=SAVED field="+key+" visualVerified=false");
+        DiagnosticLog.info("desktop.configuration.result","result=SAVED field="+pairs[0]+" visualVerified=false");
     }
     private static void restore(SharedPreferences.Editor editor,Map<String,?> before,String key){
         Object old=before.get(key);

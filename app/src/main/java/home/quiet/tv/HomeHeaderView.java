@@ -41,6 +41,7 @@ final class HomeHeaderView extends FrameLayout {
     private final DesktopSettingsStore settings;
     private String arranged="";
     private String layoutPreview;
+    private String previewTime,previewDate,previewInfo;
     private Map<String,?> appliedSettings;private String appliedHeader;
     private float applicationAreaTop=386;
     private boolean weatherAvailable;
@@ -138,7 +139,7 @@ final class HomeHeaderView extends FrameLayout {
     }
     void refreshQuote(boolean demand,boolean retry){
         DailyQuote.Entry next=null;
-        if(settings.showHomeQuote()){
+        if(previewInfo==null?settings.showHomeQuote():"quote".equals(previewInfo)){
             DailyQuote content=DailyQuote.get(getContext());
             String day=DailyQuote.date(System.currentTimeMillis());
             next=content.current(day);
@@ -202,7 +203,7 @@ final class HomeHeaderView extends FrameLayout {
         String weatherKey=weatherData==null?"":weatherData.fetchedAt+":"+weatherData.description+":"+weatherData.icon+":"+weatherData.temperature;
         boolean gallery=layoutPreview==null?settings.galleryLayout():"gallery".equals(layoutPreview);
         String arrangement=layoutPreview==null?settings.layout():layoutPreview;
-        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+weatherAvailable+":"+weatherSelected+":"+weatherKey+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0)+":"+arrangement;
+        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+weatherAvailable+":"+weatherSelected+":"+weatherKey+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0)+":"+arrangement+":"+previewTime+":"+previewDate+":"+previewInfo;
         if(values.equals(appliedSettings)&&header.equals(appliedHeader)&&appliedQuote==quoteEntry)return;
         appliedQuote=quoteEntry;
         appliedSettings=new HashMap<>(values);appliedHeader=header;
@@ -212,8 +213,8 @@ final class HomeHeaderView extends FrameLayout {
             int top=px(applicationAreaTop);
             if(position.topMargin!=top){position.topMargin=top;shelfCaption.setLayoutParams(position);}
         }
-        boolean movieVisible=!shelfVisible&&!movieKey.isEmpty()&&settings.showMovieInfo(movieWallpaper)&&(movieTitle.length()>0||movieSummary.length()>0);
-        boolean quoteVisible=!shelfVisible&&settings.showHomeQuote(movieWallpaper)&&quoteEntry!=null;
+        boolean movieVisible=!shelfVisible&&!movieKey.isEmpty()&&(previewInfo==null?settings.showMovieInfo(movieWallpaper):"movie".equals(previewInfo))&&(movieTitle.length()>0||movieSummary.length()>0);
+        boolean quoteVisible=!shelfVisible&&(previewInfo==null?settings.showHomeQuote(movieWallpaper):"quote".equals(previewInfo))&&quoteEntry!=null;
         quote.show(quoteVisible?quoteEntry:null);
         movie.setVisibility(movieVisible?VISIBLE:GONE);
         boolean galleryMovie=gallery&&(movieVisible||shelfVisible), galleryQuote=gallery&&quoteVisible;
@@ -242,17 +243,17 @@ final class HomeHeaderView extends FrameLayout {
         dateRow.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         dateColumn.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
-        clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(settings.showSeconds()?"88:88:88":"88:88")));
+        clock.setMinWidth(gallery?0:(int)Math.ceil(clock.getPaint().measureText(secondsVisible()?"88:88:88":"88:88")));
         lunarDate.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));
         greeting.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?15:14));weatherRow.textSize(gallery?15:14);
         UiCompat.letterSpacing(greeting,gallery?.02f:.14f);UiCompat.letterSpacing(date,gallery?.02f:.08f);UiCompat.letterSpacing(lunarDate,gallery?.02f:.08f);
         FrameLayout.LayoutParams ip=(FrameLayout.LayoutParams)information.getLayoutParams();int width=px(gallery?538:510),left=px(gallery?211:CLASSIC_INFORMATION_LEFT);
-        float galleryTop=galleryMovie?8+galleryOffset:settings.showTime()?75:97;
+        float galleryTop=galleryMovie?8+galleryOffset:timeVisible()?75:97;
         if(galleryQuote)galleryTop=Math.min(galleryTop,Math.max(8,applicationAreaTop-258));
         int top=px(gallery?galleryTop:32);
         if(ip.width!=width||ip.leftMargin!=left||ip.topMargin!=top){ip.width=width;ip.leftMargin=left;ip.topMargin=top;information.setLayoutParams(ip);}
-        boolean showTime=settings.showTime(),showDate=settings.showDate(),weatherVisible=weatherAvailable&&weatherSelected;
-        boolean lunarVisible=showDate&&settings.showLunarDate()&&lunarDate.length()>0;
+        boolean showTime=timeVisible(),showDate=dateVisible(),weatherVisible=weatherAvailable&&weatherSelected;
+        boolean lunarVisible=dateVisible()&&lunarDateVisible()&&lunarDate.length()>0;
         weatherRow.show(weatherData,forecast);
         greeting.setVisibility(settings.greetingEnabled()?VISIBLE:GONE);clock.setVisibility(showTime?VISIBLE:GONE);dateColumn.setVisibility(showDate||weatherVisible?VISIBLE:GONE);dateRow.setVisibility(showDate?VISIBLE:GONE);date.setVisibility(showDate?VISIBLE:GONE);lunarDate.setVisibility(lunarVisible?VISIBLE:GONE);
         avatar.show(settings.avatarEnabled()?avatars.existing(settings.avatarFile()):null,settings.avatarEnabled());
@@ -306,6 +307,22 @@ final class HomeHeaderView extends FrameLayout {
         if(layoutPreview==null?value==null:layoutPreview.equals(value))return;
         layoutPreview=value;apply();
     }
+    void previewClock(String time,String date){
+        if(Objects.equals(previewTime,time)&&Objects.equals(previewDate,date))return;
+        previewTime=time;previewDate=date;
+        refreshClock(Calendar.getInstance());
+        apply();
+        syncClock();
+    }
+    void previewInfo(String info){
+        if(Objects.equals(previewInfo,info))return;
+        previewInfo=info;
+        apply();
+    }
+    private boolean timeVisible(){return previewTime==null?settings.showTime():"off".equals(previewTime)?false:true;}
+    private boolean secondsVisible(){return previewTime==null?settings.showSeconds():"hms".equals(previewTime);}
+    private boolean dateVisible(){return previewDate==null?settings.showDate():"off".equals(previewDate)?false:true;}
+    private boolean lunarDateVisible(){return previewDate==null?settings.showLunarDate():"lunar".equals(previewDate);}
     void controlVisibility(){
         if(buttons==null)return;
         boolean expanded=!(controlPreview==null?settings.controlFocusOnly():"focus".equals(controlPreview));
@@ -347,17 +364,17 @@ final class HomeHeaderView extends FrameLayout {
         String day=now.get(Calendar.YEAR)+"-"+now.get(Calendar.MONTH)+"-"+now.get(Calendar.DAY_OF_MONTH)+":"+now.getTimeZone().getID();
         if(!day.equals(calendarDay)){calendarDay=day;date.setText(new SimpleDateFormat(chinese?"M月d日  EEEE":"EEEE, MMMM d",chinese?Locale.SIMPLIFIED_CHINESE:Locale.US).format(now.getTime()));}
         boolean hadLunar=lunarDate.length()>0;
-        if(settings.showLunarDate()&&!day.equals(lunarDay)){
+        if(lunarDateVisible()&&!day.equals(lunarDay)){
             lunarDay=day;
             String lunar=LunarDate.screenText(now);
             lunarDate.setText(lunar.isEmpty()?"":"  "+lunar);
         }
         return hadLunar!=(lunarDate.length()>0);
     }
-    private void updateTime(Calendar now){String value=(settings.showSeconds()?secondFormat:minuteFormat).format(now.getTime());if(!value.contentEquals(clock.getText()))clock.setText(value);}
+    private void updateTime(Calendar now){String value=(secondsVisible()?secondFormat:minuteFormat).format(now.getTime());if(!value.contentEquals(clock.getText()))clock.setText(value);}
     void clockActive(boolean active){clockActive=active;syncClock();}
-    private boolean perSecond(){return settings.showTime()&&settings.showSeconds();}
-    private boolean clockVisible(){android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);boolean interactive=power!=null&&(Build.VERSION.SDK_INT>=20?power.isInteractive():power.isScreenOn());return clockActive&&getWindowToken()!=null&&getWindowVisibility()==VISIBLE&&isShown()&&(settings.showTime()||settings.showDate()||settings.greetingEnabled())&&interactive;}
+    private boolean perSecond(){return timeVisible()&&secondsVisible();}
+    private boolean clockVisible(){android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);boolean interactive=power!=null&&(Build.VERSION.SDK_INT>=20?power.isInteractive():power.isScreenOn());return clockActive&&getWindowToken()!=null&&getWindowVisibility()==VISIBLE&&isShown()&&(timeVisible()||dateVisible()||settings.greetingEnabled())&&interactive;}
     private void syncClock(){removeCallbacks(clockTick);if(settings!=null&&clock!=null&&clockVisible()){Calendar now=Calendar.getInstance();if(refreshClock(now))apply();postDelayed(clockTick,nextTickDelayMs(now.getTimeInMillis(),perSecond()));}}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();getViewTreeObserver().addOnTouchModeChangeListener(controlTouchMode);controlVisibility();syncClock();}
     @Override protected void onDetachedFromWindow(){removeCallbacks(clockTick);cancelControlAnimation();drawControl(controlExpanded?1f:0f);if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnTouchModeChangeListener(controlTouchMode);super.onDetachedFromWindow();}

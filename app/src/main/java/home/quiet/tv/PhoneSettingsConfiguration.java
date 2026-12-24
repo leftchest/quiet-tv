@@ -26,13 +26,13 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             switch(domain){
                 case "appearance":boolean movieWallpaper=WallpaperStore.get(context).dailyMovieSelected();Calendar clockDay=Calendar.getInstance();return new JSONObject().put("homeBrightness",desktop.homeWallpaperBrightness()).put("homeBlur",desktop.homeWallpaperBlur()).put("homeBlurMode",WallpaperGpuSupport.available(context)?desktop.homeBlurMode():"uniform").put("homeFade",desktop.homeWallpaperFade())
                     .put("secondBlur",desktop.secondWallpaperBlur()).put("secondBrightness",desktop.secondWallpaperBrightness()).put("secondFade",desktop.secondWallpaperFade()).put("secondNames",desktop.showAllAppsNames()).put("secondHideHomeApps",desktop.hideHomeAppsOnSecondScreen()).put("recentApps",desktop.recentApps()).put("autoOpenUsb",desktop.autoOpenUsb()).put("showWatchTv",desktop.showWatchTv())
-                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("secondFollowHome",desktop.secondFollowHome()).put("secondGridLimit",desktop.secondGridLimit()).put("secondShape",desktop.secondIconShape()).put("showTime",desktop.showTime()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.screenText(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition()).put("appFocusStyle",desktop.appFocusStyle()).put("secondAppFocusStyle",desktop.secondAppFocusStyle());
+                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("secondFollowHome",desktop.secondFollowHome()).put("secondGridLimit",desktop.secondGridLimit()).put("secondShape",desktop.secondIconShape()).put("showTime",desktop.showTime()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("timeDisplay",desktop.timeDisplay()).put("dateDisplay",desktop.dateDisplay()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("homeInfo",desktop.homeInfo(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.screenText(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition()).put("appFocusStyle",desktop.appFocusStyle()).put("secondAppFocusStyle",desktop.secondAppFocusStyle());
                 case "child":return children.configuration();case "childUsage":return children.usage();case "quiz":return children.quiz();case "parent":return children.parent.state();
                 case "apps":return applications.state();case "icons":return icons.state();
                 case "audio":return actions.audio();
                 case "holiday":return holidayState(new HolidaySettings(context).read());
                 case "power":return PhonePowerReceiver.state(context);
-                case "feedback":return new JSONObject().put("keySounds",desktop.keySounds()).put("keySoundTheme",desktop.keySoundTheme().id)
+                case "feedback":return new JSONObject().put("keySounds",desktop.keySounds()).put("keySoundTheme",desktop.keySoundTheme().id).put("keySoundChoice",desktop.keySoundChoice())
                     .put("longBackAction",desktop.longBackAction()).put("doubleOkAction",desktop.doubleOkAction());
                 case "greeting":return new JSONObject().put("greeting",desktop.greetingText(fallback)).put("automaticGreeting",DesktopSettingsStore.automaticGreeting(chinese,Calendar.getInstance().get(Calendar.HOUR_OF_DAY))).put("showGreeting",desktop.greetingEnabled()).put("showAvatar",desktop.avatarEnabled()).put("avatar",desktop.avatarFile().isEmpty()?"":"api/resources/avatar/"+desktop.avatarFile());
                 case "wallpaper":{
@@ -74,6 +74,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 .put("wallpaper",field("wallpaper","桌面背景","select"));
             desktopFields(fields);
             choice(fields,"keySoundTheme","feedback","按键音色",KeySoundTheme.ids(),KeySoundTheme.titles(true));
+            choice(fields,"keySoundChoice","feedback","按键音",KeySoundTheme.choiceIds(),KeySoundTheme.choiceTitles(true));
             JSONArray quickCatalog=new JSONArray(),buttonCatalog=new JSONArray();JSONObject quickIcons=new JSONObject();java.util.Set<String> glyphs=new java.util.LinkedHashSet<>();
             for(String id:QuickControlStore.PANEL_ITEMS){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(context,id,true)).put("glyph",glyph));}
             for(String id:HomeButtonStore.EDITABLE){glyphs.add(HomeButtonStore.glyph(id));buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));}
@@ -164,6 +165,11 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"appFocusStyle","appearance","首屏应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         choice(fields,"secondAppFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
+        choice(fields,"timeDisplay","appearance","时间",new Object[]{"off","hm","hms"},new String[]{"关闭","时分","时分秒"});
+        choice(fields,"dateDisplay","appearance","日期",new Object[]{"off","solar","lunar"},new String[]{"关闭","公历","公历和农历"});
+        boolean movieWallpaper=WallpaperStore.get(context).dailyMovieSelected();
+        String[] homeInfoOptions=desktop.homeInfoOptions(movieWallpaper);
+        choice(fields,"homeInfo","appearance","桌面信息",homeInfoOptions,DesktopSettingsStore.homeInfoLabels(homeInfoOptions,true));
         String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首屏应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondFollowHome","图标布局静态跟随主屏"},{"secondNames","显示应用名称"},{"secondHideHomeApps","隐藏首屏应用"},{"recentApps","按最近使用排序"},{"autoOpenUsb","在桌面插入 U 盘时自动打开"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         if(!desktop.showHomeApps())fields.getJSONObject("secondHideHomeApps").put("disabledReason","首屏应用区域关闭时不生效");
@@ -411,6 +417,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         }
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         if(Arrays.asList("topShelf","showHomeQuote","showScreensaverQuote","keySounds","showTime","showDate","showSeconds","showLunarDate","showMovieInfo","homeApps","showWatchTv","secondNames","secondHideHomeApps","recentApps","autoOpenUsb","showGreeting","showAvatar","dockMagnify","dockGlass","globalGlass","dockBackground","weatherEnabled","saverDoubleOk","saverClock","saverWeather","saverSound","saverFlipSeconds","saverFlipSound","saverAnalogClock","saverCalendar","saverLunarDate","saverSeconds","dayNight","weatherSound","wallSound").contains(field)&&!(value instanceof Boolean))throw new IllegalArgumentException();
+        if(Arrays.asList("timeDisplay","dateDisplay","homeInfo","keySoundChoice").contains(field)&&!(value instanceof String))throw new IllegalArgumentException();
         if("catalog".equals(domain)&&"renameMedia".equals(field)){
             if(!(value instanceof JSONObject))throw new PhoneSettingsServer.BadInput();JSONObject request=(JSONObject)value;
             if(request.length()!=3||!(request.opt("id") instanceof String)||!(request.opt("originalName") instanceof String))throw new PhoneSettingsServer.BadInput();
@@ -469,7 +476,11 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             changed.run();return new PhoneSettingsState.Result(read(domain));
         }
         if("screensaver".equals(domain))return writeSaver(field,value,expected,active);
-        if("appearance".equals(domain)&&"homeBrightness".equals(field))desktop.savePhoneValue("home-wallpaper-brightness",integer(value,20,100));
+        if("feedback".equals(domain)&&"keySoundChoice".equals(field))desktop.keySoundChoice((String)value);
+        else if("appearance".equals(domain)&&"timeDisplay".equals(field))desktop.saveTimeDisplay((String)value);
+        else if("appearance".equals(domain)&&"dateDisplay".equals(field))desktop.saveDateDisplay((String)value);
+        else if("appearance".equals(domain)&&"homeInfo".equals(field))desktop.saveHomeInfo((String)value);
+        else if("appearance".equals(domain)&&"homeBrightness".equals(field))desktop.savePhoneValue("home-wallpaper-brightness",integer(value,20,100));
         else if("feedback".equals(domain)&&"keySounds".equals(field)&&value instanceof Boolean)desktop.savePhoneValue("key-sounds",value);
         else if("feedback".equals(domain)&&"keySoundTheme".equals(field)){desktop.keySoundTheme(value instanceof String?(String)value:"");KeySounds.playChoice(context,value instanceof String?(String)value:"");}
         else if("feedback".equals(domain)&&"longBackAction".equals(field))saveKeyAction(desktop,DesktopSettingsStore.LONG_BACK_ACTION,desktop.longBackAction(),value);

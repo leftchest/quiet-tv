@@ -179,6 +179,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
         return active;
     }
     DisplayAppearanceChoice errors(Failure handler){failure=handler;return this;}
+    DesktopSettingsRow triggerRow(){if(trigger==null)render();return trigger;}
     DisplayAppearanceChoice dialogStyle(){dialogStyle=true;if(rendered)render();return this;}
     DisplayAppearanceChoice optionsOnly(){optionsOnly=true;if(rendered)render();return this;}
     DisplayAppearanceChoice twoColumns(){twoColumns=true;if(rendered)render();return this;}

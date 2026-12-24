@@ -564,8 +564,8 @@ export function App(){
     const fold=(id:string,title:string,icon:string,value:string,children:ReactNode)=>
       <Disclosure title={title} icon={icon} value={value} open={desktopFold===id} onToggle={()=>toggleDesktopFold(id)}>{children}</Disclosure>;
     const infoSummary=[
-      v.showGreeting!==false?'问候':'',v.showTime?'时间':'',v.showDate?'日期':'',v.showLunarDate?'农历':'',
-      v.weatherEnabled?'天气':'',v.showHomeQuote?'格言':'',
+      v.showGreeting!==false?'问候':'',v.timeDisplay&&v.timeDisplay!=='off'?'时间':'',v.dateDisplay&&v.dateDisplay!=='off'?'日期':'',
+      v.weatherEnabled?'天气':'',v.homeInfo==='movie'?'影片信息':v.homeInfo==='quote'?'格言':'',
     ].filter(Boolean).join('  ')||'已关闭';
     const homeAppsSummary=v.homeApps===false?'已关闭':`${String(v.dockLimit??dockApps.length)} 个应用`;
     const secondSummary=v.secondFollowHome!==false?'跟随首屏':`每行 ${String(v.secondGridLimit??'')} 个`;
@@ -602,7 +602,6 @@ export function App(){
             navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
           {v.wallMode==='daily'&&<>
             <DailyWallpaperSource client={client} disabled={busy}/>
-            {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
             <Row title="当前图片详情" icon="ImageIcon"
               value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
               onClick={()=>open({kind:'daily',title:'当前图片详情'})}/>
@@ -637,29 +636,17 @@ export function App(){
         {controls(['layout'])}
         {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
         {fold('info','首屏信息','ClockIcon',infoSummary,<>
-          {metadata?.fields.showTime?<>
-            <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
-              navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
-          </>:<>
-            {metadata?.fields.showGreeting&&controls(['showGreeting'])}
-            <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
-              navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
-          </>}
-          {metadata?.fields.showTime&&<>
-            {controls(['showTime'])}
-            {v.showTime&&controls(['showSeconds'].filter(key=>!!metadata.fields[key]))}
-            {controls(['showDate'])}
-            {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'])}
-            {controls(['weatherEnabled'])}
-            {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-          </>}
-          {!metadata?.fields.showTime&&<>
-            {controls(['weatherEnabled'])}
-            {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-          </>}
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
+          <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
+            navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
+          {metadata?.fields.timeDisplay&&inlineControls(['timeDisplay'])}
+          {metadata?.fields.dateDisplay&&inlineControls(['dateDisplay'])}
+          {controls(['weatherEnabled'])}
+          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
+          {metadata?.fields.homeInfo&&<ChoiceField title="桌面信息" icon="ReaderIcon"
+            options={[{value:'off',title:'关闭'},{value:'quote',title:'每日格言'},...(v.wallMode==='daily'&&v.dailySource==='movie-daily'?[{value:'movie',title:'影片信息'}]:[])]}
+            value={v.homeInfo} disabled={busy||!canWrite}
+            onChange={value=>void selectValue('homeInfo',value)}/>}
           {holidayEntry}
         </>)}
         {metadata?.fields.showTime&&fold('buttons','顶部按钮','SquareMousePointerIcon',`${homeButtons.length+1} 个按钮`,
@@ -985,7 +972,7 @@ export function App(){
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
   function general(){
     const management=client.frame?.domains.management,mirrorAvailable=management?.mirrorAvailable===true;
-    return <>{tools()}<Group title="操作反馈">{controls(['keySounds','keySoundTheme','doubleOkAction','longBackAction'])}</Group><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="桌面与启动">{controls(['autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="安卓无线镜像" icon="MonitorPlayIcon" hint={mirrorAvailable?undefined:'当前电视不支持'}><Switch title="安卓无线镜像" checked={!!management?.mirror} disabled={busy||!canWrite||!mirrorAvailable} onChange={()=>void perform('management','mirror',true)}/></Row><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
+    return <>{tools()}<Group title="操作反馈">{metadata?.fields.keySoundChoice?controls(['keySoundChoice']):controls(['keySounds','keySoundTheme'])}{controls(['doubleOkAction','longBackAction'])}</Group><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="桌面与启动">{controls(['autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="安卓无线镜像" icon="MonitorPlayIcon" hint={mirrorAvailable?undefined:'当前电视不支持'}><Switch title="安卓无线镜像" checked={!!management?.mirror} disabled={busy||!canWrite||!mirrorAvailable} onChange={()=>void perform('management','mirror',true)}/></Row><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<>
         <Row title="网络设置" icon="WifiIcon" navigate onClick={()=>open({kind:'tool',title:'网络设置',id:'network-settings'})}/>
         <Row title="电视系统设置" icon="GearIcon" navigate onClick={()=>open({kind:'tool',title:'电视系统设置',id:'system-settings'})}/>
@@ -1138,7 +1125,6 @@ export function App(){
           navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
         {v.wallMode==='daily'&&<>
           <DailyWallpaperSource client={client} disabled={busy}/>
-          {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
           <Row title="当前图片详情" icon="ImageIcon"
             value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
             onClick={()=>open({kind:'daily',title:'当前图片详情'},true)}/>

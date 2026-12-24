@@ -19,6 +19,7 @@ final class KeySounds {
     }
     private static final AtomicBoolean movePending=new AtomicBoolean();
     private static final AtomicInteger stopGeneration=new AtomicInteger();
+    private static int previewGeneration=-1;
     private static volatile KeySounds instance;
     private static final int[] RESOURCES={R.raw.key_move,R.raw.key_confirm,R.raw.key_back,
         R.raw.key_bell_move,R.raw.key_bell_confirm,R.raw.key_bell_back,
@@ -84,9 +85,17 @@ final class KeySounds {
     static void play(Context context,int sound){
         queue(context,sound,null,stopGeneration.get());
     }
-    static void playChoice(Context context,String choice){
+    static int playChoice(Context context,String choice){
         int generation=stop();
         if(KeySoundTheme.valid(choice))queue(context,KeySoundPolicy.CONFIRM,KeySoundTheme.from(choice),generation);
+        return generation;
+    }
+    static void preview(Context context,String choice){
+        previewGeneration=playChoice(context,choice);
+    }
+    static void cancelPreview(){
+        // A saved selection may already have started its own confirmation sound.
+        if(stopGeneration.compareAndSet(previewGeneration,previewGeneration+1))stopOnWorker(previewGeneration+1);
     }
     private static void queue(Context context,int sound,KeySoundTheme theme,int generation){
         boolean move=sound==KeySoundPolicy.MOVE;

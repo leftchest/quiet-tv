@@ -10,14 +10,14 @@ import org.json.JSONObject;
 final class WeatherSettingsPanel extends ManagementPanel {
     private WeatherSettingsSheet weather;
     private DesktopSettingsRow weatherRow;
-    private DesktopSettingsRow autoUsb, bootAds, keySounds, keySoundTheme, doubleOk, longBack, mirror;
+    private DesktopSettingsRow autoUsb, bootAds, doubleOk, longBack, mirror;
+    private DisplayAppearanceChoice keySoundChoice;
     private DesktopKeyActionSheet doubleOkSheet, longBackSheet;
     private ScrollView pageScroll;
     private LinearLayout pageBody;
     private DesktopSettingsRow firstRow;
     private ToolsSettingsPanel tools;
     private android.app.Dialog systemSettingsSheet;
-    private ManagementUi.Sheet keySoundSheet;
     private boolean entryKeyHeld, destroyed, mirrorBusy;
     private final SystemSettingsTrial systemSettingsTrial, networkSettingsTrial;
     private int scrollY;
@@ -50,14 +50,19 @@ final class WeatherSettingsPanel extends ManagementPanel {
         gap(pageBody,12);pageBody.addView(activity.section(activity.tr("操作反馈","Feedback")));
         LinearLayout feedback=activity.group();pageBody.addView(feedback);
         DesktopSettingsStore soundSettings=new DesktopSettingsStore(this);
-        keySounds=activity.setting(activity.tr("按键音","Key sounds"),"sound","key-sounds");keySounds.displayStyle();
-        keySounds.checked(soundSettings.keySounds());
-        keySounds.setOnClickListener(v->{soundSettings.keySounds(!soundSettings.keySounds());keySounds.checked(soundSettings.keySounds());PhoneSettingsSession.get(activity).configurationChanged();});
-        activity.addSetting(feedback,keySounds);
-        keySoundTheme=activity.setting(activity.tr("按键音色","Key sound style"),"sound","key-sound-theme");
-        keySoundTheme.value(keySoundThemeLabel(soundSettings.keySoundTheme()));keySoundTheme.tail("arrow");
-        keySoundTheme.setOnClickListener(v->showKeySoundTheme());
-        activity.addSetting(feedback,keySoundTheme);
+        keySoundChoice=new DisplayAppearanceChoice(activity,"key-sound-choice",activity.tr("按键音","Key sounds"),
+            KeySoundTheme.choiceIds(),KeySoundTheme.choiceTitles(activity.chinese()),
+            new DisplayAppearanceChoice.Access(){
+                public String read(){return soundSettings.keySoundChoice();}
+                public void save(String value)throws java.io.IOException{
+                    soundSettings.keySoundChoice(value);
+                    PhoneSettingsSession.get(activity).configurationChanged();
+                }
+            },false,new DisplayAppearanceChoice.Preview(){
+                public void value(String key,Object value){KeySounds.preview(activity,(String)value);}
+                public void clear(String key){KeySounds.cancelPreview();}
+            },()->{}).quickAdjust();
+        feedback.addView(keySoundChoice,new LinearLayout.LayoutParams(-1,-2));
         doubleOk=activity.setting(activity.tr("双击 OK 键","Double OK key"),"","double-ok-action");
         refreshDoubleOk();
         doubleOk.tail("arrow");
@@ -85,7 +90,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
         DesktopSettingsRow source=activity.setting(activity.tr("信号源配置","Input configuration"),"tools","input-configuration");source.tail("arrow");source.setOnClickListener(v->activity.sourceTool());activity.addSetting(inputs,source);refreshSource();
         DesktopSettingsRow network=setupEntryRow(inputs,activity.tr("网络设置","Network settings"),"general-network-settings",networkSettingsTrial);
         DesktopSettingsRow system=setupEntryRow(inputs,activity.tr("电视系统设置","TV system settings"),"general-system-settings",systemSettingsTrial);
-        Collections.addAll(rows,keySounds,keySoundTheme,doubleOk,longBack,autoUsb,guard,startup,bootAds,mirror,adb,source,network,system);
+        Collections.addAll(rows,keySoundChoice.triggerRow(),doubleOk,longBack,autoUsb,guard,startup,bootAds,mirror,adb,source,network,system);
         firstRow=tools.firstRow();
         activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
         refreshWeatherRow();
@@ -124,8 +129,8 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private String phoneWeatherKey="",phoneGeneralKey="";
     private void phoneChanged(){if(!showing)return;tools.configurationChanged();refreshDoubleOk();refreshLongBack();refreshBootAds();refreshMirror();refreshDesktopSwitch();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();refreshWeatherRow();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
     @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);weather.resume();refreshDesktopSwitch();tools.resume();refreshDoubleOk();refreshLongBack();refreshMirror();ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();DesktopSwitch.get(activity).listen(guardChanged);refreshGuard();BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));pageScroll.post(()->{if(showing)pageScroll.scrollTo(0,scrollY);});}
-    @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);tools.pause();DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);remember();weather.pause();super.onPause();}
-    @Override protected void onStop(){tools.stop();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(keySoundSheet!=null)keySoundSheet.dialog.dismiss();if(doubleOkSheet!=null)doubleOkSheet.close();if(longBackSheet!=null)longBackSheet.close();super.onStop();}
+    @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);tools.pause();DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);remember();weather.pause();if(keySoundChoice!=null)keySoundChoice.cancel(false);KeySounds.cancelPreview();super.onPause();}
+    @Override protected void onStop(){tools.stop();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(doubleOkSheet!=null)doubleOkSheet.close();if(longBackSheet!=null)longBackSheet.close();super.onStop();}
     @Override protected void onDestroy(){destroyed=true;if(doubleOkSheet!=null){doubleOkSheet.destroy();doubleOkSheet=null;}if(longBackSheet!=null){longBackSheet.destroy();longBackSheet=null;}tools.destroy();DesktopSwitch.get(activity).forget(guardChanged);ManagementAdb.get(activity).removeListener(adbChanged);weather.destroy();super.onDestroy();}
     @Override void permissionResult(int request,int[] results){weather.permissionResult(request);}
     @Override void resetTabEntry(){focusTag=null;scrollY=0;}
@@ -257,10 +262,8 @@ final class WeatherSettingsPanel extends ManagementPanel {
         if(pageRoot==null)return;
         DesktopSettingsStore settings=new DesktopSettingsStore(this);
         autoUsb.checked(settings.autoOpenUsb());
-        if(keySounds!=null)keySounds.checked(settings.keySounds());
-        if(keySoundTheme!=null)keySoundTheme.value(keySoundThemeLabel(settings.keySoundTheme()));
+        if(keySoundChoice!=null)keySoundChoice.refresh();
     }
-    private String keySoundThemeLabel(KeySoundTheme theme){return activity.chinese()?theme.zh:theme.en;}
     private void refreshLongBack(){
         if(longBack!=null)longBack.value(DesktopKeyActions.title(this,new DesktopSettingsStore(this).longBackAction(),activity.chinese()));
     }
@@ -280,32 +283,6 @@ final class WeatherSettingsPanel extends ManagementPanel {
             refreshLongBack();
             PhoneSettingsSession.get(activity).configurationChanged();
         });
-    }
-    private void showKeySoundTheme(){
-        if(keySoundSheet!=null)return;
-        ManagementUi.Sheet sheet=activity.new Sheet(activity.tr("按键音色","Key sound style"));
-        keySoundSheet=sheet;
-        DesktopSettingsStore store=new DesktopSettingsStore(this);
-        DisplayAppearanceChoice choice=new DisplayAppearanceChoice(activity,"key-sound-theme",activity.tr("按键音色","Key sound style"),
-                KeySoundTheme.ids(),KeySoundTheme.titles(activity.chinese()),
-                new DisplayAppearanceChoice.Access(){
-                    public String read(){return store.keySoundTheme().id;}
-                    public void save(String value)throws java.io.IOException{
-                        store.keySoundTheme(value);
-                        KeySounds.play(activity,KeySoundPolicy.CONFIRM);
-                        keySoundTheme.value(keySoundThemeLabel(store.keySoundTheme()));
-                        PhoneSettingsSession.get(activity).configurationChanged();
-                    }
-                },false,new DisplayAppearanceChoice.Preview(){
-                    public void value(String key,Object value){}
-                    public void clear(String key){}
-                },()->{}).optionsOnly().dialogStyle().solidSelection();
-        sheet.body.addView(choice,new LinearLayout.LayoutParams(-1,-2));
-        Button close=sheet.settingsLayout(activity.tr("关闭","Close"),()->{keySoundSheet=null;sheet.dialog.dismiss();});
-        sheet.dialog.setOnDismissListener(dialog->{if(keySoundSheet==sheet)keySoundSheet=null;});
-        List<View[]> navigation=choice.navigation();
-        View first=navigation.isEmpty()?close:navigation.get(0)[0];
-        sheet.show(first);
     }
     void settingsChanged(){weather.settingsChanged();refreshWeatherRow();}
 

@@ -10,4 +10,6 @@ enum KeySoundTheme {
     static boolean valid(Object id){for(KeySoundTheme theme:values())if(theme.id.equals(id))return true;return false;}
     static String[] ids(){KeySoundTheme[] themes=values();String[] ids=new String[themes.length];for(int i=0;i<themes.length;i++)ids[i]=themes[i].id;return ids;}
     static String[] titles(boolean chinese){KeySoundTheme[] themes=values();String[] titles=new String[themes.length];for(int i=0;i<themes.length;i++)titles[i]=chinese?themes[i].zh:themes[i].en;return titles;}
+    static String[] choiceIds(){String[] ids=ids(),choices=new String[ids.length+1];choices[0]="off";System.arraycopy(ids,0,choices,1,ids.length);return choices;}
+    static String[] choiceTitles(boolean chinese){String[] titles=titles(chinese),choices=new String[titles.length+1];choices[0]=chinese?"关闭":"Off";System.arraycopy(titles,0,choices,1,titles.length);return choices;}
 }
