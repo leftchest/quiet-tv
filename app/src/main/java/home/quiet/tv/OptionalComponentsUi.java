@@ -156,7 +156,7 @@ final class OptionalComponentsUi {
                 sheet.dialog.dismiss();
                 PhoneSettingsSession.get(ui).configurationChanged();
                 ui.refreshBackdrop();
-                ui.success(ui.tr("天气壁纸已应用","Weather wallpaper applied"));
+                ui.success(staticWeather?ui.tr("静态天气壁纸已应用","Static weather wallpaper applied"):ui.tr("动态天气壁纸已应用","Dynamic weather wallpaper applied"));
             }catch(java.io.IOException error){ui.message(error.getMessage());}
         });
         apply.setTag("component-apply");

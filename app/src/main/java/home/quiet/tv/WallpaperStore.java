@@ -142,12 +142,8 @@ final class WallpaperStore {
         String cleaned=name==null?"":name.replaceAll("[\\p{Cntrl}/\\\\]"," ").trim();
         if(cleaned.isEmpty())cleaned="每日壁纸 / Daily wallpaper";
         if(cleaned.length()>48)cleaned=cleaned.substring(0,48);
-        long bytes=source.length();
-        for(WallpaperCatalog.Entry entry:catalog.custom){
-            if(entry.video()||entry.bytes!=bytes)continue;
-            File existing=file(entry.id);
-            if(existing.isFile()&&sameContent(source,existing))return entry;
-        }
+        WallpaperCatalog.Entry existing=dailyCopy(source);
+        if(existing!=null)return existing;
         checkCapacity();
         File temp=File.createTempFile("daily-copy-",".tmp",directory);
         try{
@@ -160,6 +156,16 @@ final class WallpaperStore {
         }finally{
             if(temp.isFile()&&!temp.delete())Log.w("QuietTV","Daily wallpaper copy retained");
         }
+    }
+    synchronized WallpaperCatalog.Entry dailyCopy(File source)throws IOException{
+        if(source==null||!source.isFile()||source.length()==0)return null;
+        long bytes=source.length();
+        for(WallpaperCatalog.Entry entry:catalog.custom){
+            if(entry.video()||entry.bytes!=bytes)continue;
+            File existing=file(entry.id);
+            if(existing.isFile()&&sameContent(source,existing))return entry;
+        }
+        return null;
     }
     private static boolean sameContent(File first,File second)throws IOException{
         if(first.length()!=second.length())return false;
@@ -291,6 +297,14 @@ final class WallpaperStore {
             else if("weather".equals(mode)){String fallback=item.video()?next.staticBeforeVideo:id;if(WallpaperCatalog.DAILY.equals(fallback))fallback=next.dailyFallback();next.select(fallback);next.weather=true;next.weatherDayNight=dayNight;next.preferStaticWeather=preferStatic;next.sound=false;}
             else if("fixed".equals(mode)){if(WallpaperCatalog.DAILY.equals(id))throw new IOException("请选择固定壁纸");next.selectFixed(id);}else throw new IOException("背景方式无效");
         }catch(IllegalArgumentException error){throw new IOException(error.getMessage(),error);}persist(next);manualVersion++;DesktopBackups.changed();
+    }
+    // A full category includes future imports, unlike a saved selection.
+    synchronized void rotateAll(boolean video)throws IOException{
+        List<WallpaperCatalog.Entry> items=video?catalog.videos():catalog.pictures();
+        if(items.size()<2)throw new PhoneSettingsServer.Rejected("同类素材至少需要两张图片或两个视频才能轮换");
+        String start=items.get(0).id;
+        for(WallpaperCatalog.Entry item:items)if(item.id.equals(catalog.current)){start=item.id;break;}
+        background("rotation",start,video?catalog.videoRotationSeconds:catalog.imageRotationSeconds,catalog.weatherDayNight);
     }
     synchronized void selectedRotation(List<String> ids,boolean saver)throws IOException{
         for(String id:ids){

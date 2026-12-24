@@ -61,6 +61,7 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
     void icon(Drawable drawable){start.setImageDrawable(drawable);start.clearColorFilter();}
     void brandIcon(int resource){fullColorIcon=true;icon(resource);start.setVisibility(VISIBLE);LayoutParams size=(LayoutParams)start.getLayoutParams();size.width=size.height=ui.px(24);size.rightMargin=ui.px(12);start.setLayoutParams(size);}
     void value(String text){value.setText(text);updateDescription();}
+    void title(String text){title.setText(text);updateDescription();}
     void updateVersion(String version,String channel,String result,OperationFeedback.Kind feedback){
         if(releaseBadge!=null&&releaseChannel.equals(channel)&&value().equals(version)
                 &&result.contentEquals(updateResult.getText())&&updateFeedback==feedback)return;
