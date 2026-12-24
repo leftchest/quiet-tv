@@ -40,6 +40,7 @@ final class HomeHeaderView extends FrameLayout {
     private final Typeface typeface;
     private final DesktopSettingsStore settings;
     private String arranged="";
+    private String layoutPreview;
     private Map<String,?> appliedSettings;private String appliedHeader;
     private float applicationAreaTop=386;
     private boolean weatherAvailable;
@@ -199,12 +200,12 @@ final class HomeHeaderView extends FrameLayout {
         boolean weatherSelected=weatherStore.enabled();
         WeatherForecast forecast=weatherSelected&&weatherAvailable&&weatherData!=null?weatherStore.forecast(weatherData,System.currentTimeMillis()):null;
         String weatherKey=weatherData==null?"":weatherData.fetchedAt+":"+weatherData.description+":"+weatherData.icon+":"+weatherData.temperature;
-        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+weatherAvailable+":"+weatherSelected+":"+weatherKey+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0);
+        boolean gallery=layoutPreview==null?settings.galleryLayout():"gallery".equals(layoutPreview);
+        String arrangement=layoutPreview==null?settings.layout():layoutPreview;
+        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+weatherAvailable+":"+weatherSelected+":"+weatherKey+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0)+":"+arrangement;
         if(values.equals(appliedSettings)&&header.equals(appliedHeader)&&appliedQuote==quoteEntry)return;
         appliedQuote=quoteEntry;
         appliedSettings=new HashMap<>(values);appliedHeader=header;
-        boolean gallery=settings.galleryLayout();
-        String arrangement=settings.layout();
         boolean shelfVisible=hasTopShelf();
         if(shelfVisible){
             FrameLayout.LayoutParams position=(FrameLayout.LayoutParams)shelfCaption.getLayoutParams();
@@ -301,6 +302,10 @@ final class HomeHeaderView extends FrameLayout {
     private final ViewTreeObserver.OnTouchModeChangeListener controlTouchMode=touch->controlVisibility();
     private String controlPreview;
     void previewControlVisibility(String value){controlPreview=value;controlVisibility();}
+    void previewLayout(String value){
+        if(layoutPreview==null?value==null:layoutPreview.equals(value))return;
+        layoutPreview=value;apply();
+    }
     void controlVisibility(){
         if(buttons==null)return;
         boolean expanded=!(controlPreview==null?settings.controlFocusOnly():"focus".equals(controlPreview));

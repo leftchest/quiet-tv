@@ -66,7 +66,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
 
     private final EnumMap<Section,LinearLayout> groups=new EnumMap<>(Section.class);
     private final EnumMap<Section,TextView> sectionTabs=new EnumMap<>(Section.class);
-    private LinearLayout wallpaperGroup,wallpaperBody,saverGroup;
+    private LinearLayout wallpaperGroup,wallpaperBody,saverGroup,homeAppsOptions,effectsBody,homeEffects,secondEffects;
     private boolean wallpaperBuilt,saverBuilt;
     private Bundle pendingState;
     private boolean creating;
@@ -75,10 +75,12 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private TextView moreLeft,moreRight;
     private ScrollView desktopScroll;
     private DesktopSettingsRow greeting,weatherRow;
-    private SeekBar homeFade;
+    private SeekBar homeBlur,homeBrightness,homeFade;
     private View homeFadeRow,secondFadeRow;
     private SeekBar secondBlur,secondBrightness,secondFade,dockScale,dockMagnification;
     private DisplayAppearanceChoice secondGridLimitChoice,secondIconShapeChoice;
+    private DisplayAppearanceChoice effectsScope,blurMode;
+    private boolean effectSecond;
     private String focusTag;
     private final Map<SeekBar,WallpaperAdjustment> adjustments=new LinkedHashMap<>();
     private WallpaperAdjustment activeAdjustment;
@@ -107,6 +109,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
             String detail=state.getString("details");
             if(detail!=null)for(Map.Entry<DesktopSettingsRow,LinearLayout> entry:details.entrySet())
                 if(detail.equals(entry.getKey().getTag())){expandDetails(entry.getKey(),false);break;}
+            if(state.getBoolean("effect-second"))switchEffects(true);
             scrollY=state.getInt("scroll");greetingEditor.restoreState(state);homeButtons.restore(state);if(saverControls!=null)saverControls.restore(state);if(wallControls!=null)wallControls.restore(state);weatherEditor.restore(state);mediaImport.restore(state,(target,id,apply)->{if(target.equals("screensaver")){if(saverControls!=null)saverControls.imported(id,apply);}else if(target.equals("wall")){if(saverControls!=null)saverControls.wallImported();}else if(wallControls!=null)wallControls.imported(id,apply);});
         }
         else if(activity.getIntent().getBooleanExtra("desktop-background-entry",false)){
@@ -232,9 +235,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
                 public String read(){return desktopStore.layout();}
                 public void save(String value){desktopStore.layout(value);refreshControls();}
             },false,new DisplayAppearanceChoice.Preview(){
-                public void value(String key,Object value){}
-                public void clear(String key){}
-            },this::wireDesktop).twoColumns();
+                public void value(String key,Object value){if(preview!=null)preview.previewAppearance(key,value);}
+                public void clear(String key){if(preview!=null)preview.clearAppearancePreview(key);}
+            },this::wireDesktop).twoColumns().immediateSwitch();
         appearanceChoices.add(layout);
         first.addView(layout);
         appearanceChoice(first,GlassStyle.KEY,tr("全局玻璃效果","Global glass effect"),GlassStyle.IDS,
@@ -263,18 +266,19 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         LinearLayout homeAppsBody=details.get(homeAppsEntry);
         DesktopSettingsRow homeApps=choice(homeAppsBody,"home-apps",tr("首屏应用区域","Home app area"));
         homeApps.setPadding(px(DisplayAppearanceChoice.LABEL_INSET),0,homeApps.getPaddingRight(),homeApps.getPaddingBottom());
-        appearanceChoice(homeAppsBody,"app-title-position",tr("首屏应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
-        choice(homeAppsBody,"dock-background",tr("首屏 Dock 背景","Home Dock background"));
-        appearanceChoice(homeAppsBody,DesktopSettingsStore.APP_FOCUS_STYLE,tr("首屏应用焦点样式","Home app focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
+        homeAppsOptions=subgroup(homeAppsBody);
+        appearanceChoice(homeAppsOptions,"app-title-position",tr("首屏应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
+        choice(homeAppsOptions,"dock-background",tr("首屏 Dock 背景","Home Dock background"));
+        appearanceChoice(homeAppsOptions,DesktopSettingsStore.APP_FOCUS_STYLE,tr("首屏应用焦点样式","Home app focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
             chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
-        appearanceChoice(homeAppsBody,"icon-size",tr("Dock 图标大小","Dock icon size"),new String[]{"small","medium","large"},new String[]{"小","中","大"});
-        appearanceChoice(homeAppsBody,"icon-shape",tr("Dock 图标外形","Dock icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
-        appearanceChoice(homeAppsBody,"dock-limit",tr("Dock 应用数量","Dock app count"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});
-        addDockRow=setting(tr("添加 Dock 应用","Add Dock app"),"","dock-add");addDockRow.displayStyle();addDockRow.tail("arrow");addDockRow.setOnClickListener(v->activity.startActivity(new Intent(activity,HomeAppActionsActivity.class).putExtra("add",true).putExtra("dock",true)));activity.addSetting(homeAppsBody,addDockRow);
-        dockScale=appearanceControl(homeAppsBody,"dock-scale",tr("Dock 栏大小","Dock size"),70,130,5);
-        choice(homeAppsBody,"dock-magnify",tr("聚焦放大","Focus magnification"));
-        dockMagnification=appearanceControl(homeAppsBody,"dock-magnification",tr("放大幅度","Magnification"),100,160,5);
-        choice(homeAppsBody,DesktopSettingsStore.TOP_SHELF,tr("顶部内容预览","Top Shelf"));
+        appearanceChoice(homeAppsOptions,"icon-size",tr("Dock 图标大小","Dock icon size"),new String[]{"small","medium","large"},new String[]{"小","中","大"});
+        appearanceChoice(homeAppsOptions,"icon-shape",tr("Dock 图标外形","Dock icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
+        appearanceChoice(homeAppsOptions,"dock-limit",tr("Dock 应用数量","Dock app count"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});
+        addDockRow=setting(tr("添加 Dock 应用","Add Dock app"),"","dock-add");addDockRow.displayStyle();addDockRow.tail("arrow");addDockRow.setOnClickListener(v->activity.startActivity(new Intent(activity,HomeAppActionsActivity.class).putExtra("add",true).putExtra("dock",true)));activity.addSetting(homeAppsOptions,addDockRow);
+        dockScale=appearanceControl(homeAppsOptions,"dock-scale",tr("Dock 栏大小","Dock size"),70,130,5);
+        choice(homeAppsOptions,"dock-magnify",tr("聚焦放大","Focus magnification"));
+        dockMagnification=appearanceControl(homeAppsOptions,"dock-magnification",tr("放大幅度","Magnification"),100,160,5);
+        choice(homeAppsOptions,DesktopSettingsStore.TOP_SHELF,tr("顶部内容预览","Top Shelf"));
 
         secondScreenEntry=detailsRow(dock,tr("第二屏","Second screen"),"second-screen-fold");
         LinearLayout secondBackground=details.get(secondScreenEntry);
@@ -290,24 +294,36 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         wallpaperEntry=detailsRow(wallpaperGroup,tr("桌面壁纸","Desktop wallpaper"),"wallpaper-fold");
         wallpaperBody=details.get(wallpaperEntry);
         effectsEntry=detailsRow(wallpaperGroup,tr("桌面效果","Desktop effects"),"desktop-effects-fold");
-        LinearLayout effects=details.get(effectsEntry);
-        effects.addView(desktopLabel(tr("首屏","Home")));
-        DisplayAppearanceChoice blurMode=new DisplayAppearanceChoice(activity,"home-blur-mode",tr("首页模糊方式","Home blur mode"),new String[]{"uniform","progressive"},new String[]{tr("均匀模糊","Uniform blur"),tr("渐进模糊","Progressive blur")},new DisplayAppearanceChoice.Access(){public String read(){return WallpaperGpuSupport.available(activity)?desktopStore.homeBlurMode():"uniform";}public void save(String value)throws java.io.IOException{desktopStore.homeBlurMode(value);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(preview!=null)preview.previewAppearance(key,value);}public void clear(String key){if(preview!=null)preview.clearAppearancePreview(key);}},this::wireDesktop).twoColumns();
+        effectsBody=details.get(effectsEntry);
+        effectsScope=new DisplayAppearanceChoice(activity,"effect-scope",tr("调整范围","Adjust"),
+            new String[]{"home","second"},chinese?new String[]{"首屏","第二屏"}:new String[]{"Home","Second screen"},
+            new DisplayAppearanceChoice.Access(){
+                public String read(){return effectSecond?"second":"home";}
+                public void save(String value){switchEffects("second".equals(value));}
+            },false,new DisplayAppearanceChoice.Preview(){
+                public void value(String key,Object value){}
+                public void clear(String key){}
+            },this::wireDesktop).immediateSwitch().twoColumns();
+        appearanceChoices.add(effectsScope);
+        effectsBody.addView(effectsScope);
+        homeEffects=subgroup(effectsBody);
+        secondEffects=subgroup(effectsBody);
+        blurMode=new DisplayAppearanceChoice(activity,"home-blur-mode",tr("首页模糊方式","Home blur mode"),new String[]{"uniform","progressive"},new String[]{tr("均匀模糊","Uniform blur"),tr("渐进模糊","Progressive blur")},new DisplayAppearanceChoice.Access(){public String read(){return WallpaperGpuSupport.available(activity)?desktopStore.homeBlurMode():"uniform";}public void save(String value)throws java.io.IOException{desktopStore.homeBlurMode(value);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(preview!=null)preview.previewAppearance(key,value);}public void clear(String key){if(preview!=null)preview.clearAppearancePreview(key);}},this::wireDesktop).twoColumns().quickAdjust();
         appearanceChoices.add(blurMode);
-        effects.addView(blurMode);
+        homeEffects.addView(blurMode);
         blurMode.available(WallpaperGpuSupport.available(activity));
-        if(!WallpaperGpuSupport.available(activity)){TextView unsupported=muted(tr("此设备不支持渐进模糊，保留均匀模糊","Progressive blur is unavailable; uniform blur remains available"),11);unsupported.setPadding(px(9.6f),px(5.76f),px(9.6f),px(5.76f));effects.addView(unsupported);}
-        wallpaperControl(effects,false,"blur");
-        wallpaperControl(effects,false,"brightness");
-        homeFade=wallpaperControl(effects,false,"fade");
+        if(!WallpaperGpuSupport.available(activity)){TextView unsupported=muted(tr("此设备不支持渐进模糊，保留均匀模糊","Progressive blur is unavailable; uniform blur remains available"),11);unsupported.setPadding(px(9.6f),px(5.76f),px(9.6f),px(5.76f));homeEffects.addView(unsupported);}
+        homeBlur=wallpaperControl(homeEffects,false,"blur");
+        homeBrightness=wallpaperControl(homeEffects,false,"brightness");
+        homeFade=wallpaperControl(homeEffects,false,"fade");
         homeFadeRow=(View)homeFade.getParent();
-        effects.addView(desktopLabel(tr("第二屏","Second screen")));
-        secondFade=wallpaperControl(effects,true,"fade");
+        secondFade=wallpaperControl(secondEffects,true,"fade");
         secondFadeRow=(View)secondFade.getParent();
-        secondBlur=wallpaperControl(effects,true,"blur");
-        secondBrightness=wallpaperControl(effects,true,"brightness");
+        secondBlur=wallpaperControl(secondEffects,true,"blur");
+        secondBrightness=wallpaperControl(secondEffects,true,"brightness");
         saverEntry=detailsRow(wallpaperGroup,tr("屏保","Screensaver"),"saver-fold");
         saverGroup=details.get(saverEntry);
+        switchEffects(false);
 
         LinearLayout right=new LinearLayout(activity){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
@@ -332,6 +348,18 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         updatePreviewInsets();
         saverError=muted("",12);saverError.setTextColor(UiPalette.TEXT);saverError.setVisibility(View.GONE);right.addView(saverError);
         desktopScroll.getViewTreeObserver().addOnGlobalLayoutListener(desktopGeometry);wireDesktop();activity.afterContentReady(()->{previewReady=true;if(wallControls!=null)wallControls.firstDrawReady();if(mediaResumed)showCurrentPreview();});activity.contentReady("desktop_settings",pageRoot);
+    }
+    private void switchEffects(boolean second){
+        effectSecond=second;
+        if(second)cancelAdjustment();
+        if(homeEffects!=null)homeEffects.setVisibility(second?View.GONE:View.VISIBLE);
+        if(secondEffects!=null)secondEffects.setVisibility(second?View.VISIBLE:View.GONE);
+        if(effectsEntry!=null&&homeFade!=null)refreshFoldSummaries();
+        wireDesktop();
+        if(showing&&preview!=null&&effectsBody!=null&&effectsBody.hasFocus()){
+            View focus=getCurrentFocus();
+            if(focus!=null)showPreview(focus);
+        }
     }
     private void buildWallpaper(){
         LinearLayout wallpaper=column();
@@ -664,7 +692,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         void style(){boolean focused=slider.hasFocus()&&slider.hasWindowFocus(),editing=focused&&draft.editing();name.setTextColor(focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(focused?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);track.setColor(focused?0x26000000:0x33ffffff);progress.setColor(focused?UiPalette.SLIDER_PROGRESS_FOCUSED:UiPalette.SLIDER_PROGRESS);thumb.setColor(Color.WHITE);thumb.setStroke(px(editing?1.5f:.5f),editing?0x40007aff:focused?0x26000000:0x14000000);}
     }
     private void cancelAdjustment(){if(activeAdjustment!=null)activeAdjustment.cancel();}
-    private DisplayAppearanceChoice appearanceChoice(LinearLayout parent,String key,String title,String[] values,String[] names){DisplayAppearanceChoice choice=new DisplayAppearanceChoice(activity,desktopStore,key,title,values,names,new DisplayAppearanceChoice.Preview(){public void value(String property,Object value){if(preview!=null)preview.previewAppearance(property,value);}public void clear(String property){if(preview!=null)preview.clearAppearancePreview(property);}},this::wireDesktop);if("dock-limit".equals(key)||"second-grid-limit".equals(key))choice.twoColumns();appearanceChoices.add(choice);parent.addView(choice,new LinearLayout.LayoutParams(-1,-2));return choice;}
+    private DisplayAppearanceChoice appearanceChoice(LinearLayout parent,String key,String title,String[] values,String[] names){DisplayAppearanceChoice choice=new DisplayAppearanceChoice(activity,desktopStore,key,title,values,names,new DisplayAppearanceChoice.Preview(){public void value(String property,Object value){if(preview!=null)preview.previewAppearance(property,value);}public void clear(String property){if(preview!=null)preview.clearAppearancePreview(property);}},this::wireDesktop);if("dock-limit".equals(key)||"second-grid-limit".equals(key))choice.twoColumns();choice.quickAdjust();appearanceChoices.add(choice);parent.addView(choice,new LinearLayout.LayoutParams(-1,-2));return choice;}
     private boolean checked(String key){switch(key){case DesktopSettingsStore.TOP_SHELF:return desktopStore.topShelf();case "time":return desktopStore.showTime();case "date":return desktopStore.showDate();case "seconds":return desktopStore.showSeconds();case "lunar-date":return desktopStore.showLunarDate();case DailyQuote.HOME:return desktopStore.showHomeQuote();case "weather":return weatherStore.enabled();case "home-apps":return desktopStore.showHomeApps();case "dock-background":return desktopStore.showDockBackground();case "all-apps-names":return desktopStore.showAllAppsNames();case "hide-home-apps-on-second-screen":return desktopStore.hideHomeAppsOnSecondScreen();case "recent-apps":return desktopStore.recentApps();case "dock-magnify":return desktopStore.dockMagnify();case DesktopSettingsStore.SECOND_FOLLOW_HOME:return desktopStore.secondFollowHome();default:return false;}}
     private DesktopSettingsRow choice(LinearLayout parent,String key,String title){return choice(parent,key,title,"");}
     private DesktopSettingsRow choice(LinearLayout parent,String key,String title,String hint){DesktopSettingsRow b=setting(title,"","display-"+key);b.displayStyle();if(!hint.isEmpty())b.compactDescription(hint);b.checked(false);b.setOnClickListener(v->{showPreview(v);saveError="";boolean value=!b.checked();try{switch(key){case DesktopSettingsStore.TOP_SHELF:desktopStore.savePhoneValue(key,value);break;case "time":desktopStore.showTime(value);break;case "date":desktopStore.showDate(value);break;case "seconds":desktopStore.showSeconds(value);break;case "lunar-date":desktopStore.showLunarDate(value);activity.weatherSettingsChanged();PhoneSettingsSession.get(activity).configurationChanged();break;case DailyQuote.HOME:desktopStore.savePhoneValue(key,value);PhoneSettingsSession.get(activity).configurationChanged();break;case "weather":weatherStore.enabled(value);activity.weatherSettingsChanged();PhoneSettingsSession.get(activity).configurationChanged();break;case "home-apps":desktopStore.showHomeApps(value);break;case "dock-background":desktopStore.showDockBackground(value);break;case "all-apps-names":desktopStore.showAllAppsNames(value);break;case "hide-home-apps-on-second-screen":case "recent-apps":desktopStore.savePhoneValue(key,value);PhoneSettingsSession.get(activity).configurationChanged();break;case DesktopSettingsStore.SECOND_FOLLOW_HOME:desktopStore.savePhoneValue(key,value);PhoneSettingsSession.get(activity).configurationChanged();break;case "dock-magnify":desktopStore.saveAppearance(key,value);break;}}catch(java.io.IOException error){previewSaveFailed(error.getMessage());}refreshControls();});choices.put(key,b);activity.addSetting(parent,b);return b;}
@@ -716,9 +744,12 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         boolean visible=wallControls!=null?wallControls.fadeVisible():storedWallpaperFadeVisible();
         if(homeFadeRow!=null)homeFadeRow.setVisibility(visible?View.VISIBLE:View.GONE);
         if(secondFadeRow!=null)secondFadeRow.setVisibility(visible?View.VISIBLE:View.GONE);
-        if(!visible&&homeFade!=null&&homeFade.hasFocus()&&wallControls!=null)wallControls.focusModeChoice();
+        if(!visible&&homeFade!=null&&homeFade.hasFocus()){
+            View target=homeBlur!=null&&homeBlur.isShown()?homeBlur:homeBrightness;
+            if(target!=null&&target.isShown())target.requestFocusFromTouch();
+        }
         if(!visible&&secondFade!=null&&secondFade.hasFocus()){
-            View target=choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME);
+            View target=secondBlur!=null&&secondBlur.isShown()?secondBlur:secondBrightness;
             if(target!=null&&target.isShown())target.requestFocusFromTouch();
         }
     }
@@ -743,6 +774,10 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         }
         if(from.getWidth()==0)return row[Math.min(fallback,row.length-1)];int[] location=new int[2];from.getLocationOnScreen(location);float x=location[0]+from.getWidth()/2f,best=Float.MAX_VALUE;View target=row[Math.min(fallback,row.length-1)];for(View option:row){if(option.getWidth()==0)continue;option.getLocationOnScreen(location);float distance=Math.abs(location[0]+option.getWidth()/2f-x);if(distance<best){best=distance;target=option;}}return target;
     }
+    private boolean isDescendant(View child,View parent){
+        for(View current=child;current!=null;current=current.getParent() instanceof View?(View)current.getParent():null)if(current==parent)return true;
+        return false;
+    }
     private void showPreview(View control){
         if(control!=null&&control.getTag() instanceof String)previewFocus=(String)control.getTag();
         if(wallControls!=null&&wallControls.contains(control)){if(preview!=null)preview.topShelfDemo(false);wallScene=true;saverScene=false;wallControls.showPreview();return;}
@@ -750,7 +785,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(saverControls!=null&&saverControls.contains(control)){saverScene=true;saverControls.showPreview();renderPreviewFeedback();return;}
         weatherEditor.wallpaperPreview(WallpaperStore.get(activity).snapshot().weather||weatherStore.enabled());saverScene=false;releaseSaverPreview();saverError.setVisibility(View.GONE);resumeMediaPreview();
         String tag=control!=null&&control.getTag() instanceof String?(String)control.getTag():"";
-        boolean second=control==choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME)||control==choices.get("all-apps-names")||control==choices.get("hide-home-apps-on-second-screen")||control==choices.get("recent-apps")||control==secondBlur||control==secondBrightness||control==secondFade
+        boolean effectControl=effectsBody!=null&&control!=null&&isDescendant(control,effectsBody);
+        boolean second=effectControl?effectSecond
+                :control==choices.get(DesktopSettingsStore.SECOND_FOLLOW_HOME)||control==choices.get("all-apps-names")||control==choices.get("hide-home-apps-on-second-screen")||control==choices.get("recent-apps")||control==secondBlur||control==secondBrightness||control==secondFade
                 ||tag.startsWith("appearance-second-grid-limit")||tag.startsWith("appearance-second-icon-shape")||tag.startsWith("appearance-second-app-focus-style");
         if(preview==null)return;preview.topShelfDemo(control==choices.get(DesktopSettingsStore.TOP_SHELF));if(previewSecond==second){previewTitle.setText(second?tr("第二屏预览","Second-screen preview"):tr("桌面预览","Desktop preview"));renderPreviewFeedback();return;}
         previewSecond=second;
@@ -798,6 +835,10 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private String previewHint(){
         String tag=previewFocus;
         if(section==Section.HOME&&holidays.expanded()&&tag.startsWith("holiday-"))return holidays.hint();
+        if("appearance-effect-scope".equals(tag))return tr("左右切换首屏和第二屏","Left/right to switch Home and second screen");
+        if("appearance-layout".equals(tag))return tr("左右切换桌面布局，立即保存","Left/right to change layout; saves immediately");
+        for(DisplayAppearanceChoice choice:appearanceChoices)if(choice.quickFocused())
+            return tr("左右预选  确定保存或展开  返回取消","Left/right to preview, OK to save or open options, Back to cancel");
         if(tag.equals("wall-daily-details"))return tr("查看图片信息，也可手动刷新今日壁纸。","View image details or manually refresh today's wallpaper.");
         if(tag.startsWith("appearance-saver-wait"))return tr("无操作达到此时间后进入屏保。","Starts the screensaver after this idle time.");
         if(tag.equals("saver-double-ok"))return tr("长按返回键进入屏保。","Long-press Back to start the screensaver.");
@@ -826,8 +867,16 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         updatePreviewInsets();
         for(WallpaperAdjustment adjustment:adjustments.values())if(!adjustment.draft.editing())adjustment.render(adjustment.committed());
         for(Map.Entry<String,DesktopSettingsRow> entry:choices.entrySet())entry.getValue().checked(checked(entry.getKey()));
+        boolean showHomeApps=desktopStore.showHomeApps();
+        if(homeAppsOptions!=null){
+            if(!showHomeApps&&homeAppsOptions.findFocus()!=null){
+                DesktopSettingsRow showHomeAppsRow=choices.get("home-apps");
+                if(showHomeAppsRow!=null)showHomeAppsRow.requestFocusFromTouch();
+            }
+            homeAppsOptions.setVisibility(showHomeApps?View.VISIBLE:View.GONE);
+        }
         DesktopSettingsRow hideSecond=choices.get("hide-home-apps-on-second-screen");
-        if(hideSecond!=null)hideSecond.available(desktopStore.showHomeApps());
+        if(hideSecond!=null)hideSecond.available(showHomeApps);
         DesktopSettingsRow quote=choices.get(DailyQuote.HOME);
         if(quote!=null){boolean movie=desktopStore.showMovieInfo(WallpaperStore.get(activity).snapshot().dailyMovieSelected());quote.available(!movie);quote.value(movie?tr("请先关闭影片信息","Turn off movie information first"):"");}
         refreshWeatherRow();
@@ -840,6 +889,11 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(!timeVisible&&choices.get("seconds").hasFocus())choices.get("time").requestFocusFromTouch();
         if(!dateVisible&&choices.get("lunar-date").hasFocus())choices.get("date").requestFocusFromTouch();
         for(DisplayAppearanceChoice choice:appearanceChoices)choice.refresh();
+        if(blurMode!=null){
+            boolean visible=desktopStore.homeWallpaperBlur()>0;
+            if(!visible&&blurMode.hasFocus()&&homeBlur!=null)homeBlur.requestFocusFromTouch();
+            blurMode.setVisibility(visible?View.VISIBLE:View.GONE);
+        }
         boolean secondFollow=desktopStore.secondFollowHome();
         if(secondGridLimitChoice!=null)secondGridLimitChoice.setVisibility(secondFollow?View.GONE:View.VISIBLE);
         if(secondIconShapeChoice!=null)secondIconShapeChoice.setVisibility(secondFollow?View.GONE:View.VISIBLE);
@@ -883,7 +937,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
                 :walls.rotating?tr("自动轮换","Automatic rotation")
                 :tr("固定一张","Fixed")+(walls.find(walls.current)==null?"":"  "+walls.find(walls.current).label(chinese));
         wallpaperEntry.value(wallpaper);
-        effectsEntry.value(tr("首屏 ","Home ")+desktopStore.homeWallpaperBlur()+"%  "+desktopStore.homeWallpaperBrightness()+"%");
+        int blur=effectSecond?desktopStore.secondWallpaperBlur():desktopStore.homeWallpaperBlur();
+        int brightness=effectSecond?desktopStore.secondWallpaperBrightness():desktopStore.homeWallpaperBrightness();
+        effectsEntry.value((effectSecond?tr("第二屏","Second screen"):tr("首屏","Home"))+tr("  模糊 ","  Blur ")+blur+"%  "+tr("亮度 ","Brightness ")+brightness+"%");
         ScreensaverSettings saver=ScreensaverStore.get(activity).current();
         saverEntry.value(saver==null?tr("读取中","Loading"):screensaverModeLabel(saver.mode)+"  "+ScreensaverSettings.idleLabel(saver.idleSeconds,chinese));
     }
@@ -930,7 +986,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     @Override protected void onPause(){holidays.pause();mediaResumed=false;if(previewFeedback!=null)previewFeedback.stop();mediaImport.pause();weatherEditor.pause();if(wallControls!=null)wallControls.pause();PhoneSettingsSession.get(activity).forgetConfiguration(changed);PhoneSettingsSession.get(activity).forgetMediaNames(mediaNamesChanged);if(saverPreview!=null)saverPreview.pause();if(saverControls!=null)saverControls.pause();cancelAdjustment();for(DisplayAppearanceChoice choice:appearanceChoices)choice.cancel(false);remember();getSharedPreferences("desktop-settings",0).unregisterOnSharedPreferenceChangeListener(this);getSharedPreferences("weather",0).unregisterOnSharedPreferenceChangeListener(this);main.removeCallbacks(changed);main.removeCallbacks(refreshControlsTask);if(preview!=null)preview.pause();greetingEditor.pause();super.onPause();}
     @Override protected void onStop(){main.post(releaseStoppedPreviews);}
     @Override protected void onDestroy(){main.removeCallbacks(releaseStoppedPreviews);main.removeCallbacks(changed);main.removeCallbacks(refreshControlsTask);desktopScroll.getViewTreeObserver().removeGlobalOnLayoutListener(desktopGeometry);if(desktopNavigation!=null){desktopNavigation.removeListener();desktopNavigation=null;}releaseDesktopPreview();releaseSaverPreview();if(saverControls!=null)saverControls.destroy();if(wallControls!=null)wallControls.destroy();weatherEditor.destroy();mediaImport.destroy();greetingEditor.destroy();homeButtons.destroy();super.onDestroy();}
-    @Override protected void onSaveInstanceState(Bundle state){cancelAdjustment();remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);state.putInt("section",section.savedId);if(openDetails!=null)state.putString("details",(String)openDetails.getTag());greetingEditor.saveState(state);homeButtons.saveState(state);if(saverControls!=null)saverControls.save(state);if(wallControls!=null)wallControls.save(state);weatherEditor.save(state);mediaImport.saveState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){cancelAdjustment();remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);state.putInt("section",section.savedId);if(openDetails!=null)state.putString("details",(String)openDetails.getTag());state.putBoolean("effect-second",effectSecond);greetingEditor.saveState(state);homeButtons.saveState(state);if(saverControls!=null)saverControls.save(state);if(wallControls!=null)wallControls.save(state);weatherEditor.save(state);mediaImport.saveState(state);}
     @Override void activityResult(int request,int result,Intent data){super.activityResult(request,result,data);mediaImport.activityResult(request,result,data);}
     @Override void permissionResult(int request,int[] results){super.permissionResult(request,results);mediaImport.permissionResult(request);weatherEditor.permissionResult(request);if(wallControls!=null)wallControls.permissionResult(request,results);}
     @Override public void handleBack(){

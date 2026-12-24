@@ -118,6 +118,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         WallpaperCatalog media=WallpaperStore.get(getContext()).snapshot();backgrounds.previewWallpaper(mediaPreview==null?media.current:mediaPreview,mediaPreview==null?media.weather:previewWeather,mediaPreview==null?media.weatherDayNight:previewDayNight,mediaPreview==null?!media.sound||media.rotating||media.weather:previewMuted);
         backgrounds.previewProgressive(false);
         backgrounds.setDesktopEffects(effect("blur",secondScreen?settings.secondWallpaperBlur():settings.homeWallpaperBlur()),effect("brightness",secondScreen?settings.secondWallpaperBrightness():settings.homeWallpaperBrightness()),effect("fade",secondScreen?settings.secondWallpaperFade():settings.homeWallpaperFade()));
+        header.previewLayout(layoutMode(settings));
         header.setVisibility(secondScreen?GONE:VISIBLE);grid.setVisibility(secondScreen?VISIBLE:GONE);
         for(int i=0;i<grid.getChildCount();i++)((ViewGroup)grid.getChildAt(i)).getChildAt(1).setVisibility(settings.showAllAppsNames()?VISIBLE:GONE);
         band.setVisibility(!secondScreen&&settings.showHomeApps()?VISIBLE:GONE);
@@ -287,6 +288,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     void demoDock(boolean enabled){if(dockDemo!=enabled){dockDemo=enabled;refresh();}}
     private int number(DesktopSettingsStore settings,String key){Object value=appearancePreview.get(key);return value instanceof Integer?(Integer)value:settings.appearance(key);}
     private String string(DesktopSettingsStore settings,String key){Object value=appearancePreview.get(key);return value instanceof String?(String)value:"app-title-position".equals(key)?settings.appTitlePosition():"icon-size".equals(key)?settings.iconSize():settings.iconShape();}
+    private String layoutMode(DesktopSettingsStore settings){Object value=appearancePreview.get("layout");return value instanceof String?(String)value:settings.layout();}
     private boolean secondFollow(DesktopSettingsStore settings){
         Object value=appearancePreview.get(DesktopSettingsStore.SECOND_FOLLOW_HOME);
         return value instanceof Boolean?(Boolean)value:settings.secondFollowHome();

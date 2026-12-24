@@ -28,7 +28,7 @@ import { QuizSettingsForm, QuizQuestions, QuizQuestionEditor, ChildRestPicker, q
 import { WallpaperUpload } from './WallpaperUpload';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { PhoneClient, ApiError, UploadError, type Value, type App as TvApp, type Media, newId } from './api';
-import { EmptyState, Group, Disclosure, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
+import { EmptyState, Group, Disclosure, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, ChoiceField, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
 import { Preview, SaverPreview, PreviewPagePicker, dockEntries, dockGeometry } from './preview';
 import { clearResourceImages } from './ResourceImageCache';
 import { CoverCrop } from './CoverCrop';
@@ -130,6 +130,7 @@ export function App(){
   const [movieWallFooterHost,setMovieWallFooterHost]=useState<HTMLDivElement|null>(null);
   const [desktopSelection,setDesktopSelection]=useState<DesktopCategory>(defaultDesktopCategory);
   const [desktopFold,setDesktopFold]=useState('');
+  const [effectScope,setEffectScope]=useState<'home'|'second'>('home');
   const [wallpaperFiles,setWallpaperFiles]=useState<File[]>([]),[uploadSelection,setUploadSelection]=useState(0), wallpaperTarget=useRef(''),operationTasks=useRef<Record<string,string[]>>({});
   const [renameLink,setRenameLink]=useState(()=>mediaRenameTarget(connectionRoute()));
   const view=trail.at(-1),sync=client.sync,metadata=client.metadata,v=client.values();
@@ -376,7 +377,7 @@ export function App(){
   function toggleDesktopFold(id:string){
     const next=desktopFold===id?'':id;
     setDesktopFold(next);
-    if(next)setPage(id==='second'?'second':'home');
+    if(next)setPage(id==='effects'?effectScope:id==='second'?'second':'home');
   }
   function open(next:View,nested=false){
     if(next.kind==='tool'&&(next.id==='guard'||next.id==='desktop-switch')&&!next.keys?.length)next={...next,title:'桌面管理'};
@@ -579,6 +580,12 @@ export function App(){
       const mediaSummary=v.wallSubset?`已选 ${selection(false).length} 项`:['fixed','rotation'].includes(String(v.wallMode))
         ?metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name
         :[staticCount?`静态 ${staticCount}`:'',videoCount?`视频 ${videoCount}`:''].filter(Boolean).join('  ')||'暂无素材';
+      const effectKeys=(effectScope==='home'?home:second).filter(key=>
+        (!['homeFade','secondFade'].includes(key)||['rotation','daily'].includes(String(v.wallMode)))&&
+        (key!=='homeBlurMode'||Number(v.homeBlur)!==0));
+      const effectSummary=effectScope==='home'
+        ?`首屏  模糊 ${settingText('homeBlur',v.homeBlur)}  亮度 ${settingText('homeBrightness',v.homeBrightness)}`
+        :`第二屏  模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`;
       return <Group>
         {fold('wallpaper','桌面壁纸','WallpaperIcon',String(label('wallMode')||'壁纸'),<>
           <div className="paired-actions wallpaper-upload-actions">
@@ -588,8 +595,8 @@ export function App(){
               onClick={()=>pickFile('wallpaper','',true)}><Icon name="FolderIcon"/>从文件选择</button>
           </div>
           {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-          <Row title="壁纸素材" icon="ImageIcon" value={mediaSummary} navigate
-            onClick={()=>open({kind:'media',title:'壁纸素材'})}/>
+          {['fixed','rotation'].includes(String(v.wallMode))&&<Row title="壁纸素材" icon="ImageIcon" value={mediaSummary} navigate
+            onClick={()=>open({kind:'media',title:'壁纸素材'})}/>}
           {v.wallMode==='rotation'&&rotationField&&<Row title={mixed?'图片轮换间隔':'轮换间隔'} icon="ReloadIcon"
             value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
             navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
@@ -616,11 +623,10 @@ export function App(){
           {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
             onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
         </>)}
-        {fold('effects','桌面效果','MixerHorizontalIcon',`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`,<>
-          <Row title="首屏效果" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
-            navigate onClick={()=>fields('首屏效果',home)}/>
-          <Row title="第二屏效果" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
-            navigate onClick={()=>fields('第二屏效果',second)}/>
+        {fold('effects','桌面效果','MixerHorizontalIcon',effectSummary,<>
+          <ChoiceField title="调整范围" options={[{value:'home',title:'首屏'},{value:'second',title:'第二屏'}]} value={effectScope}
+            onChange={value=>{const next=value==='second'?'second':'home';setEffectScope(next);setPage(next);}}/>
+          {controls(effectKeys,true,{homeBlurMode:'模糊方式'})}
         </>)}
         {fold('saver','屏保','MoonIcon',String(label('saverContent')||'屏保'),screensaverSettings())}
       </Group>;
@@ -663,17 +669,20 @@ export function App(){
     }
     case 'apps':return <Group>
         {fold('home-apps','首屏应用栏','PanelBottomIcon',homeAppsSummary,<>
-          {metadata?.fields.homeApps&&controls(['homeApps','appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
-          {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
-          {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
-          {metadata?.fields.dockLimit&&controls(['dockLimit'])}
-          {metadata?.fields.dockScale&&<>
-            <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
-              navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
-            {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
+          {metadata?.fields.homeApps&&controls(['homeApps'])}
+          {v.homeApps!==false&&<>
+            {metadata?.fields.appNames&&controls(['appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
+            {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
+            {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
+            {metadata?.fields.dockLimit&&controls(['dockLimit'])}
+            {metadata?.fields.dockScale&&<>
+              <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
+                navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
+              {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
+            </>}
+            {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
+              titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
           </>}
-          {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
-            titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
         </>)}
         {fold('second','第二屏','PanelRightIcon',secondSummary,<>
           {controls(['secondHideHomeApps','secondNames'])}

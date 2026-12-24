@@ -18,6 +18,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
     private String operationError="";
     private final ManagementUi ui;private final Access access;private final boolean inline;private final String key,title;private final String[] values,names;private final Preview preview;private final Runnable rewired;
     private final ArrayList<View[]> rows=new ArrayList<>();private String committed,draft;private boolean opened,updating;private TextView pendingLabel;
+    private boolean quickAdjust,immediate;
     private boolean dialogStyle,optionsOnly,twoColumns,singleRow,solidSelection,available=true,saving,asyncSave,rendered;
     private DesktopSettingsRow trigger;
     private View expandedContent;
@@ -66,7 +67,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
             cp.bottomMargin=p(8);
             addView(caption,cp);
         }
-        else if(!optionsOnly){if(trigger==null){trigger=new DesktopSettingsRow(ui,title,"",false);trigger.setOnClickListener(v->{if(opened)cancel(true);else{opened=true;draft=committed;render();focusValue(committed);}});identify(trigger,"appearance-"+key);addView(trigger,new LayoutParams(-1,p(dialogStyle?59.95f:59.63f)));}int height=p(dialogStyle?59.95f:59.63f);if(trigger.getLayoutParams().height!=height){trigger.getLayoutParams().height=height;trigger.requestLayout();}trigger.displayStyle();if(dialogStyle)trigger.textSizes(14.016f,11.52f);trigger.hideIcon();trigger.value(name(committed));trigger.tail(opened?"settings-up":"arrow");rows.add(new View[]{trigger});}
+        else if(!optionsOnly){if(trigger==null){trigger=new DesktopSettingsRow(ui,title,"",false);trigger.setOnClickListener(v->{if(opened)cancel(true);else if(quickAdjust&&drafting())choose(draft);else{opened=true;draft=committed;render();focusValue(committed);}});if(quickAdjust)trigger.setOnKeyListener((v,key,event)->adjust(key,event));identify(trigger,"appearance-"+key);addView(trigger,new LayoutParams(-1,p(dialogStyle?59.95f:59.63f)));}int height=p(dialogStyle?59.95f:59.63f);if(trigger.getLayoutParams().height!=height){trigger.getLayoutParams().height=height;trigger.requestLayout();}trigger.displayStyle();if(dialogStyle)trigger.textSizes(14.016f,11.52f);trigger.hideIcon();updateTrigger();rows.add(new View[]{trigger});}
         if(inline||opened||optionsOnly){
             LinearLayout expanded=ui.column();
             addView(expanded,new LayoutParams(-1,-2));
@@ -131,17 +132,46 @@ final class DisplayAppearanceChoice extends LinearLayout {
         if(!asyncSave){try{access.save(id);chosen("");}catch(IOException error){chosen(error.getMessage());}return;}
         saving=true;ui.saveSetting(()->access.save(id),this::chosen);
     }
+    private void updateTrigger(){
+        String value=name(quickAdjust&&!opened?draft:committed);
+        trigger.value(quickAdjust&&!opened?"‹  "+value+"  ›":value);
+        trigger.tail(opened?"settings-up":quickAdjust?"":"arrow");
+    }
+    private boolean adjust(int key,KeyEvent event){
+        if(opened||key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&!saving){
+            int index=Arrays.asList(values).indexOf(draft)+(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);
+            if(index>=0&&index<values.length){
+                draft=values[index];operationError="";
+                updateTrigger();
+                if(immediate)choose(draft);else preview.value(this.key,value(draft));
+                KeyFeedback.moved(ui);
+            }
+        }
+        return true;
+    }
     private void chosen(String error){saving=false;if(error.isEmpty()){operationError="";String previous=committed;committed=current();draft=committed;opened=false;if(asyncSave&&!previous.equals(committed))ui.success(title+ui.tr("已保存"," saved"));preview.clear(key);boolean focused=hasFocus();render();if(focused&&isShown())focusValue(committed);}else{operationError=error;failure.failed(error);rewired.run();}}
 
     private void focusValue(String id){post(()->{String tag="appearance-"+key+(inline||opened||optionsOnly?"-"+id:"");View v=findViewWithTag(tag);if(v!=null){v.requestFocusFromTouch();Rect r=new Rect();v.getDrawingRect(r);v.requestRectangleOnScreen(r,false);}});}
     void focusTrigger(){focusValue(committed);}
     void available(boolean enabled){available=enabled;for(View[] row:rows)for(View view:row)view.setEnabled(enabled);setAlpha(ui.unifiedSettings()?1f:enabled?1f:.55f);}
-    void refresh(){String actual=current();if(!actual.equals(committed)){committed=actual;if(trigger!=null&&!opened){draft=actual;trigger.value(name(actual));}else if(!hasFocus()){draft=actual;render();}}}
-    void refreshConfirmed(){
-        String actual=current();if(actual.equals(committed))return;View focused=findFocus();Object tag=focused==null?null:focused.getTag();committed=actual;draft=actual;render();
-        if(tag!=null)post(()->{View next=findViewWithTag(tag);if(next!=null)next.requestFocusFromTouch();});
+    void refresh(){
+        String actual=current();if(actual.equals(committed)||saving)return;
+        committed=actual;
+        if(trigger!=null&&!opened){draft=actual;updateTrigger();}
+        else if(!hasFocus()){draft=actual;render();}
     }
-    void cancel(boolean focus){if(updating)return;boolean wasOpen=opened;if(opened||!draft.equals(committed))operationError="";opened=false;draft=committed;preview.clear(key);if(pendingLabel!=null)pendingLabel.setText("");if(wasOpen)render();if(focus)focusValue(committed);}
+    void refreshConfirmed(){
+        String actual=current();if(actual.equals(committed)||saving)return;
+        if(trigger!=null&&!opened){committed=actual;draft=actual;preview.clear(key);updateTrigger();return;}
+        View focused=findFocus();
+        boolean follow=focused!=null&&inline&&!drafting();
+        Object tag=focused==null?null:focused.getTag();
+        committed=actual;draft=actual;render();
+        if(follow)focusValue(actual);
+        else if(tag!=null)post(()->{View next=findViewWithTag(tag);if(next!=null)next.requestFocusFromTouch();});
+    }
+    void cancel(boolean focus){if(updating)return;boolean wasOpen=opened;if(opened||!draft.equals(committed))operationError="";opened=false;draft=committed;preview.clear(key);if(pendingLabel!=null)pendingLabel.setText("");if(wasOpen)render();else if(quickAdjust&&trigger!=null)updateTrigger();if(focus)focusValue(committed);}
     List<View[]> navigation(){
         if(!rendered)render();
         ArrayList<View[]> active=new ArrayList<>();
@@ -154,6 +184,9 @@ final class DisplayAppearanceChoice extends LinearLayout {
     DisplayAppearanceChoice twoColumns(){twoColumns=true;if(rendered)render();return this;}
     DisplayAppearanceChoice singleRow(){singleRow=true;if(rendered)render();return this;}
     DisplayAppearanceChoice solidSelection(){solidSelection=true;if(rendered)render();return this;}
+    boolean quickFocused(){return quickAdjust&&!opened&&trigger!=null&&trigger.hasFocus();}
+    DisplayAppearanceChoice immediateSwitch(){immediate=true;return quickAdjust();}
+    DisplayAppearanceChoice quickAdjust(){quickAdjust=true;return this;}
     boolean isOpen(){return opened;}
     boolean drafting(){return !draft.equals(committed);}
     String error(){return operationError;}

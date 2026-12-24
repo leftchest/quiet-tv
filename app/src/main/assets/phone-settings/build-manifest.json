@@ -13,7 +13,7 @@
     "src/AboutSettings.tsx": "2e4618a47ffcef0b5b779fb26c83ad763ed679ba50b49216b30bd487d745e62b",
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
     "src/AdbManagement.tsx": "b8cdec1516fa85df202bf271503d593013c6843b55d7baca8c69bf26ba781a1e",
-    "src/App.tsx": "9a95e598da95e6cc14f092c31c242af87daa827cd1d8ceb712774d5fff6d490b",
+    "src/App.tsx": "e4706f51836c7774128839c032721bd5d93bc36056850920c37f93e2ee66c91c",
     "src/AppActionConfirmation.tsx": "255d33db6abb7c50fca7bd3eecf234ac4619d74bf97225e5847b5e36d319eacb",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
     "src/AppFolderSettings.tsx": "502ba0dc34d921b6b0a896509c452ce0d196f2eaaedebd9457af4ab13aff37cc",
@@ -89,7 +89,7 @@
   },
   "assets": {
     ".DS_Store": "15ba52914b93124315885c9e575a749acb398682018a0f11c37ab367773f0e45",
-    "app.js": "e7b5e40f701c8ca993a80a872ab0c96868084d4a0824e2c7f194e02e29fbec48",
+    "app.js": "7fa341f60db60d0cec64ffedb681939ce091104f12a243d0c34c43c439c785a4",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",
