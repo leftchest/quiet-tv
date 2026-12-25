@@ -99,6 +99,7 @@ final class DesktopSettingsStore {
     boolean keySounds(){return preferences.getBoolean("key-sounds",false);}
     String longBackAction(){
         String action=preferences.getString(LONG_BACK_ACTION,null);
+        if(action==null)return DesktopKeyActions.SCREENSAVER;
         return DesktopKeyActions.valid(action)?action:DesktopKeyActions.NONE;
     }
     String doubleOkAction(){

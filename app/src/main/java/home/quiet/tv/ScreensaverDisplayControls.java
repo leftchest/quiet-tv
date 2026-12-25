@@ -97,8 +97,8 @@ final class ScreensaverDisplayControls {
                 refresh();scene();PhoneSettingsSession.get(ui).configurationChanged();
             }catch(IOException failure){ui.error(failure.getMessage());}
         });
-        waiting.expandedHeader(doubleOk);
         waitGroup.addView(waiting);
+        waitGroup.addView(doubleOk,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         content=new DisplayAppearanceChoice(ui,"saver-content",tr("屏保类型","Screensaver type"),
             new String[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,
                 ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.GREETING,ScreensaverSettings.CUSTOM,
