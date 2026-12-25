@@ -91,7 +91,8 @@ final class SaverLibrarySheet extends LinearLayout {
         if(active)return tr("使用中","Active");
         if(item.optBoolean("ready"))return tr("已下载","Downloaded");
         int bytes=item.optInt("bytes");
-        return bytes>=1000000?String.format(Locale.ROOT,"%.1f MB",bytes/1000000f):Math.round(bytes/1000f)+" KB";
+        String size=bytes>=1000000?String.format(Locale.ROOT,"%.1f MB",bytes/1000000f):Math.round(bytes/1000f)+" KB";
+        return tr("未下载","Not downloaded")+"  "+size;
     }
     String hint(){
         if(writing)return tr("正在保存","Saving");

@@ -245,7 +245,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 home.quiet.components.ComponentRepository.beginForegroundTransfer();
                 JSONObject result;try{result=backend.upload(id,session.getInputStream(),length,()->{if(!authorized(browser,expected))return false;touch(expected);return true;});}finally{endTransfer();}if(!authorized(browser,expected))throw new Ended();touch(expected);return json(Response.Status.OK,result);
             }
-            if(session.getMethod()==Method.GET&&route.startsWith("api/resources/")){byte[] image=backend.resource(route.substring("api/resources/".length()));if(!authorized(browser,expected))throw new Ended();return secure(newFixedLengthResponse(Response.Status.OK,route.startsWith("api/resources/quiz-art/")?"image/svg+xml":route.startsWith("api/resources/movie-wall/")?"image/jpeg":"image/png",new ByteArrayInputStream(image),image.length));}
+            if(session.getMethod()==Method.GET&&route.startsWith("api/resources/")){byte[] image=backend.resource(route.substring("api/resources/".length()));if(!authorized(browser,expected))throw new Ended();String mime=route.startsWith("api/resources/quiz-art/")?"image/svg+xml":route.startsWith("api/resources/movie-wall/")||route.startsWith("api/resources/saver-library/")?"image/jpeg":"image/png";return secure(newFixedLengthResponse(Response.Status.OK,mime,new ByteArrayInputStream(image),image.length));}
             PhoneSettingsState protocol=backend.protocol();
             if(protocol!=null&&route.startsWith("api/")){
                 JSONObject result;

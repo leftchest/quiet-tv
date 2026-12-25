@@ -7,6 +7,7 @@ import android.view.*;
 import android.widget.*;
 import java.io.IOException;
 import java.util.*;
+import org.json.*;
 
 /** Confirmed screensaver media applies inside the desktop settings column. */
 final class ScreensaverDisplayControls {
@@ -22,7 +23,7 @@ final class ScreensaverDisplayControls {
     private ScreensaverSettings settings;
     private DisplayAppearanceChoice waiting,content,timePosition,digitalPosition,weatherPosition,analogStyle,digitalLayout;
     private DesktopSettingsRow choose,doubleOk,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound;
-    private DesktopSettingsRow greetingText,wallMedia,movieMedia,interval,externalStatus,xiaomiStatus;
+    private DesktopSettingsRow greetingArtwork,greetingText,wallMedia,movieMedia,interval,externalStatus,xiaomiStatus;
     private LinearLayout fadeRow;
     private SeekBar fadeSlider;
     private TextView fadeLabel,fadeValue;
@@ -32,7 +33,7 @@ final class ScreensaverDisplayControls {
     private DesktopMediaLibrary materials;
     private SaverLibrarySheet greetings;
     private SaverGreeting previewBase,previewGreeting;
-    private String candidate="",draftMode="",draftTimePosition="",draftWeatherPosition="",draftAnalogStyle="",draftDigitalLayout="",error="";
+    private String candidate="",draftMode="",draftTimePosition="",draftWeatherPosition="",draftAnalogStyle="",draftDigitalLayout="",greetingDraft="",error="";
     private boolean expanded;
     ScreensaverDisplayControls(ManagementUi ui,LinearLayout waitGroup,LinearLayout contentGroup,
             LinearLayout styleGroup,DesktopMediaImportPanel importer,Preview preview,Runnable rewired){
@@ -125,10 +126,6 @@ final class ScreensaverDisplayControls {
                         refresh();scene();
                         return;
                     }
-                    if(ScreensaverSettings.GREETING.equals(value)&&content.isOpen()){
-                        openGreeting();
-                        return;
-                    }
                     writeSettings(current->current.content(value));
                     candidate="";draftMode="";expanded=false;
                     refresh();scene();
@@ -143,6 +140,18 @@ final class ScreensaverDisplayControls {
         xiaomiStatus.setFocusable(false);
         xiaomiStatus.setClickable(false);
         contentGroup.addView(xiaomiStatus,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
+        greetingArtwork=row(tr("节日素材","Holiday artwork"),"saver-greeting-artwork");
+        greetingArtwork.setOnClickListener(v->{if(greetingOpen())finishGreeting();else openGreeting();});
+        greetingArtwork.setOnKeyListener((view,key,event)->{
+            if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)stepGreetingArtwork(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);
+            return true;
+        });
+        greetingArtwork.setOnFocusChangeListener((view,focused)->{
+            if(focused||greetingOpen()||greetingDraft.isEmpty())return;
+            greetingDraft="";refresh();scene();
+        });
+        styleGroup.addView(greetingArtwork,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         greetingText=row(tr("祝福文字","Greeting text"),"saver-greeting-text");
         greetingText.tail("arrow");greetingText.setOnClickListener(v->editGreeting());
         styleGroup.addView(greetingText,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
@@ -394,8 +403,11 @@ final class ScreensaverDisplayControls {
         boolean greeting=settings.greetingMode();
         boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);
         if(!custom){candidate="";expanded=false;}
+        if(!greeting&&greetingOpen())greetings.close();
+        greetingArtwork.setVisibility(greeting?View.VISIBLE:View.GONE);
+        updateGreetingArtworkRow();
         greetingText.setVisibility(greeting?View.VISIBLE:View.GONE);
-        greetingText.value(settings.greeting.heading(ui.chinese()));
+        greetingText.value(greetingPreview(settings.greeting).heading(ui.chinese()));
         doubleOk.checked(DesktopKeyActions.SCREENSAVER.equals(new DesktopSettingsStore(ui).longBackAction()));
         boolean external=ScreensaverSettings.AERIAL_VIEWS.equals(settings.mode);
         externalStatus.setVisibility(external?View.VISIBLE:View.GONE);
@@ -473,7 +485,7 @@ final class ScreensaverDisplayControls {
             choose.setVisibility(View.GONE);library.setVisibility(View.GONE);interval.setVisibility(View.GONE);intervalEditor.setVisibility(View.GONE);fadeRow.setVisibility(View.GONE);
             sound.setVisibility(View.GONE);volume.setVisibility(View.GONE);flipSeconds.setVisibility(View.GONE);flipSound.setVisibility(View.GONE);quote.setVisibility(View.GONE);
             analog.setVisibility(View.GONE);analogStyle.setVisibility(View.GONE);digitalLayout.setVisibility(View.GONE);calendar.setVisibility(View.GONE);lunar.setVisibility(View.GONE);seconds.setVisibility(View.GONE);
-            timePosition.setVisibility(View.GONE);digitalPosition.setVisibility(View.GONE);weatherPosition.setVisibility(View.GONE);movieMedia.setVisibility(View.GONE);wallMedia.setVisibility(View.GONE);greetingText.setVisibility(View.GONE);
+            timePosition.setVisibility(View.GONE);digitalPosition.setVisibility(View.GONE);weatherPosition.setVisibility(View.GONE);movieMedia.setVisibility(View.GONE);wallMedia.setVisibility(View.GONE);greetingArtwork.setVisibility(View.GONE);greetingText.setVisibility(View.GONE);
         }
         for(DisplayAppearanceChoice choice:choices())choice.refresh();
         rewired.run();
@@ -509,12 +521,65 @@ final class ScreensaverDisplayControls {
     private void openGreeting(){
         if(greetings==null){
             greetings=new SaverLibrarySheet(ui,this::scene,rewired,this::finishGreeting);
-            contentGroup.addView(greetings,new LinearLayout.LayoutParams(-1,-2));
+            styleGroup.addView(greetings,styleGroup.indexOfChild(greetingText),new LinearLayout.LayoutParams(-1,-2));
         }
-        // Move focus before the choice collapses so it cannot return focus to the trigger over the picker.
-        greetings.open(SaverLibrary.get(ui).previewId(settings.greeting.artwork));
-        content.setVisibility(View.GONE);
-        rewired.run();scene();
+        greetings.open(SaverLibrary.get(ui).previewId(!greetingDraft.isEmpty()?greetingDraft:settings.greeting.artwork));
+        updateGreetingArtworkRow();rewired.run();scene();
+    }
+    private JSONArray greetingItems(){
+        try{
+            return SaverLibrary.get(ui).state(ui.chinese()).getJSONObject("saverLibrary").getJSONArray("items");
+        }catch(JSONException unavailable){return new JSONArray();}
+    }
+    private String greetingArtworkSummary(){
+        String current=!greetingDraft.isEmpty()?greetingDraft:settings.greeting.artwork;
+        if(current.isEmpty())return tr("未选择","Not selected");
+        JSONArray items=greetingItems();
+        for(int i=0;i<items.length();i++){
+            JSONObject item=items.optJSONObject(i);
+            if(item!=null&&current.equals(item.optString("id"))){
+                String name=item.optString("name",tr("未下载","Not downloaded"));
+                return item.optBoolean("ready")?name:name+tr("  未下载","  Not downloaded");
+            }
+        }
+        return tr("未下载","Not downloaded");
+    }
+    private void updateGreetingArtworkRow(){
+        if(greetingArtwork==null||settings==null)return;
+        String summary=greetingArtworkSummary();
+        greetingArtwork.value(greetingItems().length()>1?"‹  "+summary+"  ›":summary);
+        greetingArtwork.tail("");
+    }
+    private void stepGreetingArtwork(int direction){
+        JSONArray items=greetingItems();
+        int length=items.length();
+        if(length==0)return;
+        if(greetingOpen())greetings.close();
+        String current=!greetingDraft.isEmpty()?greetingDraft:settings.greeting.artwork;
+        int index=-1;
+        for(int i=0;i<length;i++){
+            JSONObject item=items.optJSONObject(i);
+            if(item!=null&&current.equals(item.optString("id"))){index=i;break;}
+        }
+        if(index<0)index=direction>0?-1:0;
+        for(int attempt=0;attempt<length;attempt++){
+            index=(index+direction+length)%length;
+            JSONObject item=items.optJSONObject(index);
+            if(item==null)continue;
+            String id=item.optString("id");
+            if(!item.optBoolean("ready")){
+                greetingDraft=id;KeyFeedback.moved(ui);refresh();scene();
+                return;
+            }
+            SaverGreeting next=SaverLibrary.get(ui).preview(settings.greeting,id);
+            if(!id.equals(next.artwork))continue;
+            try{
+                greetingDraft="";
+                saveSettings(store->store.content(ScreensaverSettings.GREETING).greeting(next));
+                KeyFeedback.moved(ui);
+            }catch(IOException failure){ui.error(failure.getMessage());}
+            return;
+        }
     }
     boolean greetingOpen(){return greetings!=null&&greetings.opened();}
     boolean inGreeting(View focus){
@@ -524,32 +589,32 @@ final class ScreensaverDisplayControls {
     }
     void collapseGreeting(){
         if(!greetingOpen())return;
-        draftMode="";
-        content.setVisibility(View.VISIBLE);
+        draftMode="";greetingDraft="";
         greetings.close();
+        updateGreetingArtworkRow();
         rewired.run();
     }
     private void finishGreeting(){
         collapseGreeting();
         refresh();scene();
-        View trigger=content.findViewWithTag("appearance-saver-content");
-        if(trigger!=null&&trigger.isShown())trigger.requestFocusFromTouch();
+        if(greetingArtwork.isShown())greetingArtwork.requestFocusFromTouch();
     }
     String greetingHint(){
-        if(greetingOpen())return greetings.hint();
-        if(ScreensaverSettings.GREETING.equals(draftMode))return tr("确定选择作品  返回取消","OK to choose artwork  Back to cancel");
-        if(settings!=null&&settings.greetingMode()&&content!=null&&content.hasFocus()&&draftMode.isEmpty()
-                &&!SaverLibrary.get(ui).ready(settings.greeting.artwork))
-            return tr("本地作品缺失  请选择节日祝福重新下载","Artwork missing  Choose Holiday greetings to download again");
+        if(greetingOpen())return greetings.hasFocus()?greetings.hint():"";
+        if(settings!=null&&settings.greetingMode()&&greetingArtwork!=null&&greetingArtwork.hasFocus())
+            return tr("左右切换  确定展开选项","Left/right to switch  OK to open options");
         return "";
     }
     private SaverGreeting greetingPreview(SaverGreeting base){
         SaverLibrary repository=SaverLibrary.get(ui);
-        String id=repository.previewId(greetingOpen()?greetings.focusedId():base.artwork);
+        String id=repository.previewId(greetingOpen()?greetings.focusedId():!greetingDraft.isEmpty()?greetingDraft:base.artwork);
+        SaverGreeting next=repository.ready(id)?repository.preview(base,id):repository.preview(SaverGreeting.DEFAULT,id);
         // Each identity change starts an async decode. Progress and focus redraws reuse the same candidate.
-        if(previewBase!=base||previewGreeting==null||!id.equals(previewGreeting.artwork)){
+        if(previewBase!=base||previewGreeting==null||!id.equals(previewGreeting.artwork)
+                ||!previewGreeting.theme.equals(next.theme)||!previewGreeting.title.equals(next.title)
+                ||!previewGreeting.message.equals(next.message)||previewGreeting.sample!=next.sample){
             previewBase=base;
-            previewGreeting=repository.preview(base,id);
+            previewGreeting=next;
         }
         return previewGreeting;
     }
@@ -557,7 +622,14 @@ final class ScreensaverDisplayControls {
         if(settings==null)return;
         ScreensaverSettings shown=greetingOpen()?settings.content(ScreensaverSettings.GREETING):
             draftMode.isEmpty()?settings:settings.content(draftMode);
-        if(shown.greetingMode())shown=shown.greeting(greetingPreview(shown.greeting));
+        if(shown.greetingMode()){
+            shown=shown.greeting(greetingPreview(shown.greeting));
+            String heading=shown.greeting.heading(ui.chinese());
+            if(greetingText!=null&&!heading.equals(greetingText.value())){
+                greetingText.value(heading);
+                rewired.run();
+            }
+        }
         if(!draftTimePosition.isEmpty()){
             if(!shown.clockOnly())shown=shown.placement(true,draftTimePosition);
             else if(shown.digitalMode()&&!"off".equals(draftTimePosition))shown=shown.timePosition(draftTimePosition);
@@ -575,7 +647,6 @@ final class ScreensaverDisplayControls {
     void showPreview(){scene();}
     boolean drafting(){
         if(settings==null||content==null)return false;
-        if(greetingOpen())return true;
         for(DisplayAppearanceChoice choice:choices())if(choice.drafting())return true;
         return !candidate.isEmpty()&&!candidate.equals(settings.mediaId);
     }
@@ -623,6 +694,7 @@ final class ScreensaverDisplayControls {
     }
     boolean back(){
         if(greetingOpen()){finishGreeting();return true;}
+        if(!greetingDraft.isEmpty()){greetingDraft="";refresh();scene();return true;}
         if(intervalEditor!=null&&intervalEditor.getVisibility()==View.VISIBLE){
             intervalEditor.setVisibility(View.GONE);refresh();interval.requestFocusFromTouch();return true;
         }
@@ -632,7 +704,7 @@ final class ScreensaverDisplayControls {
         }
         return false;
     }
-    void pause(){collapseGreeting();for(DisplayAppearanceChoice choice:choices())if(choice!=null)choice.cancel(false);draftMode=draftTimePosition=draftWeatherPosition=draftAnalogStyle=draftDigitalLayout="";}
+    void pause(){collapseGreeting();greetingDraft="";for(DisplayAppearanceChoice choice:choices())if(choice!=null)choice.cancel(false);draftMode=draftTimePosition=draftWeatherPosition=draftAnalogStyle=draftDigitalLayout="";}
     private String selected(){return candidate.isEmpty()?settings.customMediaId(media.snapshot()):candidate;}
     private void renderLibrary(){if(materials!=null&&expanded)materials.render();}
     void refreshNames(){

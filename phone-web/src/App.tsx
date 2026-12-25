@@ -11,6 +11,7 @@ import { PowerTimer } from './PowerTimer';
 import { ChildTime, childTimeDraft, childTimeRule, type ChildTimeDraft } from './ChildTime';
 import { UpdateSettings } from './UpdateSettings';
 import { saverClockLayout } from './SaverClock';
+import { SaverGreetingArtworks, greetingArtworkLabel } from './SaverGreetingArtworks';
 import { clearConnectionRoute, clearLegacyConnectionKey, connectionRoute, copyConnectionAddress } from './connection';
 import { AdbStatus } from './AdbManagement';
 import { useOperationFeedback } from './OperationFeedback';
@@ -552,6 +553,8 @@ export function App(){
       {xiaomi&&<p className="section-note" role="status">{xiaomiAvailable?'进入屏保时会通过 ADB 启用小米屏保，退出后恢复原禁用状态。':'电视未安装小米屏保。'}</p>}
       {!external&&!xiaomi&&<>
         {v.saverContent==='greeting'&&<>
+          <Row title="节日素材" icon="ImageIcon" value={greetingArtworkLabel(v.saverGreetingLibrary,v.saverGreetingArtwork)}
+            navigate onClick={()=>open({kind:'saver-greeting-artworks',title:'节日素材'},true)}/>
           <Row title="祝福标题" icon="TypeIcon" value={String(v.saverGreetingTitle||'使用作品标题')}
             navigate onClick={()=>open({kind:'text',title:'祝福标题',id:'saverGreetingTitle'},true)}/>
           <Row title="祝福语" icon="MessageSquareTextIcon" value={String(v.saverGreetingMessage||'添加')}
@@ -1222,6 +1225,8 @@ export function App(){
         footerHost={movieWallFooterHost}/>;
     }
     case 'screensaver':return screensaverSettings();
+    case 'saver-greeting-artworks':return <SaverGreetingArtworks client={client} disabled={busy||!canWrite}
+      run={(field,value)=>perform('saverLibrary',field,value,false)} back={back}/>;
     case 'holiday-preview':return holidayState&&<HolidayPreview client={client} disabled={busy||!canWrite} run={runHoliday}/>;
     case 'holiday-builtin':return holidayState&&<HolidayBuiltins state={holidayState} disabled={busy||!canWrite} run={runHoliday}/>;
     case 'holiday-mine':return holidayState&&<MyHolidays state={holidayState} open={openHoliday} disabled={busy||!canWrite}/>;

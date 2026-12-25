@@ -864,6 +864,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.startsWith("appearance-saver-wait"))return tr("无操作达到此时间后进入屏保。","Starts the screensaver after this idle time.");
         if(tag.equals("saver-double-ok"))return tr("长按返回键进入屏保。","Long-press Back to start the screensaver.");
         if(tag.equals("saver-fade"))return tr("调整屏保图片切换时的淡入时间。","Adjust the fade-in duration when screensaver images change.");
+        if(saverScene&&saverControls!=null){String greeting=saverControls.greetingHint();if(!greeting.isEmpty())return greeting;}
         if(tag.startsWith("saver-")||tag.startsWith("appearance-saver-content"))return tr("设置闲置时显示的画面。","Choose what appears while the TV is idle.");
         if(tag.contains("wallpaper-blur"))return tr("调整背景模糊程度，预览随之更新。","Adjust background blur and view the result.");
         if(tag.contains("wallpaper-brightness"))return tr("调整背景亮度，文字与应用保持清晰。","Adjust background brightness while keeping text and apps clear.");

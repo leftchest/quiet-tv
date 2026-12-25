@@ -19,8 +19,8 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     private final PhoneSettingsFiles files;private final PhoneSettingsBackups backups;private final PhoneSettingsUpdates updates;private final PhoneSettingsHelp help;private final PhoneSettingsGeneral general;private final PhoneSettingsChildren children;private final PhoneSettingsApplications applications;private final PhoneSettingsActions actions;private final PhoneSettingsTasks tasks;private final PhoneSettingsMedia media;
     PhoneSettingsConfiguration(Context context,boolean chinese,String fallback,PhoneSettingsTasks tasks,Runnable changed,Runnable mediaNamesChanged,Runnable ended){this.context=context;this.chinese=chinese;this.fallback=fallback;this.tasks=tasks;this.changed=changed;this.mediaNamesChanged=mediaNamesChanged;icons=new PhoneSettingsIcons(context,tasks,scope,changed);actions=new PhoneSettingsActions(context);children=new PhoneSettingsChildren(context,changed);applications=new PhoneSettingsApplications(context,tasks,scope,changed,children.parent);general=new PhoneSettingsGeneral(context,tasks,scope,changed);preview=PhoneSettingsPreview.get(context);files=new PhoneSettingsFiles(context,tasks,scope,changed);backups=new PhoneSettingsBackups(context,tasks,scope,changed,ended,files);updates=new PhoneSettingsUpdates(context);help=new PhoneSettingsHelp(context,tasks,scope);media=new PhoneSettingsMedia(context,tasks,scope,fallback,changed,files,backups);}
     void offerFile(String id)throws IOException{files.offer(id);}
-    public String[] domains(){return new String[]{"appearance","feedback","greeting","holiday","wallpaper","dock","buttons","weather","catalog","quick","screensaver","movieWall","uploads","tasks","audio","power","apps","child","childUsage","quiz","parent","weatherInfo","boot","guard","management","inputs","systemSettings","cache","files","appFolders","backup","update","diagnostics","components","desktopSwitch","bootAds","icons"};}
-    public Object lock(String domain){switch(domain){case "holiday":return HolidaySettings.LOCK;case "icons":return AppCoverStore.get(context);case "desktopSwitch":return DesktopSwitch.get(context);case "bootAds":return BootAdSettings.get(context);case "boot":return BootAppStore.class;case "inputs":case "guard":case "management":case "systemSettings":case "cache":return general;case "files":return files;case "backup":return backups;case "update":return updates;case "diagnostics":return help;case "child":case "childUsage":case "parent":return ChildModeStore.LOCK;case "quiz":return ChildQuizStore.LOCK;case "wallpaper":case "screensaver":return WallpaperStore.get(context);case "buttons":return HomeButtonStore.LOCK;case "quick":return QuickControlStore.LOCK;case "movieWall":return FeiniuMovieWall.get(context);case "catalog":return preview;case "tasks":return tasks;default:return DesktopSettingsStore.MUTATIONS;}}
+    public String[] domains(){return new String[]{"appearance","feedback","greeting","holiday","wallpaper","dock","buttons","weather","catalog","quick","screensaver","saverLibrary","movieWall","uploads","tasks","audio","power","apps","child","childUsage","quiz","parent","weatherInfo","boot","guard","management","inputs","systemSettings","cache","files","appFolders","backup","update","diagnostics","components","desktopSwitch","bootAds","icons"};}
+    public Object lock(String domain){switch(domain){case "holiday":return HolidaySettings.LOCK;case "icons":return AppCoverStore.get(context);case "desktopSwitch":return DesktopSwitch.get(context);case "bootAds":return BootAdSettings.get(context);case "boot":return BootAppStore.class;case "inputs":case "guard":case "management":case "systemSettings":case "cache":return general;case "files":return files;case "backup":return backups;case "update":return updates;case "diagnostics":return help;case "child":case "childUsage":case "parent":return ChildModeStore.LOCK;case "quiz":return ChildQuizStore.LOCK;case "wallpaper":case "screensaver":return WallpaperStore.get(context);case "saverLibrary":return ScreensaverStore.get(context);case "buttons":return HomeButtonStore.LOCK;case "quick":return QuickControlStore.LOCK;case "movieWall":return FeiniuMovieWall.get(context);case "catalog":return preview;case "tasks":return tasks;default:return DesktopSettingsStore.MUTATIONS;}}
     public JSONObject read(String domain)throws IOException {
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         try{
@@ -62,6 +62,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "quick":return new JSONObject().put("quickControls",new JSONArray(quick().read().ids));
                 case "movieWall":return new JSONObject().put("movieWall",FeiniuMovieWall.get(context).state());
                 case "screensaver":{WallpaperCatalog screensaverCatalog=WallpaperStore.get(context).snapshot();return saverValues(ScreensaverStore.get(context).snapshot(screensaverCatalog),screensaverCatalog,DesktopKeyActions.SCREENSAVER.equals(desktop.longBackAction()),ExternalScreensaver.available(context),XiaomiScreensaver.installed(context));}
+                case "saverLibrary":return new JSONObject().put("saverGreetingLibrary",SaverLibrary.get(context).state(chinese).getJSONObject("saverLibrary"));
                 case "uploads":return new JSONObject().put("policyVersion",1);
                 case "tasks":return tasks.snapshot(scope);
                 default:throw new IllegalArgumentException();
@@ -116,6 +117,11 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         WallpaperStore store=WallpaperStore.get(context);synchronized(store){WallpaperCatalog.Entry entry=store.snapshot().find(id);if(entry==null||!entry.video())throw new PhoneSettingsServer.BadInput();java.io.File file=store.file(id);if(file==null||!file.isFile())throw new PhoneSettingsServer.BadInput();String mime=PhoneSettingsVideo.mime(file);return new PhoneSettingsServer.Download(new java.io.FileInputStream(file),file.length(),id,mime);}
     }
     byte[] resource(String route)throws IOException{
+        if(route.startsWith("saver-library/")){
+            String id=route.substring("saver-library/".length());
+            if(!SaverLibraryCatalog.validId(id))throw new PhoneSettingsServer.BadInput();
+            return SaverLibrary.get(context).thumbnail(id);
+        }
         if(route.startsWith("movie-wall/"))return FeiniuMovieWall.get(context).posterBytes(route.substring("movie-wall/".length()));
         return route.startsWith("icon-library/")?icons.resource(route.substring(13)):preview.resource(route);
     }
@@ -290,7 +296,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"saverClockPosition","screensaver","时钟位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});choice(fields,"saverWeatherPosition","screensaver","天气位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});
     }
     static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog,boolean longBack,boolean externalAvailable,boolean xiaomiAvailable)throws JSONException{
-        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverExternalAvailable",externalAvailable).put("saverXiaomiAvailable",xiaomiAvailable).put("saverGreetingTheme",saver.greeting.theme).put("saverGreetingTitle",saver.greeting.title).put("saverGreetingMessage",saver.greeting.message).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
+        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",longBack).put("saverContent",saver.mode).put("saverExternalAvailable",externalAvailable).put("saverXiaomiAvailable",xiaomiAvailable).put("saverGreetingTheme",saver.greeting.theme).put("saverGreetingTitle",saver.greeting.title).put("saverGreetingMessage",saver.greeting.message).put("saverGreetingArtwork",saver.greeting.artwork).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverRotationIds",new JSONArray(saver.selection.ids)).put("saverRotating",saver.rotating())
             .put("saverImageSeconds",saver.imageSeconds).put("saverImageInterval",saver.rotating()&&saver.selection.has(catalog,false))
             .put("saverFadeMillis",saver.fadeMillis)
@@ -369,6 +375,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         // Download progress advances between a phone poll and a click. Keep removal revision-checked.
         if("components".equals(domain)&&("auto".equals(field)||"startAll".equals(field)||
                 "mediaStart".equals(field)||"mediaCancel".equals(field)||"later".equals(field)))return false;
+        if("saverLibrary".equals(domain))return false;
         return !("wallpaper".equals(domain)&&"rotationSeconds".equals(field)||"cache".equals(domain)&&"clear".equals(field));
     }
     public PhoneSettingsState.Result write(String domain,String field,Object value,String expected,PhoneSettingsServer.Active active)throws IOException {
@@ -415,6 +422,16 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             else if(field.equals("cancel"))WeatherComponentActions.cancel(context,id);
             else throw new PhoneSettingsServer.BadInput();
             return new PhoneSettingsState.Result(read("components"));
+        }
+        if("saverLibrary".equals(domain)){
+            if("refresh".equals(field)&&Boolean.TRUE.equals(value))SaverLibrary.get(context).refresh(true);
+            else if(value instanceof String&&Arrays.asList("download","retry","update","use","remove").contains(field)
+                    &&SaverLibraryCatalog.validId((String)value)){
+                try{SaverLibrary.get(context).action(field,(String)value);}
+                catch(IOException error){throw new PhoneSettingsServer.Rejected(error.getMessage());}
+            }else throw new PhoneSettingsServer.BadInput();
+            changed.run();
+            return new PhoneSettingsState.Result(read("saverLibrary"));
         }
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         if(Arrays.asList("topShelf","showHomeQuote","showScreensaverQuote","keySounds","showTime","showDate","showSeconds","showLunarDate","showMovieInfo","homeApps","showWatchTv","secondNames","secondHideHomeApps","recentApps","autoOpenUsb","showGreeting","showAvatar","dockMagnify","dockGlass","globalGlass","dockBackground","weatherEnabled","saverDoubleOk","saverClock","saverWeather","saverSound","saverFlipSeconds","saverFlipSound","saverAnalogClock","saverCalendar","saverLunarDate","saverSeconds","dayNight","weatherSound","wallSound").contains(field)&&!(value instanceof Boolean))throw new IllegalArgumentException();
