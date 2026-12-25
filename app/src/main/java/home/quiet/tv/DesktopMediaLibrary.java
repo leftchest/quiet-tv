@@ -85,6 +85,9 @@ final class DesktopMediaLibrary {
     private int p(float value){return ui.px(value*.75f);}
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private TextView label(String text,float size){TextView view=ui.label(text,12);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,p(size));view.setTextColor(UiPalette.SECONDARY);return view;}
+    ScreensaverModeThumbnail modeThumbnail(String mode,ScreensaverSettings settings){
+        return new ScreensaverModeThumbnail(ui,mode,settings,worker);
+    }
     String focusedId(){
         View card=library.findFocus();
         if(card==null||!(card.getTag() instanceof String))return "";

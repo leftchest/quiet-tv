@@ -12,6 +12,7 @@ final class ScreensaverSettings {
     static final String NO_MEDIA="blank";
     static final String TOP_LEFT="top-left",TOP_RIGHT="top-right",CENTER="center",BOTTOM_LEFT="bottom-left",BOTTOM_RIGHT="bottom-right";
     static final String[] POSITIONS={TOP_LEFT,TOP_RIGHT,CENTER,BOTTOM_LEFT,BOTTOM_RIGHT};
+    static final String[] PLACEMENTS={"off",TOP_LEFT,TOP_RIGHT,BOTTOM_LEFT,CENTER,BOTTOM_RIGHT};
     final String mediaId,mode,timePosition,weatherPosition;
     final int idleSeconds,volume;
     final ClockOptions clock;
@@ -59,6 +60,11 @@ final class ScreensaverSettings {
     ScreensaverSettings waitSeconds(int seconds){return new ScreensaverSettings(mediaId,seconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}
     ScreensaverSettings time(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,show,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}
     ScreensaverSettings weather(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,showTime,show,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}
+    ScreensaverSettings placement(boolean clock,String value){
+        if("off".equals(value))return clock?time(false):weather(false);
+        if(!position(value))throw new IllegalArgumentException("Invalid placement");
+        return clock?timePosition(value).time(true):weatherPosition(value).weather(true);
+    }
     ScreensaverSettings timePosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,position,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}
     ScreensaverSettings weatherPosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,position,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}
     ScreensaverSettings sound(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,enabled,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,fadeMillis,greeting);}

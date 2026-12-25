@@ -13,6 +13,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
     static final float LABEL_INSET=12;
     interface Preview {void value(String key,Object value);void clear(String key);}
     interface Access {String read();void save(String value)throws IOException;}
+    interface Thumbnail {android.graphics.drawable.Drawable create(String id);}
+    private Thumbnail thumbnail;
     interface Failure {void failed(String message);}
     private Failure failure;
     private String operationError="";
@@ -20,6 +22,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
     private final ArrayList<View[]> rows=new ArrayList<>();private String committed,draft;private boolean opened,updating;private TextView pendingLabel;
     private boolean quickAdjust,immediate;
     private boolean dialogStyle,optionsOnly,twoColumns,singleRow,solidSelection,available=true,saving,asyncSave,rendered;
+    private DesktopSettingsRow expandedHeader;
     private DesktopSettingsRow trigger;
     private View expandedContent;
     private UiMotion.Exit collapsing;
@@ -34,7 +37,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
     private int p(float n){return ui.px(n*.75f);}
     private String current(){return access.read();}
     private boolean shapeChoice(){return false;}
-    private boolean inside(View v){while(v!=null){if(v==this)return true;v=v.getParent() instanceof View?(View)v.getParent():null;}return false;}
+    private boolean inside(View v){return inside(v,this);}
+    private boolean inside(View v,View parent){while(v!=null){if(v==parent)return true;v=v.getParent() instanceof View?(View)v.getParent():null;}return false;}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!rendered)render();getViewTreeObserver().addOnGlobalFocusChangeListener(outside);}
     @Override protected void onDetachedFromWindow(){if(collapsing!=null){collapsing.finish();collapsing=null;}if(pendingReflow!=null){pendingReflow.removeListener();pendingReflow=null;}getViewTreeObserver().removeOnGlobalFocusChangeListener(outside);super.onDetachedFromWindow();}
     private Object value(String text){return "dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(text):text;}
@@ -79,6 +83,12 @@ final class DisplayAppearanceChoice extends LinearLayout {
             if(!inline&&!optionsOnly){
                 expanded.setBackgroundDrawable(ui.surface(0x1f000000,0x1f000000,0,15));
                 expanded.setClipChildren(true);
+                if(expandedHeader!=null){
+                    // The options panel is rebuilt on each expansion. Reuse the same switch and focus ID.
+                    if(expandedHeader.getParent() instanceof ViewGroup)((ViewGroup)expandedHeader.getParent()).removeView(expandedHeader);
+                    expanded.addView(expandedHeader,new LayoutParams(-1,ui.px(44.72f)));
+                    rows.add(new View[]{expandedHeader});
+                }
                 expanded.addView(optionScroll(options),new LayoutParams(-1,-2));
             }else expanded.addView(options,new LayoutParams(-1,-2));
             ArrayList<View> segment=new ArrayList<>();
@@ -87,6 +97,14 @@ final class DisplayAppearanceChoice extends LinearLayout {
                 if(singleRow){
                     b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,9.6f*ui.unit);
                     b.setPadding(p(3.2f),0,p(3.2f),0);
+                }
+                if(thumbnail!=null){
+                    android.graphics.drawable.Drawable art=thumbnail.create(id);
+                    if(art!=null){
+                        art.setBounds(0,0,ui.px(80),ui.px(45));
+                        b.setCompoundDrawables(null,art,null,null);
+                        b.setCompoundDrawablePadding(ui.px(4));
+                    }
                 }
                 buttons.add(b);
             }
@@ -120,6 +138,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
             }
         };
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFocusable(false);
+        scroll.setFocusableInTouchMode(false);
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(side,top,side,bottom);
@@ -178,7 +198,19 @@ final class DisplayAppearanceChoice extends LinearLayout {
         for(View[] row:rows){ArrayList<View> controls=new ArrayList<>();for(View view:row)if(view.getVisibility()==View.VISIBLE&&view.isFocusable()&&view.isEnabled())controls.add(view);if(!controls.isEmpty())active.add(controls.toArray(new View[0]));}
         return active;
     }
+    boolean trapsDown(View from,View next){
+        return expandedContent!=null&&inside(from,expandedContent)&&!inside(next,expandedContent);
+    }
     DisplayAppearanceChoice errors(Failure handler){failure=handler;return this;}
+    DisplayAppearanceChoice thumbnails(Thumbnail factory){thumbnail=factory;return this;}
+    void expandedHeader(DesktopSettingsRow row){
+        expandedHeader=row;
+        row.setOnFocusChangeListener((v,focused)->{
+            // Moving to the independent switch discards the unconfirmed preview.
+            if(focused&&drafting()){draft=committed;preview.clear(key);}
+        });
+    }
+    String selectedName(){return name(committed);}
     DesktopSettingsRow triggerRow(){if(trigger==null)render();return trigger;}
     DisplayAppearanceChoice dialogStyle(){dialogStyle=true;if(rendered)render();return this;}
     DisplayAppearanceChoice optionsOnly(){optionsOnly=true;if(rendered)render();return this;}

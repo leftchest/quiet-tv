@@ -140,7 +140,7 @@ final class DesktopWallpaperControls {
         }
     }
     private void build(){
-        choose=row(tr("壁纸样式","Wallpaper style"),"appearance-wall-mode",this::confirm);
+        choose=row(tr("壁纸类型","Wallpaper type"),"appearance-wall-mode",this::confirm);
         choose.setOnKeyListener((view,key,event)->{
             if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
             if(!busy&&event.getAction()==KeyEvent.ACTION_DOWN)step(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);

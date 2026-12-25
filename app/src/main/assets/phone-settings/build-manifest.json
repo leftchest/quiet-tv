@@ -72,7 +72,7 @@
     "src/motion.ts": "9ce52e86ba9c34adf3512bf5af8d7bbb9374bce1af1dc4891bc40af3c84eef00",
     "src/operationResults.ts": "fd033669ea30df39ced450d711c311833d6886f816fd71c72b362a987c0a3b47",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
-    "src/presentation.ts": "167ecf6a12c5407425e632d6ba10c954293a3711535f1cf3281d1f23fc513ef2",
+    "src/presentation.ts": "81896cb8fd6e0b405adaeb7a4cde2c47919fe5bcee4fbafe9820a7be7367e959",
     "src/preview.tsx": "e3a7e96b39da8c91d6ff66c2b5da15abcb9fcc23abe53c18105b4cc958d55583",
     "src/quickRules.ts": "40031e0c55d33f39b5025e533a23d831dc0ba67c6971457716c95c44b7e30075",
     "src/settingsNavigation.ts": "3cdeef2adf25780d1f81e0e86c890806ca972c8f82e7ea4774e32700d3e3da3a",
@@ -89,7 +89,7 @@
   },
   "assets": {
     ".DS_Store": "15ba52914b93124315885c9e575a749acb398682018a0f11c37ab367773f0e45",
-    "app.js": "910e70e29422595112996bbf9efb58a252687ef82beee1047e36dcc93cce301f",
+    "app.js": "cb5c3e9097b05124ceaf15599e8fa51ac9926a632e55dc153fef16e02a9f8b45",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
     "assets/holiday-birthday-art.webp": "758ca3d33d8ca7103a4657da3fe140877a7814d35256687475147b22e4e84a0b",

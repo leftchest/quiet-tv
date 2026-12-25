@@ -134,11 +134,19 @@ final class ScreensaverPreviewView extends FrameLayout {
             if(wall.getVisibility()==VISIBLE){wall.clear();wall.setVisibility(GONE);wallReady=false;}
             image.setVisibility(GONE);information.active(false);information.setVisibility(GONE);
             wallEmpty.setText(ScreensaverSettings.XIAOMI.equals(settings.mode)?ui.tr("进入屏保时启动小米屏保","Xiaomi screensaver starts when the screensaver begins"):ui.tr("进入屏保时启动 Aerial Views","Aerial Views starts when the screensaver begins"));
+            wallEmpty.setBackgroundDrawable(new ScreensaverModeThumbnail(ui,settings.mode,settings,worker).rounded(false));
+            wallEmpty.setTextColor(UiPalette.INK);
+            wallEmpty.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+            wallEmpty.setPadding(0,0,0,ui.px(16));
             wallEmpty.setVisibility(VISIBLE);
             setBackgroundColor(0xff000000);
             readyAfterDraw(sync.begin(settings.mode,PreviewSyncState.BACKGROUND));
             return;
         }
+        wallEmpty.setBackgroundDrawable(null);
+        wallEmpty.setTextColor(UiPalette.TEXT);
+        wallEmpty.setGravity(Gravity.CENTER);
+        wallEmpty.setPadding(0,0,0,0);
         WallpaperCatalog current=store.snapshot();String wanted=ScreensaverSettings.CUSTOM.equals(settings.mode)&&!candidate.isEmpty()?settings.media(candidate).resolved(current):settings.resolved(current);
         List<String> wallIds=settings.movieWall()?movieWall.ids():settings.wall()?WallpaperWall.ids(current):Collections.emptyList();
         String posters=settings.movieWall()?movieWall.revision():"";

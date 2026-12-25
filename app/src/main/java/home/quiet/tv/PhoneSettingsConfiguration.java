@@ -248,7 +248,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     }
     private QuickControlStore quick(){return new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));}
     private void mediaFields(JSONObject fields)throws JSONException,IOException{
-        boolean weather=WeatherWallpaperMode.supported(context);choice(fields,"wallMode","wallpaper","壁纸样式",weather?new Object[]{"fixed","rotation","daily","weather"}:new Object[]{"fixed","rotation","daily"},weather?new String[]{"固定一张","自动轮换","每日更新","随天气变化"}:new String[]{"固定一张","自动轮换","每日更新"});
+        boolean weather=WeatherWallpaperMode.supported(context);choice(fields,"wallMode","wallpaper","壁纸类型",weather?new Object[]{"fixed","rotation","daily","weather"}:new Object[]{"fixed","rotation","daily"},weather?new String[]{"固定一张","自动轮换","每日更新","随天气变化"}:new String[]{"固定一张","自动轮换","每日更新"});
         choice(fields,"dailySource","wallpaper","图片来源",new Object[]{WallpaperCatalog.BING,WallpaperCatalog.MICROSOFT,WallpaperCatalog.MOVIE},new String[]{"必应","微软壁纸","每日电影"});
         choice(fields,"rotation","wallpaper","轮换间隔",new Object[]{1,5,10,15,30,60,"custom"},new String[]{"1 分钟","5 分钟","10 分钟","15 分钟","30 分钟","60 分钟","自定义"});
         JSONArray intervals=new JSONArray();
@@ -275,7 +275,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             waits[i]=saverIdleValue(seconds);
             labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
         }
-        choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保模式",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CUSTOM,ScreensaverSettings.FLIP,ScreensaverSettings.CLOCK,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.GREETING,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{"跟随桌面","自定义","翻页时钟","数字时间","壁纸墙","影视墙","节日祝福","小米屏保","Aeri屏保"});
+        choice(fields,"idle","screensaver","自动屏保",waits,labels);fields.put("saverDoubleOk",field("screensaver","长按返回键进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保类型",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL,ScreensaverSettings.GREETING,ScreensaverSettings.CUSTOM,ScreensaverSettings.XIAOMI,ScreensaverSettings.AERIAL_VIEWS},new String[]{"跟随桌面","时钟","翻页时钟","壁纸墙","影视墙","节日祝福","自定义","小米屏保","Aeri屏保"});
         fields.put("saverGreetingTheme",field("screensaver","祝福场景","select")).put("saverGreetingTitle",field("screensaver","祝福标题","text").put("maxLength",SaverGreeting.TITLE_LIMIT)).put("saverGreetingMessage",field("screensaver","祝福语","text").put("maxLength",SaverGreeting.MESSAGE_LIMIT));
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.hasVideo(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         range(fields,"saverVolume","screensaver","屏保音量",0,100,1,"%",1);
