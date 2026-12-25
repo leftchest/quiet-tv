@@ -45,6 +45,7 @@ final class DailyWallpaperLoader {
         if(local==null&&SystemClock.elapsedRealtime()<store.dailyRetry(source))throw new IOException("壁纸来源暂不可用，请稍后重试");
         File download=null,prepared=null;
         try{
+            boolean next=force&&cached&&WallpaperCatalog.BING.equals(source);
             DailyWallpaperClient.Candidate candidate;
             if(local!=null)candidate=DailyWallpaperClient.movie(local.movie,old);
             else if(movie){
@@ -53,10 +54,10 @@ final class DailyWallpaperLoader {
                 if(saved!=null&&saved.movie.revision>candidate.movie.revision){local=saved;candidate=DailyWallpaperClient.movie(saved.movie,old);}
                 if(saved!=null&&saved.movie.revision==candidate.movie.revision&&!saved.movie.sameContent(candidate.movie))throw new IOException("Cinema revision conflicts with prepared content");
                 if(candidate.movie.contentDate.compareTo(day)>0)throw new IOException("Future cinema cannot be displayed early");
-            }else candidate=client.latest(source,cached?old:null);
+            }else candidate=client.latest(source,cached?old:null,next);
             check.run();
             WallpaperCatalog.DailyImage image;String key;
-            boolean duplicate=cached&&candidate.reuses(old);
+            boolean duplicate=cached&&(next?candidate.url.equals(old.url):candidate.reuses(old));
             if(duplicate){image=copy(old);key=old.key;}
             else{
                 File original;

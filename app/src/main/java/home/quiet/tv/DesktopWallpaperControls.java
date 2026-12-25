@@ -614,7 +614,7 @@ final class DesktopWallpaperControls {
     private void dailyStatus(){
         if(details==null||dailyStatus==null)return;WallpaperCatalog state=store.snapshot();WallpaperCatalog.DailyImage image=state.dailyImages.get(state.dailySource);MovieWallpaperFeed movie=image==null?null:image.movie;
         boolean pending=!store.dailyPending().isEmpty(),cached=store.cached(image);
-        String status=daily.status(state.dailySource,false);
+        String status=daily.status(state.dailySource);
         refreshSavedStatus(image,true);
         if(savingLibrary)status=tr("正在保存到壁纸目录…","Saving to wallpaper library…");
         else if(exportingGallery)status=tr("正在保存到本机相册…","Saving to gallery…");
