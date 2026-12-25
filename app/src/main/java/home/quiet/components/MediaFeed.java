@@ -31,8 +31,9 @@ final class MediaFeed {
             revision=feed.getLong("revision");
             if(feed.getInt("schema")!=1||revision<Math.max(1,minimum))throw new IOException("素材清单版本无效");
             JSONObject catalog=feed.getJSONObject("profiles").getJSONObject(profile);
-            for(String id:Arrays.asList("holiday","rest","previews","ambience")){
+            for(String id:Arrays.asList("holiday","saver-holiday","rest","previews","ambience")){
                 if(id.equals("ambience")&&!profile.equals("standard"))continue;
+                if(id.equals("saver-holiday")&&!catalog.has(id))continue;
                 MediaPack p=new MediaPack(root,id,catalog.getJSONObject(id));
                 if(!p.hash.matches("[0-9a-f]{64}")||p.size<1||p.size>16*1024*1024||
                         !p.file.equals(new File(root,"QuietTV_"+id+"_"+p.hash.substring(0,16)+".zip")))

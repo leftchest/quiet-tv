@@ -28,6 +28,17 @@ def media(profile, output, archives):
     packs = {'previews': sorted((assets / 'saver-library/previews').glob('*.jpg')),
              'holiday': png if profile == 'legacy14' else [p.with_suffix('.webp') for p in png],
              'rest': [assets / 'child-rest' / (name + '.webp') for name in ('cloud', 'forest', 'space')]}
+    signed_savers = json.loads(base64.b64decode(json.loads(
+        (assets / 'saver-library/catalog.json').read_text(encoding='utf-8'))['payload']))
+    saver_root = ROOT / 'components/offline/online-media'
+    savers = []
+    for item in signed_savers['items']:
+        path = saver_root / f"{item['id']}-v{item['version']}.zip"
+        data = path.read_bytes()
+        if len(data) != item['bytes'] or sha(data) != item['sha256']:
+            raise ValueError('Screensaver backup does not match the signed catalog: ' + path.name)
+        savers.append(path)
+    packs['saver-holiday'] = savers
     sounds = [source / 'res/raw' / ('weather_' + name + '.ogg') for name in ('rain', 'storm')]
     if profile == 'standard' and all(path.is_file() for path in sounds):
         packs['ambience'] = sounds

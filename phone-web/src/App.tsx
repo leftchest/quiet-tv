@@ -1002,7 +1002,7 @@ export function App(){
     </Group></>;}
   function tools(){return <Group title="工具">{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/>{client.frame?.domains.power&&<Row title="定时开关机" icon="ClockIcon" value={String(client.frame.domains.power.timerLabel||'未开启')} navigate onClick={()=>open({kind:'power-timer',title:'定时开关机'})}/>}</Group>;}
   function help(){
-    const mediaRow=(id:'holiday'|'rest'|'previews'|'ambience',manage=false)=>
+    const mediaRow=(id:'holiday'|'saver-holiday'|'rest'|'previews'|'ambience',manage=false)=>
       <MediaPackRow key={id} client={client} id={id} disabled={!canWrite||busy} manage={manage}
         run={(action,id)=>perform('components',action,id,false)}/>;
     const automaticUpdate=client.frame?.domains.update?.automaticUpdate;
@@ -1017,7 +1017,7 @@ export function App(){
       <DownloadAll client={client} disabled={!canWrite||busy} start={()=>void perform('components','startAll','media',false)}/>
       {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
         onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)},true)}/>)}
-      {mediaRow('holiday',true)}{mediaRow('rest',true)}{mediaRow('previews',true)}{mediaRow('ambience',true)}
+      {mediaRow('holiday',true)}{mediaRow('saver-holiday',true)}{mediaRow('rest',true)}{mediaRow('previews',true)}{mediaRow('ambience',true)}
     </Group>}
     {client.frame?.domains.cache&&<Group title="存储与缓存">
       <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate

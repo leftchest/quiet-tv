@@ -14,6 +14,7 @@ import org.json.*;
 
 /** First use starts a pinned download. Signed media updates keep the previous pack live until verified. */
 public final class MediaPacks {
+    public static final String SCREENSAVER_HOLIDAY="saver-holiday";
     private final SharedPreferences prefs;
     private final File root;
     private final JSONObject initialCatalog;
@@ -37,7 +38,7 @@ public final class MediaPacks {
         try{
             initialCatalog=new JSONObject(new String(ComponentFiles.read(app.getAssets().open("media-packs.json"),8192),"UTF-8"));
             key=ComponentFiles.read(app.getAssets().open("components/media-public.der"),4096);
-            for(String id:Arrays.asList("holiday","rest","previews","ambience")){
+            for(String id:Arrays.asList("holiday",SCREENSAVER_HOLIDAY,"rest","previews","ambience")){
                 if(!initialCatalog.has(id))continue;
                 MediaPack pack=new MediaPack(root,id,initialCatalog.getJSONObject(id));
                 packs.put(id,pack);
@@ -54,6 +55,7 @@ public final class MediaPacks {
     private void changed(){main.post(()->{for(Runnable listener:observers)listener.run();});}
     public synchronized boolean ready(String id){MediaPack pack=packs.get(id);return pack!=null&&pack.ready;}
     public synchronized boolean supported(String id){return packs.containsKey(id);}
+    public synchronized String file(String id){MediaPack pack=packs.get(id);return pack==null?"":pack.file.getName();}
     public synchronized String state(String id){return packs.get(id).status;}
     public synchronized long size(String id){return packs.get(id).size;}
     public synchronized int percent(String id){

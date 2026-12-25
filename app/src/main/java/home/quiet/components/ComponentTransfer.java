@@ -44,7 +44,7 @@ final class ComponentTransfer {
             return manifest?path.equals("/BeatsAD/quiet-tv-components/main/feeds/weather-static.json")
                     ||path.equals("/BeatsAD/quiet-tv-components/main/feeds/desktop-media.json")
                     ||path.startsWith("/leftchest/quiet-tv/main/components/offline/")
-                    :path.matches("/BeatsAD/quiet-tv-components/main/media/QuietTV_(holiday|rest|ambience|previews)_[a-f0-9]{16}[.]zip")
+                    :path.matches("/BeatsAD/quiet-tv-components/main/media/QuietTV_(holiday|saver-holiday|rest|ambience|previews)_[a-f0-9]{16}[.]zip")
                     ||path.matches("/leftchest/quiet-tv/main/components/offline/[a-z0-9.-]+/[A-Za-z0-9_.-]+[.]zip");
         }
         return DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host);

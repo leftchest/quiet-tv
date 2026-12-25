@@ -11,11 +11,12 @@ import org.json.JSONObject;
 import static home.quiet.components.ComponentManifest.WEATHER_STATIC;
 
 final class DesktopMedia {
-    static final String[] IDS={"holiday","rest","previews","ambience"};
+    static final String[] IDS={"holiday","saver-holiday","rest","previews","ambience"};
     static String title(ManagementUi ui,String id){
         if("weather".equals(id))return ui.tr("动态天气壁纸组件","Dynamic weather wallpaper component");
         if(WEATHER_STATIC.equals(id))return ui.tr("静态天气壁纸组件","Static weather wallpaper component");
         if("holiday".equals(id))return ui.tr("首屏节日祝福素材","Home holiday artwork");
+        if("saver-holiday".equals(id))return ui.tr("屏保节日祝福素材","Screensaver holiday artwork");
         if("rest".equals(id))return ui.tr("儿童休息背景","Rest backgrounds");
         if("previews".equals(id))return ui.tr("屏保预览图","Screensaver previews");
         return ui.tr("天气音效","Weather sounds");
@@ -122,6 +123,7 @@ final class DesktopMedia {
         sheet.body.addView(hint);
         boolean[] confirm={false};
         boolean[] readyDone={false};
+        boolean[] installedBefore={weather?repository.state(id).optBoolean("ready"):media.ready(id)};
         Button close=sheet.confirmationLayout(()->{
             if(!weather)try{media.action(id,"later");}catch(IOException e){ui.message(e.getMessage());}
             sheet.dialog.dismiss();
@@ -183,6 +185,8 @@ final class DesktopMedia {
                     &&!state.optString("state").equals("remove_failed"));
                 action.setText(update?ui.tr("更新","Update"):installed?ui.tr("移除素材","Remove"):busy?ui.tr("取消下载","Cancel download"):
                     failed||"cancelled".equals(state.optString("state"))?ui.tr("重新下载","Retry"):ui.tr("下载","Download"));
+                if(installed&&!installedBefore[0])close.requestFocus();
+                installedBefore[0]=installed;
                 return;
             }
             if(inline&&media.ready(id)){sheet.dialog.dismiss();return;}
@@ -195,6 +199,9 @@ final class DesktopMedia {
             action.setEnabled(!state.equals("checking")&&!state.equals("importing")&&!state.equals("updating"));
             action.setText(media.ready(id)?ui.tr("移除素材","Remove"):cancel?ui.tr("取消下载","Cancel download"):
                 failed?ui.tr("重新下载","Retry"):ui.tr("下载","Download"));
+            boolean installed=media.ready(id);
+            if(installed&&!installedBefore[0])close.requestFocus();
+            installedBefore[0]=installed;
         };
         ComponentRepository.Listener weatherListener=listener::run;
         sheet.dialog.setOnDismissListener(d->{

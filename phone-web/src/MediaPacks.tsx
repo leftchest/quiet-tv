@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {PhoneClient} from './api';
 import {Row,ConfirmDialog} from './widgets';
 
-const titles={holiday:'首屏节日祝福素材',rest:'儿童休息背景',previews:'屏保预览图',ambience:'天气音效'};
+const titles={holiday:'首屏节日祝福素材','saver-holiday':'屏保节日祝福素材',rest:'儿童休息背景',previews:'屏保预览图',ambience:'天气音效'};
 type PackId=keyof typeof titles;
 type Pack={ready:boolean;state:string;file:string;bytes:number;message:string;percent:number;paused:boolean};
 export function mediaPack(client:PhoneClient,id:PackId){

@@ -85,6 +85,7 @@ final class OptionalComponentsUi {
             button.setId(androidx.core.view.ViewCompat.generateViewId());
             button.setNextFocusUpId(close.getId());button.setNextFocusDownId(button.getId());
         }
+        boolean[] readyBefore={repository.state(id).optBoolean("ready")};
         use.setTag("component-return");action.setTag("component-action");action.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,999,UiPalette.SELECTED,false,UiPalette.EDGE));
         use.setNextFocusLeftId(use.getId());
         ComponentRepository.Listener listener=()->{
@@ -98,6 +99,9 @@ final class OptionalComponentsUi {
             use.setNextFocusRightId(action.isEnabled()?action.getId():close.getId());
             action.setNextFocusLeftId(use.isEnabled()?use.getId():action.getId());
             close.setNextFocusDownId(action.isEnabled()?action.getId():use.isEnabled()?use.getId():close.getId());
+            boolean ready=s.optBoolean("ready");
+            if(ready&&!readyBefore[0])close.requestFocus();
+            readyBefore[0]=ready;
         };
         sheet.dialog.setOnDismissListener(d->{
             repository.remove(listener);

@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.*;
 import androidx.core.util.AtomicFile;
 import home.quiet.components.ComponentFiles;
@@ -14,6 +15,7 @@ import static home.quiet.tv.SaverLibraryCatalog.*;
 
 /** TV and paired browsers share one selection, one download and independent on-disk packs. */
 final class SaverLibrary {
+    private static final String HOLIDAY_BUNDLE=home.quiet.components.MediaPacks.SCREENSAVER_HOLIDAY;
     private static volatile SaverLibrary instance;
     static synchronized SaverLibrary get(Context context){
         if(instance==null)instance=new SaverLibrary(context.getApplicationContext());
@@ -30,6 +32,7 @@ final class SaverLibrary {
     private final Context app;
     private final File root;
     private final AtomicFile index;
+    private final SharedPreferences bundle;
     private final ScreensaverStore store;
     private final IconLibraryTransfer transfer;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -38,6 +41,7 @@ final class SaverLibrary {
     private final SaverPreviewCache hdCache;
     private final ConcurrentMap<String,FutureTask<byte[]>> loading=new ConcurrentHashMap<>();
     private volatile String focusedHash="";
+    private volatile boolean bundleReady;
     private final ExecutorService downloads=SerialWorker.daemon("quiet-saver-dl",30);
     private final ExecutorService local=SerialWorker.daemon("quiet-saver-local",30);
     private final Set<Runnable> observers=new CopyOnWriteArraySet<>();
@@ -59,12 +63,14 @@ final class SaverLibrary {
         root=new File(app.getFilesDir(),"saver-library");
         hdCache=new SaverPreviewCache(new File(app.getCacheDir(),"saver-previews"));
         index=new AtomicFile(new File(root,"catalog.json"));
+        bundle=app.getSharedPreferences("saver-library-bundle",Context.MODE_PRIVATE);
         transfer=new IconLibraryTransfer(url->{
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
             if(Build.VERSION.SDK_INT<=25)c.setSSLSocketFactory(UpdateTls.create(app));
             return c;
         },"screensavers");
         local.execute(this::initialize);
+        home.quiet.components.MediaPacks.get(app).observe(this::bundleChanged);
     }
     private byte[] asset(String path,int limit)throws IOException{
         return ComponentFiles.read(app.getAssets().open("saver-library/"+path),limit);
@@ -92,6 +98,65 @@ final class SaverLibrary {
             synchronized(store){installed.putAll(ready);catalog=current;}
         }catch(IOException error){synchronized(store){failure="屏保目录无法读取";}}
         finally{initialized.countDown();notifyViews(!selected().isEmpty());}
+    }
+    private void bundleChanged(){
+        home.quiet.components.MediaPacks media=home.quiet.components.MediaPacks.get(app);
+        boolean ready=media.ready(HOLIDAY_BUNDLE);
+        String file=media.file(HOLIDAY_BUNDLE);
+        boolean joined=!bundleReady&&ready;
+        bundleReady=ready;
+        if(!ready){
+            if(!file.isEmpty()&&"missing".equals(media.state(HOLIDAY_BUNDLE)))
+                bundle.edit().remove("imported."+file).apply();
+            return;
+        }
+        if(joined&&!file.isEmpty()&&!bundle.getBoolean("imported."+file,false))
+            local.execute(()->importBundle(file));
+    }
+    private void importBundle(String bundleFile){
+        home.quiet.components.MediaPacks media=home.quiet.components.MediaPacks.get(app);
+        boolean completed=false,changed=false,failed=false;
+        try{
+            awaitReady();
+            if(!media.ready(HOLIDAY_BUNDLE)||!bundleFile.equals(media.file(HOLIDAY_BUNDLE)))return;
+            List<Item> pending=new ArrayList<>();
+            synchronized(store){
+                if(catalog==null)return;
+                for(Item item:catalog.items.values()){
+                    Item saved=installed.get(item.id);
+                    if(saved==null||saved.version<item.version)pending.add(item);
+                }
+            }
+            for(Item item:pending){
+                byte[] bytes;
+                try(InputStream input=media.image(HOLIDAY_BUNDLE,new File(item.pack()).getName())){
+                    bytes=ComponentFiles.read(input,item.bytes);
+                }catch(FileNotFoundException missing){
+                    continue;
+                }
+                new SaverPack(item,bytes);
+                synchronized(store){
+                    SaverLibraryCatalog current=catalog;
+                    Item expected=current==null?null:current.items.get(item.id);
+                    Item saved=installed.get(item.id);
+                    if(expected==null||expected.version!=item.version||!expected.hash.equals(item.hash)
+                            ||saved!=null&&saved.version>=item.version)continue;
+                    if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建屏保目录");
+                    SaverPack.install(file(item.id),current,bytes);
+                    installed.put(item.id,item);
+                    changed=true;
+                }
+            }
+            completed=true;
+        }catch(IOException|RuntimeException error){
+            synchronized(store){failure="屏保素材导入失败，请检查剩余空间后重试";}
+            failed=true;
+        }finally{
+            if(completed&&media.ready(HOLIDAY_BUNDLE)&&bundleFile.equals(media.file(HOLIDAY_BUNDLE)))
+                bundle.edit().putBoolean("imported."+bundleFile,true).apply();
+            if(changed)notifyViews(true);
+            else if(failed)notifyViews(false);
+        }
     }
     void observe(Runnable listener){
         observers.add(listener);
