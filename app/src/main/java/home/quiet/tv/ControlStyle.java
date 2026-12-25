@@ -100,7 +100,12 @@ final class ControlStyle extends Drawable {
     }
     static void promptActions(LinearLayout row,float unit){
         row.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        int gap=0,padding=Math.round(17*unit);
+        int visible=0;
+        for(int i=0;i<row.getChildCount();i++){
+            View child=row.getChildAt(i);
+            if(child instanceof TextView&&child.getVisibility()==View.VISIBLE)visible++;
+        }
+        int gap=0,padding=Math.round((visible>2?12:17)*unit),minWidth=Math.round((visible>2?56:104)*unit);
         for(int i=0;i<row.getChildCount();i++){
             View child=row.getChildAt(i);
             // Android inserts a flexible spacer between neutral and positive actions.
@@ -113,9 +118,11 @@ final class ControlStyle extends Drawable {
             TextView button=(TextView)child;
             button.setGravity(Gravity.CENTER);
             button.setAllCaps(false);
+            button.setSingleLine(true);
+            button.setEllipsize(android.text.TextUtils.TruncateAt.END);
             button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.5f*unit);
             button.setPadding(padding,0,padding,0);
-            button.setMinWidth(Math.round(104*unit));
+            button.setMinWidth(minWidth);
             LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,Math.round(36*unit));
             size.leftMargin=gap;
             button.setLayoutParams(size);

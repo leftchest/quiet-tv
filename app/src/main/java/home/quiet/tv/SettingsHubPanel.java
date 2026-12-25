@@ -3,6 +3,7 @@ package home.quiet.tv;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
+import home.quiet.components.ComponentRepository;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -11,16 +12,17 @@ import java.util.concurrent.Executors;
 final class SettingsHubPanel extends ManagementPanel {
     private final int section;
     private final ArrayList<DesktopSettingsRow> rows=new ArrayList<>();
+    private final java.util.Map<String,DesktopSettingsRow> mediaRows=new java.util.LinkedHashMap<>();
     private ScrollView scroll;
-    private DesktopSettingsRow sounds,update,updateGuide,automaticUpdate,clearCache;
+    private DesktopSettingsRow sounds,update,updateGuide,automaticUpdate,downloadAll,clearCache;
     private final UpdateRepository.Listener updatesChanged=this::refreshUpdate;
     private final Runnable cacheChanged=this::refreshCache;
+    private final Runnable mediaChanged=this::mediaStatus;
+    private final ComponentRepository.Listener componentsChanged=this::mediaStatus;
     private final ExecutorService cacheWorker=Executors.newSingleThreadExecutor();
     private AppCacheCleaner.Snapshot cacheSnapshot=new AppCacheCleaner.Snapshot(0,0);
     private ManagementUi.Sheet cacheSheet;
     private boolean cacheBusy,destroyed;
-    private MemoPanel memos;
-    private DesktopSettingsRow memoRow;
     private String focusTag;
     private boolean openingUpdateAfterCheck;
     private String acknowledgedAttempt;
@@ -35,11 +37,10 @@ final class SettingsHubPanel extends ManagementPanel {
             setting(controls,activity.tr("网络设置","Network settings"),"tools","quick-network",()->{if(!new SystemSettingsRouter(activity).open(android.provider.Settings.ACTION_WIFI_SETTINGS))message("当前电视没有可用的网络设置入口，可前往通用设置测试其他方式");});
             gap(body,12);LinearLayout tools=group(body,activity.tr("工具","Tools"));
             setting(tools,activity.tr("文件传输","File transfer"),"logs","quick-files",()->activity.selectManagementPage(SettingsPages.FILES));
-            memos=new MemoPanel(activity,()->memoRow.value(memos.unfinished()<0?activity.tr("读取失败","Unavailable"):memos.unfinished()+activity.tr(" 条未完成"," unfinished")));
-            memoRow=setting(tools,activity.tr("备忘录","My notes"),"logs","quick-memos",memos::show);
             setting(tools,activity.tr("信号源","Inputs"),"desktop","quick-source",()->activity.selectManagementPage(SettingsPages.STARTUP));
         }else{
-            LinearLayout software=group(body,activity.tr("软件更新","Software updates"));
+            body.addView(activity.settingsPageHeader(activity.tr("软件更新","Software updates")),new LinearLayout.LayoutParams(-1,activity.px(AppManagementActivity.FILTER_TAB_HEIGHT)));activity.gap(body,7.5f);
+            LinearLayout software=activity.group();body.addView(software);
             update=setting(software,activity.tr("软件更新","Software updates"),"refresh","help-update",this::openUpdate);
             UpdateRepository repository=UpdateRepository.get(activity);
             updateGuide=setting(software,activity.tr("查看更新指引","Update instructions"),"info","help-update-guide",
@@ -47,6 +48,26 @@ final class SettingsHubPanel extends ManagementPanel {
             automaticUpdate=activity.setting(activity.tr("自动更新","Automatic updates"),"refresh","help-automatic-update");
             automaticUpdate.setOnClickListener(v->repository.automaticUpdate(!repository.automaticUpdate()));
             activity.addSetting(software,automaticUpdate);rows.add(automaticUpdate);
+            gap(body,12);LinearLayout online=group(body,activity.tr("在线素材","Online media"));
+            home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+            downloadAll=setting(online,activity.tr("全部下载","Download all"),"","media-all",()->{
+                try{
+                    if(packs.remaining()>0)packs.startAll();
+                    ComponentRepository components=ComponentRepository.get(activity);
+                    for(String id:DesktopMedia.weatherIds(activity)){
+                        org.json.JSONObject componentState=components.state(id);
+                        if(componentState.optBoolean("supported")&&(!componentState.optBoolean("ready")||componentState.optBoolean("updateAvailable"))
+                            &&!WeatherComponentActions.busy(componentState))components.start(id);
+                    }
+                }
+                catch(java.io.IOException error){activity.message(error.getMessage());}
+            });
+            for(String id:DesktopMedia.weatherIds(activity)){
+                mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
+            }
+            for(String id:DesktopMedia.IDS)if(packs.supported(id)){
+                mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
+            }
             gap(body,12);LinearLayout storage=group(body,activity.tr("存储与缓存","Storage and cache"));
             clearCache=setting(storage,activity.tr("清除缓存","Clear cache"),"","help-clear-cache",this::confirmClearCache);
             clearCache.value(activity.tr("计算中","Calculating"));
@@ -57,7 +78,7 @@ final class SettingsHubPanel extends ManagementPanel {
             DesktopSettingsRow aboutRow=setting(about,activity.tr("关于 Quiet TV","About Quiet TV"),"info","help-about",()->activity.helpTool("about"));
             aboutRow.value(activity.tr("设备与开源信息","Device and open-source information"));aboutRow.brandIcon(R.drawable.launcher_icon);
         }
-        activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());if(update!=null)refreshUpdate();if(state!=null)focusTag=state.getString("focus");if(memos!=null)memos.restoreState(state);
+        activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());if(update!=null)refreshUpdate();if(state!=null)focusTag=state.getString("focus");
     }
     private LinearLayout group(LinearLayout body,String title){body.addView(activity.section(title));LinearLayout group=activity.group();body.addView(group);return group;}
     private DesktopSettingsRow setting(LinearLayout group,String title,String icon,String tag,Runnable action){DesktopSettingsRow row=activity.setting(title,icon,tag);row.tail("arrow");row.setOnClickListener(v->action.run());activity.addSetting(group,row);rows.add(row);return row;}
@@ -65,6 +86,30 @@ final class SettingsHubPanel extends ManagementPanel {
     @Override void resetTabEntry(){focusTag=null;scroll.scrollTo(0,0);}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isEnabled()||!target.isShown())target=rows.get(0);target.requestFocus();}
     @Override public void handleBack(){if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
+    private void mediaStatus(){
+        if(downloadAll==null)return;
+        home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+        ComponentRepository components=ComponentRepository.get(activity);
+        boolean installed=true;
+        for(String id:mediaRows.keySet()){
+            if(DesktopMedia.isWeather(id)){
+                org.json.JSONObject state=components.state(id);
+                installed&=state.optBoolean("ready")&&!state.optBoolean("updateAvailable");
+                long bytes=state.optLong("totalBytes");
+                mediaRows.get(id).value(DesktopMedia.weatherStatus(activity,state)+(bytes>0?"  "+DesktopMedia.size(bytes):""));
+            }else{
+                installed&=packs.ready(id);
+                String status="failed".equals(packs.state(id))?activity.tr("未完成，重试","Retry"):packs.label(id);
+                mediaRows.get(id).value(status+"  "+DesktopMedia.size(packs.size(id)));
+            }
+        }
+        long remaining=packs.remaining();
+        for(String id:DesktopMedia.weatherIds(activity)){
+            org.json.JSONObject state=components.state(id);
+            if(!state.optBoolean("ready")||state.optBoolean("updateAvailable"))remaining+=state.optLong("totalBytes");
+        }
+        downloadAll.value(remaining>0?DesktopMedia.size(remaining):installed?activity.tr("已全部安装","Installed"):activity.tr("处理中","In progress"));
+    }
     private void openUpdate(){
         UpdateRepository repository=UpdateRepository.get(activity);
         UpdateState state=repository.snapshot();
@@ -125,8 +170,9 @@ final class SettingsHubPanel extends ManagementPanel {
     }
     @Override protected void onResume(){
         super.onResume();
-        if(memos!=null)memos.refreshCount();
         if(sounds!=null)sounds.checked(new DesktopSettingsStore(this).keySounds());
+        if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
+        if(downloadAll!=null)ComponentRepository.get(activity).add(componentsChanged);
         if(update!=null){
             UpdateRepository repository=UpdateRepository.get(activity);
             repository.readback();
@@ -139,6 +185,8 @@ final class SettingsHubPanel extends ManagementPanel {
     }
     @Override protected void onPause(){
         openingUpdateAfterCheck=false;
+        if(downloadAll!=null)home.quiet.components.MediaPacks.get(activity).remove(mediaChanged);
+        if(downloadAll!=null)ComponentRepository.get(activity).remove(componentsChanged);
         if(update!=null)UpdateRepository.get(activity).remove(updatesChanged);
         if(clearCache!=null)PhoneSettingsSession.get(activity).forgetConfiguration(cacheChanged);
         View focus=getCurrentFocus();
@@ -157,10 +205,9 @@ final class SettingsHubPanel extends ManagementPanel {
             cacheSheet=null;
         }
         cacheWorker.shutdown();
-        if(memos!=null)memos.destroy();
         super.onDestroy();
     }
-    @Override protected void onSaveInstanceState(Bundle state){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();state.putString("focus",focusTag);if(memos!=null)memos.saveState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();state.putString("focus",focusTag);}
 
     private void refreshCache(){
         if(!showing||destroyed)return;

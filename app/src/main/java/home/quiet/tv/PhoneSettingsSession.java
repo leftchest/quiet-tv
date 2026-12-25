@@ -23,11 +23,16 @@ final class PhoneSettingsSession {
     private final PhoneSettingsTasks tasks=new PhoneSettingsTasks();
     private final Object stateLock=new Object();
     private final java.util.concurrent.atomic.AtomicBoolean checkPending=new java.util.concurrent.atomic.AtomicBoolean();
-    private final Set<Runnable> observers=new HashSet<>(),configurationObservers=new HashSet<>(),mediaNameObservers=new HashSet<>();private volatile PhoneSettingsServer server;private volatile boolean starting;private volatile int generation;private int startRequest;private volatile String failure="",fallback="";
+    private final java.util.concurrent.atomic.AtomicBoolean notificationPending=new java.util.concurrent.atomic.AtomicBoolean();
+    private final Set<Runnable> observers=new CopyOnWriteArraySet<>(),configurationObservers=new CopyOnWriteArraySet<>(),mediaNameObservers=new CopyOnWriteArraySet<>();private volatile PhoneSettingsServer server;private volatile boolean starting;private volatile int generation;private int startRequest;private volatile String failure="",fallback="";
     private PhoneSettingsSession(Context context){
         this.context=context;SharedPreferences preferences=context.getSharedPreferences("phone-pairing",0);
         pairing=new PhonePairing(new PhonePairing.Storage(){public String get(String key){return preferences.getString(key,"");}public boolean put(String key,String value){return preferences.edit().putString(key,value).commit();}});
+        home.quiet.components.MediaPacks.get(context).observe(this::invalidateSnapshots);
         androidx.core.content.ContextCompat.registerReceiver(context,new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(pairing.paired()||server!=null)start();}},new IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+    private void invalidateSnapshots(){
+        for(BrowserBackend backend:browserBackends)backend.protocol.invalidate();
     }
     void restore(){if(pairing.paired())start();}
     boolean paired(){return pairing.paired();}
@@ -38,10 +43,33 @@ final class PhoneSettingsSession {
     void forgetConfiguration(Runnable observer){configurationObservers.remove(observer);}
     void observeMediaNames(Runnable observer){mediaNameObservers.add(observer);}
     void forgetMediaNames(Runnable observer){mediaNameObservers.remove(observer);}
-    private void mediaNamesChanged(){if(Looper.myLooper()!=Looper.getMainLooper()){main.post(this::mediaNamesChanged);return;}for(Runnable observer:new ArrayList<>(mediaNameObservers))observer.run();}
-    void dailyQuoteChanged(){fire();}
-    private void fire(){main.post(()->{for(Runnable observer:new ArrayList<>(observers))observer.run();});}
-    void configurationChanged(){if(Looper.myLooper()!=Looper.getMainLooper()){String operation=DiagnosticOperation.current();main.post(()->{String previous=DiagnosticOperation.enter(operation);try{configurationChanged();}finally{DiagnosticOperation.restore(previous);}});return;}for(Runnable observer:new ArrayList<>(configurationObservers))observer.run();DiagnosticLog.info("phone.configuration.notified","parent="+DiagnosticOperation.current()+" observers="+configurationObservers.size()+" evidence=callbacks_not_presentation");fire();}
+    private void mediaNamesChanged(){
+        invalidateSnapshots();
+        if(Looper.myLooper()==Looper.getMainLooper())notifyMediaNames();else main.post(this::notifyMediaNames);
+    }
+    private void notifyMediaNames(){for(Runnable observer:mediaNameObservers)observer.run();}
+    void dailyQuoteChanged(){invalidateSnapshots();fire();}
+    private void fire(){
+        // Session observers read the latest state. Configuration callbacks still run once per operation.
+        if(notificationPending.compareAndSet(false,true))main.post(()->{
+            notificationPending.set(false);
+            for(Runnable observer:observers)observer.run();
+        });
+    }
+    void configurationChanged(){
+        invalidateSnapshots();
+        if(Looper.myLooper()==Looper.getMainLooper()){notifyConfiguration();return;}
+        String operation=DiagnosticOperation.current();
+        main.post(()->{
+            String previous=DiagnosticOperation.enter(operation);
+            try{notifyConfiguration();}finally{DiagnosticOperation.restore(previous);}
+        });
+    }
+    private void notifyConfiguration(){
+        for(Runnable observer:configurationObservers)observer.run();
+        DiagnosticLog.info("phone.configuration.notified","parent="+DiagnosticOperation.current()+" observers="+configurationObservers.size()+" evidence=callbacks_not_presentation");
+        fire();
+    }
     String state(){if(starting)return "starting";String error=failure;if(!error.isEmpty())return "error";PhoneSettingsServer current=server;if(current==null)return "closed";String state=current.state();return paired()&&!"connected".equals(state)?"waiting":state;}
     String failure(){return failure;}
     String address(){PhoneSettingsServer current=server;return current==null?"":current.address();}
@@ -68,9 +96,20 @@ final class PhoneSettingsSession {
             fallback="home".equals(launcher.optString("greeting"))?(chinese?"欢迎回家":"Welcome home"):"";
         }catch(JSONException problem){throw new IOException("桌面配置不可用",problem);}
         boolean language=chinese;
-        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
+        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,this::settingAsset,()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
         candidate.listen();
         return candidate;
+    }
+    private InputStream settingAsset(String name)throws IOException{
+        if("assets/qq-group.webp".equals(name)||"assets/qq-group.png".equals(name)){
+            Bitmap qr=DesktopMedia.communityCode();
+            try{
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(!qr.compress(Bitmap.CompressFormat.PNG,100,bytes))throw new IOException("二维码不可用");
+                return new ByteArrayInputStream(bytes.toByteArray());
+            }finally{qr.recycle();}
+        }
+        return context.getAssets().open("phone-settings/"+name);
     }
     private void handleServerBroken(int job){
         synchronized(stateLock){
@@ -262,7 +301,7 @@ final class PhoneSettingsSession {
     private final class BrowserBackend implements PhoneSettingsServer.Backend {
         private final PhoneSettingsConfiguration configuration;private final PhoneSettingsState protocol;
         BrowserBackend(int job,boolean chinese){configuration=new PhoneSettingsConfiguration(context,chinese,fallback,tasks,PhoneSettingsSession.this::configurationChanged,PhoneSettingsSession.this::mediaNamesChanged,()->revokeForRestore(job));protocol=new PhoneSettingsState(configuration);browserBackends.add(this);try{syncOffer();}catch(IOException missing){DiagnosticLog.info("phone.file.offer_unavailable","source=browser_connect");}}
-        synchronized void syncOffer()throws IOException{String id=offeredFile;if(!id.isEmpty())configuration.offerFile(id);}
+        synchronized void syncOffer()throws IOException{String id=offeredFile;if(!id.isEmpty()){configuration.offerFile(id);protocol.invalidate();}}
         public PhoneSettingsState protocol(){return protocol;}
         public void connectionEnded(){configuration.closed();browserBackends.remove(this);}
         public PhoneSettingsServer.Download previewFile(String id)throws IOException{return configuration.previewFile(id);}
@@ -277,6 +316,7 @@ final class PhoneSettingsSession {
         public JSONObject connectMovieWall(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.connectMovieWall(value,active);}
         public JSONObject task(String id)throws IOException{return configuration.task(id);}
         public JSONObject upload(String id,InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{return configuration.upload(id,input,length,active);}
+        public void importMedia(String id,InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{configuration.importMedia(id,input,length,active);}
         public JSONObject snapshot()throws IOException{return PhoneSettingsSession.this.snapshot();}
         public JSONObject change(String field,Object value,String revision,PhoneSettingsServer.Active active)throws IOException{
             synchronized(DesktopSettingsStore.MUTATIONS){WallpaperStore wallpapers=WallpaperStore.get(context);synchronized(wallpapers){

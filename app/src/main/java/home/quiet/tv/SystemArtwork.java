@@ -57,8 +57,10 @@ final class SystemArtwork {
     private SystemArtwork(){}
 
     static Bitmap render(String pkg,int outputWidth){
+        return render(pkg,outputWidth,Math.round(AppArtwork.HEIGHT*outputWidth/(float)AppArtwork.WIDTH));
+    }
+    static Bitmap render(String pkg,int outputWidth,int outputHeight){
         Style style=STYLES.get(pkg);if(style==null)return null;
-        int outputHeight=Math.round(AppArtwork.HEIGHT*outputWidth/(float)AppArtwork.WIDTH);
         Bitmap result=AppArtwork.colorTile(style.top,style.bottom,outputWidth,outputHeight);
         Canvas canvas=new Canvas(result);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         float size=outputHeight*.58f,left=(outputWidth-size)/2f,top=(outputHeight-size)/2f;

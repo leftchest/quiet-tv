@@ -13,6 +13,10 @@ import sys
 import tempfile
 import time
 
+import configure_home_guard as guard
+from home_capabilities import real_home
+from verify_install import check_recovery
+
 PACKAGE_NAME = "home.quiet.tv"
 HOME_COMPONENT = "home.quiet.tv/home.quiet.tv.HomeActivity"
 GUARD_SERVICE = "home.quiet.tv/home.quiet.tv.HomeGuardService"
@@ -39,6 +43,13 @@ def valid_component(value: str) -> bool:
     if value.startswith("android/"):
         return False
     return bool(re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+", value))
+
+
+def resolved_home(adb: AdbClient, user: int) -> str:
+    return adb.shell(
+        f"cmd package resolve-activity --brief --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1",
+        check=False,
+    )
 
 
 def append_accessibility_service(current: str, service: str) -> str:
@@ -151,8 +162,8 @@ def collect_probe(adb: AdbClient) -> dict:
     boot_mode = parse_setting(adb.shell("settings get system boot_app_mode", check=False))
     boot_component = parse_setting(adb.shell("settings get system boot_app_componentname", check=False))
     accessibility = parse_setting(adb.shell("settings get secure enabled_accessibility_services", check=False))
-    auto_start = adb.shell(f"appops get {PACKAGE_NAME} APP_AUTO_START", check=False)
-    assoc_start = adb.shell(f"appops get {PACKAGE_NAME} APP_ASSOC_START", check=False)
+    startup = {op: adb.shell(f"appops get --user {user} {PACKAGE_NAME} {op}", check=False)
+               for op in guard.TCL_START_OPS}
     verifier_list = adb.shell(f"pm list packages -d {VERIFIER_PKG}", check=False)
     verifier_enabled = VERIFIER_PKG not in verifier_list
     return {
@@ -167,8 +178,9 @@ def collect_probe(adb: AdbClient) -> dict:
         "boot_app_mode": boot_mode,
         "boot_app_componentname": boot_component,
         "enabled_accessibility_services": accessibility,
-        "appops_auto_start": auto_start,
-        "appops_assoc_start": assoc_start,
+        "appops_auto_start": startup["APP_AUTO_START"],
+        "appops_assoc_start": startup["APP_ASSOC_START"],
+        "startup": startup,
         "verifier_enabled": verifier_enabled,
         "probed_at": int(time.time()),
     }
@@ -255,6 +267,63 @@ def cmd_install(args: argparse.Namespace) -> int:
     return 0
 
 
+def startup_permissions(adb, probe, baseline_path, restore=False):
+    if not re.search(r"\b(?:tcl|ffalcon|iffalcon)\b", probe["brand"] + " " + probe["manufacturer"], re.I):
+        return
+    path = baseline_path.with_suffix(".startup.jsonl")
+    scope = {key: probe[key] for key in ("serial", "fingerprint", "user")}
+    if restore and not path.exists():
+        return
+    if not scope["fingerprint"]:
+        raise ValueError("无法核对固件，未修改 TCL 启动权限")
+    saved = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event["scope"] != scope:
+                raise ValueError("TCL 启动权限记录与当前设备不符，未覆盖")
+            if event["mode"] == "restored":
+                saved.pop(event["op"], None)
+            else:
+                saved[event["op"]] = event["mode"]
+    if restore and not saved:
+        return
+    help_text = adb.permission_help("appops")
+    sdk, user = int(probe["sdk"]), probe["user"]
+    get = guard.user_options(help_text, "get", sdk, user)
+    write = guard.user_options(help_text, "set", sdk, user)
+    changed = False
+    for op in guard.TCL_START_OPS:
+        if restore and op not in saved:
+            continue
+        current = guard.probe_appop(adb, get, PACKAGE_NAME, op).get("mode")
+        desired = saved.get(op) if restore else "allow"
+        if not current:
+            if op in saved:
+                raise ValueError("当前固件无法核对 " + op + "，已保留启动权限记录")
+            continue
+        if current == desired and not restore:
+            continue
+        expected = "allow" if restore else saved.get(op, current)
+        if desired not in guard.APP_OP_MODES or current not in (desired, expected):
+            raise ValueError("启动权限已改变，未覆盖 " + op)
+        with path.open("a", encoding="utf-8") as record:
+            if current != desired:
+                if adb.current_user() != user or adb.shell("getprop", "ro.build.fingerprint") != scope["fingerprint"]:
+                    raise ValueError("设备或用户已改变，未继续配置")
+                if not restore:
+                    print(json.dumps(dict(scope=scope, op=op, mode=current)), file=record, flush=True)
+                adb.shell("appops", "set", *write, PACKAGE_NAME, op, desired)
+                if guard.probe_appop(adb, get, PACKAGE_NAME, op).get("mode") != desired:
+                    raise ValueError("TCL 启动权限未读回 " + op)
+                changed = True
+            if restore:
+                print(json.dumps(dict(scope=scope, op=op, mode="restored")), file=record)
+        print(f"  {op} -> {desired}")
+    if changed and guard.command_signature(help_text, "write-settings"):
+        adb.shell("appops", "write-settings")
+
+
 def cmd_configure(args: argparse.Namespace) -> int:
     adb = AdbClient(args.adb, args.serial)
     probe = collect_probe(adb)
@@ -263,12 +332,11 @@ def cmd_configure(args: argparse.Namespace) -> int:
     baseline = load_baseline(baseline_path) or probe
     user = probe["user"]
 
+    check_recovery(probe["home"], adb.shell("dumpsys activity activities", check=False), user)
     print(f"1. 设置系统默认 HOME -> {HOME_COMPONENT} (user={user}) ...")
     adb.shell(f"cmd package set-home-activity --user {user} {shlex.quote(HOME_COMPONENT)}")
-    resolved = adb.shell(
-        f"cmd package resolve-activity --brief --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1"
-    )
-    if HOME_COMPONENT not in resolved:
+    resolved = resolved_home(adb, user)
+    if guard.canonical_home(resolved) != HOME_COMPONENT:
         print(f"错误: 默认 HOME 回读未指向 Quiet TV: {resolved}", file=sys.stderr)
         return 1
     print(f"默认 HOME 已确认: {resolved}")
@@ -288,13 +356,13 @@ def cmd_configure(args: argparse.Namespace) -> int:
         print("2. 跳过改写开机进入: 基线未检测到有效的 boot_app_componentname。")
 
     print("3. 放行 TCL 自启动 AppOps ...")
-    for op in ("APP_AUTO_START", "APP_ASSOC_START"):
-        res = adb.run(["shell", f"appops set {PACKAGE_NAME} {op} allow"], check=False)
-        if res.returncode != 0:
-            print(f"提示: 固件不支持或拒绝设置 {op}: {res.stderr.strip() or res.stdout.strip()}")
-            continue
-        state = adb.shell(f"appops get {PACKAGE_NAME} {op} | head -1", check=False)
-        print(f"  {op} -> {state}")
+    try:
+        startup_permissions(guard.ComputerAdb(args.adb, args.serial), probe, baseline_path)
+    except ValueError as error:
+        print(f"默认 HOME 已设置，启动权限待核对。{error}", file=sys.stderr)
+        if (adb.shell("am get-current-user") != str(user)
+                or adb.shell("getprop ro.build.fingerprint") != probe["fingerprint"]):
+            raise ValueError("设备或用户已改变，未继续配置")
 
     if args.allow_overlay:
         adb.shell(f"appops set {PACKAGE_NAME} SYSTEM_ALERT_WINDOW allow", check=False)
@@ -333,6 +401,8 @@ def cmd_verify_reboot(args: argparse.Namespace) -> int:
 
     print("【重要提示】即将重启电视，全程请勿触碰遥控器！否则将导致误判。")
     adb = AdbClient(args.adb, args.serial)
+    user = int(adb.shell("am get-current-user"))
+    check_recovery(resolved_home(adb, user), adb.shell("dumpsys activity activities", check=False), user)
     adb.run(["reboot"], check=False)
     if ":" in args.serial:
         adb.disconnect()
@@ -375,7 +445,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     orig_mode = args.original_mode or baseline.get("boot_app_mode", "")
     orig_home = args.original_home or baseline.get("home") or orig_comp
 
-    if not valid_component(orig_comp) and not valid_component(orig_home):
+    if (not valid_component(orig_home) or not real_home(orig_home)
+            or any(c.strip().startswith(PACKAGE_NAME + "/") for c in (orig_comp, orig_home))):
         print("错误: 缺少可靠的原厂桌面基线记录，请传入 --original-component，绝不盲猜原值。", file=sys.stderr)
         return 2
 
@@ -388,6 +459,9 @@ def cmd_restore(args: argparse.Namespace) -> int:
         adb.shell(f"settings put system boot_app_componentname {shlex.quote(orig_comp)}")
         if orig_mode:
             adb.shell(f"settings put system boot_app_mode {shlex.quote(orig_mode)}")
+            if parse_setting(adb.shell("settings get system boot_app_mode")) != orig_mode:
+                print("错误: 开机模式回读不匹配，严禁卸载 Quiet TV！", file=sys.stderr)
+                return 1
         read_comp = parse_setting(adb.shell("settings get system boot_app_componentname"))
         if read_comp != orig_comp:
             print(f"错误: boot_app_componentname 回读不匹配 ({read_comp} != {orig_comp})，严禁卸载 Quiet TV！", file=sys.stderr)
@@ -399,10 +473,10 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if valid_component(orig_home):
         print(f"2. 恢复默认 HOME -> {orig_home} (user={user}) ...")
         adb.shell(f"cmd package set-home-activity --user {user} {shlex.quote(orig_home)}")
-        resolved = adb.shell(
-            f"cmd package resolve-activity --brief --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1",
-            check=False,
-        )
+        resolved = resolved_home(adb, user)
+        if guard.canonical_home(resolved) != guard.canonical_home(orig_home):
+            print(f"错误: 默认 HOME 回读不匹配 ({resolved} != {orig_home})，严禁卸载 Quiet TV！", file=sys.stderr)
+            return 1
         print(f"当前默认 HOME: {resolved}")
 
     print("3. 从无障碍服务列表中移除 Quiet TV (保留系统原有服务) ...")
@@ -416,6 +490,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
         time.sleep(3)
         print("已更新无障碍服务列表并重新绑定。")
 
+    startup_permissions(guard.ComputerAdb(args.adb, args.serial), probe, baseline_path, restore=True)
     print("\n安全检查完成: 原厂开机进入与默认 HOME 已还原。现在可以安全使用 pm uninstall 卸载 Quiet TV（如需卸载）。")
     return 0
 
@@ -459,7 +534,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ValueError as error:
+        print(f"操作已停止。{error}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

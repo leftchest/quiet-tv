@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Handler;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /** A warning inside Quiet TV only. Other apps keep their own window and focus. */
 final class PowerTimerNotice implements SharedPreferences.OnSharedPreferenceChangeListener {
@@ -69,7 +72,9 @@ final class PowerTimerNotice implements SharedPreferences.OnSharedPreferenceChan
             });
             dialog.show();
             ControlStyle.dialog(dialog, host.getResources().getDisplayMetrics().widthPixels / 960f, null, null);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocusFromTouch();
+            TextView action=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if(action.getParent() instanceof LinearLayout)((LinearLayout)action.getParent()).setGravity(Gravity.CENTER);
+            action.requestFocusFromTouch();
         } else dialog.setMessage(message);
         main.postDelayed(tick, Math.min(left, 1000));
     }

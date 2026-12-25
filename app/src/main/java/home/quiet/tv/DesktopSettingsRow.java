@@ -61,6 +61,7 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
     void icon(Drawable drawable){start.setImageDrawable(drawable);start.clearColorFilter();}
     void brandIcon(int resource){fullColorIcon=true;icon(resource);start.setVisibility(VISIBLE);LayoutParams size=(LayoutParams)start.getLayoutParams();size.width=size.height=ui.px(24);size.rightMargin=ui.px(12);start.setLayoutParams(size);}
     void value(String text){value.setText(text);updateDescription();}
+    void title(String text){title.setText(text);updateDescription();}
     void updateVersion(String version,String channel,String result,OperationFeedback.Kind feedback){
         if(releaseBadge!=null&&releaseChannel.equals(channel)&&value().equals(version)
                 &&result.contentEquals(updateResult.getText())&&updateFeedback==feedback)return;
@@ -145,6 +146,7 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
     String value(){return value.getText().toString();}
     void hideIcon(){start.setVisibility(GONE);}
     void childStyle(){childStyle=true;textSizes(12.48f,10.56f);LayoutParams icon=(LayoutParams)start.getLayoutParams();icon.width=icon.height=ui.px(19.2f);icon.rightMargin=ui.px(12);start.setLayoutParams(icon);if(checkable)checked(checked);}
+    void containedFocus(){Drawable background=getBackground();if(background instanceof SettingsFocusDrawable)((SettingsFocusDrawable)background).bounded();}
     void compact(){start.setVisibility(GONE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(14));value.setMaxWidth(ui.px(90));setPadding(ui.px(10),0,ui.px(10),0);}
     void displayStyle(){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,12.48f*ui.unit);title.setIncludeFontPadding(true);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,10.56f*ui.unit);value.setIncludeFontPadding(true);value.setMaxWidth(ui.px(126));}
     void tileStyle(){hideIcon();displayStyle();title.setSingleLine(false);title.setEllipsize(null);setBackgroundDrawable(ui.settingsControl(12,UiPalette.CONTROL,UiPalette.EDGE,false));}

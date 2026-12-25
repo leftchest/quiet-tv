@@ -79,7 +79,7 @@ final class ScreensaverPreviewView extends FrameLayout {
         incoming.setScaleType(ImageView.ScaleType.CENTER_CROP);addView(incoming,new LayoutParams(-1,-1));
         staticWeather=new StaticWeatherWallpaper(ui,main,worker,image,incoming,()->0L,new StaticWeatherWallpaper.Listener(){
             public void entering(){message.show("");}
-            public void changed(boolean settled){if(settled)readyAfterDraw(sync.request());}
+            public void changed(boolean settled){if(settled&&staticWeather.ready())readyAfterDraw(sync.request());}
             public void failed(){sync.failed(sync.request(),ui.tr("静态天气图片暂不可用","Weather image unavailable"));}
         });
         video=new VideoWallpaperPlayer(ui,this,true);video.setSound(false);if(WallpaperGpuSupport.available(ui)){sky=new WallpaperGpuView(ui,new WallpaperGpuView.Listener(){public void ready(){if(usingWeather){weatherReady=true;readyAfterDraw(sync.request());}message.show("");}public void failed(String detail){if(usingWeather)sync.failed(sync.request(),ui.tr("天气效果暂不可用，预览未同步","Weather preview unavailable"));if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}message.show(ui.tr("天气效果暂不可用，已使用静态背景","Weather effect unavailable; using the static background"));}});sky.displayView().setVisibility(GONE);addView(sky.displayView(),new LayoutParams(-1,-1));}
@@ -134,11 +134,19 @@ final class ScreensaverPreviewView extends FrameLayout {
             if(wall.getVisibility()==VISIBLE){wall.clear();wall.setVisibility(GONE);wallReady=false;}
             image.setVisibility(GONE);information.active(false);information.setVisibility(GONE);
             wallEmpty.setText(ScreensaverSettings.XIAOMI.equals(settings.mode)?ui.tr("进入屏保时启动小米屏保","Xiaomi screensaver starts when the screensaver begins"):ui.tr("进入屏保时启动 Aerial Views","Aerial Views starts when the screensaver begins"));
+            wallEmpty.setBackgroundDrawable(new ScreensaverModeThumbnail(ui,settings.mode,settings,worker).rounded(false));
+            wallEmpty.setTextColor(UiPalette.INK);
+            wallEmpty.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+            wallEmpty.setPadding(0,0,0,ui.px(16));
             wallEmpty.setVisibility(VISIBLE);
             setBackgroundColor(0xff000000);
             readyAfterDraw(sync.begin(settings.mode,PreviewSyncState.BACKGROUND));
             return;
         }
+        wallEmpty.setBackgroundDrawable(null);
+        wallEmpty.setTextColor(UiPalette.TEXT);
+        wallEmpty.setGravity(Gravity.CENTER);
+        wallEmpty.setPadding(0,0,0,0);
         WallpaperCatalog current=store.snapshot();String wanted=ScreensaverSettings.CUSTOM.equals(settings.mode)&&!candidate.isEmpty()?settings.media(candidate).resolved(current):settings.resolved(current);
         List<String> wallIds=settings.movieWall()?movieWall.ids():settings.wall()?WallpaperWall.ids(current):Collections.emptyList();
         String posters=settings.movieWall()?movieWall.revision():"";
@@ -181,7 +189,7 @@ final class ScreensaverPreviewView extends FrameLayout {
                 if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}
                 ++generation;pending=loaded="";video.stop();weatherReady=false;gpuFrameOperation=-1;
                 staticWeather.update(pack,weatherData,System.currentTimeMillis(),current.weatherDayNight);
-                if(staticWeather.showing())readyAfterDraw(operation);
+                if(staticWeather.ready())readyAfterDraw(operation);
                 return;
             }
         }

@@ -11,6 +11,7 @@ import { PowerTimer } from './PowerTimer';
 import { ChildTime, childTimeDraft, childTimeRule, type ChildTimeDraft } from './ChildTime';
 import { UpdateSettings } from './UpdateSettings';
 import { saverClockLayout } from './SaverClock';
+import { SaverGreetingArtworks, greetingArtworkLabel } from './SaverGreetingArtworks';
 import { clearConnectionRoute, clearLegacyConnectionKey, connectionRoute, copyConnectionAddress } from './connection';
 import { AdbStatus } from './AdbManagement';
 import { useOperationFeedback } from './OperationFeedback';
@@ -21,13 +22,14 @@ import { StaticWeatherDownload, WeatherComponentRow, WeatherComponent, OpenAssis
 import { IconLibrary } from './IconLibrary';
 import { desktopIconShape, type IconCatalog } from './IconLibraryPicker';
 import { MediaRename } from './MediaRename';
+import { DownloadAll, MediaPackRow, mediaPack } from './MediaPacks';
 import { RotationInterval, rotationLabel } from './RotationInterval';
 import { AppRename, appRenameTarget } from './AppRename';
 import { QuizSettingsForm, QuizQuestions, QuizQuestionEditor, ChildRestPicker, quizDraft as newQuizDraft, type QuizDraft } from './ChildQuiz';
 import { WallpaperUpload } from './WallpaperUpload';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { PhoneClient, ApiError, UploadError, type Value, type App as TvApp, type Media, newId } from './api';
-import { EmptyState, Group, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
+import { EmptyState, Group, Disclosure, Icon, Row, Setting, SettingStatus, type StatusTone, ChoiceList, ChoiceField, Sheet, ConfirmDialog, FormDialog, ResourceImageRefresh, fileSize, ResourceImage, Switch, AppImage, quickGlyph, ParentPinInput } from './widgets';
 import { Preview, SaverPreview, PreviewPagePicker, dockEntries, dockGeometry } from './preview';
 import { clearResourceImages } from './ResourceImageCache';
 import { CoverCrop } from './CoverCrop';
@@ -41,16 +43,15 @@ import { QuickIcon, quickSoundOn, type QuickIcons, type QuickItem } from './Quic
 import { DailyWallpaperDetails } from './DailyWallpaperDetails';
 import { DailyWallpaperSource } from './DailyWallpaperSource';
 import { TaskResult } from './TaskResult';
-import { BackupSettingsStatus, ToolBody, WeatherSettings, WeatherSummary } from './Tools';
+import { BackupSettingsStatus, ToolBody, WeatherSettings } from './Tools';
 import { FILE_TRANSFER_TITLE, FileDetail, FileTransfer, fileSource, type FileSource } from './FileTransfer';
 import { visibleTasks, taskHasAction, taskNeedsAttention, timerSummary, missingSettings, fieldPresentation, desktopFieldIcons, hasSavedSourceMenu } from './presentation';
 import { useContentMotion, usePageMotion, type PageDirection } from './motion';
 import { AboutSettings, type AboutTab } from './AboutSettings';
-const tabs=['桌面显示','快捷控制','应用与图标','儿童模式','常用工具','通用设置','更新与帮助'];
-const childTab=3,toolsTab=4,generalTab=5,helpTab=6;
+const tabs=['桌面显示','快捷控制','应用与图标','儿童模式','通用设置','更新与帮助'];
+const childTab=3,generalTab=4,helpTab=5;
 const desktopCategories=[
-  ['home','首屏'],['wallpaper','壁纸'],
-  ['apps','菜单栏'],['second','第二屏'],['saver','屏保'],
+  ['home','首屏与外观'],['apps','应用布局'],['wallpaper','壁纸和屏保'],
 ] as const;
 type DesktopCategory=typeof desktopCategories[number][0];
 const defaultDesktopCategory=desktopCategories[0][0];
@@ -67,9 +68,10 @@ function positionTabIndicator(carousel:HTMLElement|null|undefined){
   if(button.left<start)carousel.scrollLeft+=button.left-start;
   else if(button.right>end)carousel.scrollLeft+=button.right-end;
 }
-const home=['homeBlurMode','homeBlur','homeBrightness','homeFade'],second=['secondFade','secondBlur','secondBrightness'];
+const home=['homeBrightness','homeBlur','homeBlurMode','homeFade'],second=['secondBrightness','secondBlur','secondFade'];
 const dockFields=['dockScale','dockMagnify','dockMagnification'];
 const BUILTIN_WALLPAPER='yosemite-valley';
+const BLACK_BACKGROUND:Media={id:'blank',name:'纯黑背景',width:0,height:0,bytes:0,durationMs:0,video:false};
 type Theme='system'|'light'|'dark';
 const themeLabels:Record<Theme,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 const shortForms=new Set(['text']);
@@ -110,7 +112,7 @@ export function App(){
   const [initialHistory]=useState(()=>connectionRoute().size?undefined:readSettingsHistory());
   const [tab,setTab]=useState(childLink?childTab:initialHistory?.tab??0),[page,setPage]=useState('home'),[trail,setTrail]=useState<View[]>(initialHistory?.pages??[]),[text,setText]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[noticePersistent,setNoticePersistent]=useState(false),[slow,setSlow]=useState(false);
   const [desktopRefreshing,setDesktopRefreshing]=useState(false),[desktopPreviewVersion,setDesktopPreviewVersion]=useState(0);
-  const viewEpoch=useRef(0),memoDraftId=useRef(''),tabDirection=useRef(1),sheetDirection=useRef(1),content=useRef<HTMLFieldSetElement>(null),closeEpoch=useRef(-1);
+  const viewEpoch=useRef(0),tabDirection=useRef(1),sheetDirection=useRef(1),content=useRef<HTMLFieldSetElement>(null),closeEpoch=useRef(-1);
   const [closing,setClosing]=useState(false);
   const header=useRef<HTMLElement>(null),preview=useRef<HTMLElement>(null),footer=useRef<HTMLElement>(null),root=useRef<HTMLDivElement>(null),scroll=useRef<HTMLDivElement>(null),drafts=useRef<Record<string,string>>({});
   const forms=useRef<FormDrafts>(new Map()), textBaseline=useRef(new Map<string,string>()), pageHeading=useRef<HTMLHeadingElement>(null);
@@ -128,12 +130,14 @@ export function App(){
   const [pageActionsHost,setPageActionsHost]=useState<HTMLDivElement|null>(null);
   const [movieWallFooterHost,setMovieWallFooterHost]=useState<HTMLDivElement|null>(null);
   const [desktopSelection,setDesktopSelection]=useState<DesktopCategory>(defaultDesktopCategory);
+  const [desktopFold,setDesktopFold]=useState('');
+  const [effectScope,setEffectScope]=useState<'home'|'second'>('home');
   const [wallpaperFiles,setWallpaperFiles]=useState<File[]>([]),[uploadSelection,setUploadSelection]=useState(0), wallpaperTarget=useRef(''),operationTasks=useRef<Record<string,string[]>>({});
   const [renameLink,setRenameLink]=useState(()=>mediaRenameTarget(connectionRoute()));
   const view=trail.at(-1),sync=client.sync,metadata=client.metadata,v=client.values();
   const appFolders=folderState(client);
-  const desktopTabs=desktopCategories.filter(([id])=>id==='second'?!!metadata?.fields.secondBlur:
-    id==='saver'?!!metadata?.fields.idle:true);
+  const desktopTabs=desktopCategories.filter(([id])=>id==='home'||id==='apps'?true:
+    !!(metadata?.fields.wallMode||metadata?.fields.idle));
   const desktopCategory=desktopTabs.some(([id])=>id===desktopSelection)?desktopSelection:defaultDesktopCategory;
   const receipt=sync.receipt,checking=receipt.state==='checking',offline=sync.connection.state==='offline',ended=sync.connection.state==='ended';
   const reconnecting=client.reconnecting,canWrite=sync.connection.state==='connected'&&!checking&&!client.restoring;
@@ -165,7 +169,7 @@ export function App(){
   const pageView=lastPage(trail);
   const showDesktopTabs=tab===0&&!pageView;
   const previewOnPage=tab===0&&(!pageView||['screensaver','desktop-fields'].includes(pageView.kind));
-  const saverPreviewOnPage=pageView?pageView.kind==='screensaver':desktopCategory==='saver';
+  const saverPreviewOnPage=pageView?pageView.kind==='screensaver':desktopCategory==='wallpaper'&&desktopFold==='saver';
   const pageLocation=`${tab}:${viewKey(pageView)}`;
   useLayoutEffect(()=>{
     const node=root.current;
@@ -228,7 +232,7 @@ export function App(){
     if(view&&!['files','file-browser','file-detail','file-preview'].includes(view.id||'')){setNotice('电视已准备文件，请先关闭当前页面');return;}
     setFilesLink(false);
     const files:View={kind:'tool',id:'files',title:FILE_TRANSFER_TITLE};
-    directRoute(toolsTab,offered?[files,{kind:'tool',id:'file-detail',title:entry!.name,keys:[id,'received']}]:[files]);if(offered)consumedFileOffer.current=key;
+    directRoute(generalTab,offered?[files,{kind:'tool',id:'file-detail',title:entry!.name,keys:[id,'received']}]:[files]);if(offered)consumedFileOffer.current=key;
   },[filesLink,metadata,client.status,v.offeredFile,v.fileOfferVersion,v.receivedFiles,upload,closing,view]);
   useEffect(()=>{
     if(!renameLink||!metadata||client.status!=='connected'||upload||closing)return;
@@ -254,32 +258,27 @@ export function App(){
     setUpdateLink(false);directRoute(helpTab,[{kind:'update',title:'软件更新'}]);
   },[updateLink,metadata,client.status,view]);
   function televisionText(item:View){
-    if(item.kind==='memo-edit'){
-      return ((client.values().notes||[]) as {id:string;text:string}[]).find(note=>note.id===item.id)?.text||'';
-    }
     return String(client.value(item.id!)||'');
   }
   function clearText(item:View){
     const id=item.id!;
     delete drafts.current[id];
     textBaseline.current.delete(id);
-    if(memoDraftId.current===id)memoDraftId.current='';
   }
   function textEditor(item:View){
-    const memo=item.kind==='memo-edit',greeting=item.id==='greeting',id=item.id!;
-    const limit=memo?60:greeting?8:metadata?.fields[id]?.maxLength||80;
+    const greeting=item.id==='greeting',id=item.id!;
+    const limit=greeting?8:metadata?.fields[id]?.maxLength||80;
     const original=textBaseline.current.get(id),current=televisionText(item);
     const changed=original!==undefined&&original!==current,field=metadata?.fields[id];
-    const label=memo?'备忘录内容':item.title;
     return <form onSubmit={async event=>{
       event.preventDefault();
       if(!canWrite||changed||text.length>limit)return;
       const epoch=viewEpoch.current;
-      const saved=memo?await perform('memos','save',{id,text}):field&&await perform(field.domain,id,text);
+      const saved=field&&await perform(field.domain,id,text);
       if(saved){clearText(item);if(epoch===viewEpoch.current)back();}
     }}>
-      <label className="quiet-sr-only" htmlFor="edit-text">{label}</label>
-      <textarea id="edit-text" aria-describedby={greeting?'greeting-count':undefined} rows={memo?4:3} required={memo}
+      <label className="quiet-sr-only" htmlFor="edit-text">{item.title}</label>
+      <textarea id="edit-text" aria-describedby={greeting?'greeting-count':undefined} rows={3}
         maxLength={limit} value={text} onChange={event=>{setText(event.target.value);drafts.current[id]=event.target.value;}}/>
       {greeting&&<p id="greeting-count" className="character-count">{text.length}/{limit}</p>}
       {changed&&<div className="form-error" role="status">
@@ -316,7 +315,7 @@ export function App(){
       if(target?.kind==='child-time')setTimeDraft((forms.current.get('time:'+target.id) as ChildTimeDraft|undefined)??childTimeDraft(childTimeRule(childSchedule(target.id!))));
       if(target?.kind==='quiz-settings')setQuizDraftValue((forms.current.get('quiz:'+String(target.id||'')) as QuizDraft|undefined)??newQuizDraft(client,target.id));
       if(target?.kind==='quiz-questions')setQuizSelected((forms.current.get('quiz-selection') as string[]|undefined)??((client.values().selectedCustomIds||[]) as string[]));
-      if(target?.kind==='memo-edit'||target?.kind==='text'){
+      if(target?.kind==='text'){
         const baseline=televisionText(target),id=target.id!;
         if(drafts.current[id]===undefined)textBaseline.current.set(id,baseline);
         setText(drafts.current[id]??baseline);
@@ -372,12 +371,18 @@ export function App(){
   function selectDesktopCategory(category:DesktopCategory){
     if(category===desktopCategory)return;
     setDesktopSelection(category);
-    setPage(category==='second'?'second':'home');
+    setDesktopFold('');
+    setPage('home');
     if(scroll.current)scroll.current.scrollTop=0;
+  }
+  function toggleDesktopFold(id:string){
+    const next=desktopFold===id?'':id;
+    setDesktopFold(next);
+    if(next)setPage(id==='effects'?effectScope:id==='second'?'second':'home');
   }
   function open(next:View,nested=false){
     if(next.kind==='tool'&&(next.id==='guard'||next.id==='desktop-switch')&&!next.keys?.length)next={...next,title:'桌面管理'};
-    if(next.kind==='media'){const item=metadata?.wallpapers.find(item=>item.id===client.value(next.id==='screensaver'?'saverMedia':'wallpaper'));next={...next,mediaType:item?.video||item?.kind==='video'?'video':'image'};}
+    if(next.kind==='media'&&!next.mediaType){const item=metadata?.wallpapers.find(item=>item.id===client.value(next.id==='screensaver'?'saverMedia':'wallpaper'));next={...next,mediaType:item?.video||item?.kind==='video'?'video':'image'};}
     if(next.kind==='sync')void client.refresh();
     if(next.kind==='fields'||next.kind==='desktop-fields'){if(next.keys?.some(key=>second.includes(key)))setPage('second');else if(next.keys?.some(key=>key==='homeApps'||key==='appNames'||home.includes(key)||dockFields.includes(key)))setPage('home');}
     const replaceParent=replaceParentRoute.current;
@@ -400,12 +405,24 @@ export function App(){
     const field=metadata?.fields[key];if(!field)return;
     open({kind:'choice',title:field.title,id:key},true);
   }
-  function fields(title:string,keys:string[]){open({kind:title==='首页背景'||title==='第二屏背景'?'desktop-fields':'fields',title,keys},true);}
+  function fields(title:string,keys:string[]){open({kind:['首页背景','第二屏背景','首屏效果','第二屏效果'].includes(title)?'desktop-fields':'fields',title,keys},true);}
   async function selectValue(key:string,value:string|number,returnAfterSave=false){
     const field=metadata?.fields[key];if(!field)return false;
     if(key==='appNames')setPage('home');
     const childSetting=field.domain==='child'||field.domain==='quiz';
     if(childSetting&&!client.childManaging)return false;
+    if(key==='weatherWallpaperMode'){
+      const id=value==='weather-static'?'weather-static':'weather';
+      if(!weatherComponent(client,id).ready){
+        const saved=await perform('wallpaper',key,value);
+        if(saved){
+          const component:View={kind:'weather-component',id,title:weatherComponentTitle(id)};
+          if(returnAfterSave){const current=nav.current;navigate(current.tab,[...current.trail.slice(0,-1),component],true);}
+          else open(component,true);
+        }
+        return saved;
+      }
+    }
     if(key==='wallMode'){
       const id=preferredWeatherComponent(client);
       if(value==='weather'&&!weatherComponent(client,id).ready&&!weatherComponent(client,'weather-static').ready){
@@ -429,7 +446,7 @@ export function App(){
     return true;
   }
   function controls(keys:string[],inline=false,titles?:Record<string,string>,hints?:Record<string,string>){
-    return keys.filter(name=>name!=='clockStyle'||v.layout==='gallery').map(name=>{
+    return keys.map(name=>{
       const maximum=name==='dockScale'?dockGeometry(dockEntries((metadata?.homeApps||[]) as TvApp[],v).length,v).maximum:undefined;
       return <Setting key={name} client={client} name={name} title={titles?.[name]} hint={hints?.[name]} onSelect={choose} inline={inline}
         onChoose={selectValue} maximum={maximum}/>;
@@ -452,7 +469,7 @@ export function App(){
     const wallpaperPicker=view?.kind==='choice'&&view.id==='wallMode';
     const context=feedbackKey(view&&(confirmViews.has(view.kind)||wallpaperPicker)?pageView:view);setBusy(true);setError('');setNotice('');setNoticePersistent(false);try{const result=await client.command(domain,field,value,undefined,announce);if(typeof result.operation?.taskId==='string')operationTasks.current[context]=[...(operationTasks.current[context]||[]),result.operation.taskId].slice(-16);
       const desktopPermission=domain==='guard'&&['accessibility','notification'].includes(field);
-      if(epoch===viewEpoch.current&&!desktopPermission&&result.operation?.state==='waitingTelevision'&&typeof result.operation.message==='string'){setNotice(result.operation.message);setNoticePersistent(true);}if(domain==='memos'&&field==='remove'){delete drafts.current[String(value)];if(memoDraftId.current===value)memoDraftId.current='';}if(client.status!=='ended')await client.refresh();return true;}catch(error){if(epoch===viewEpoch.current&&(error instanceof ApiError&&error.status<500||!client.problem))setError(error instanceof Error?error.message:'操作未确认');return false;}finally{performing.current=false;setBusy(false);}}
+      if(epoch===viewEpoch.current&&!desktopPermission&&result.operation?.state==='waitingTelevision'&&typeof result.operation.message==='string'){setNotice(result.operation.message);setNoticePersistent(true);}if(client.status!=='ended')await client.refresh();return true;}catch(error){if(epoch===viewEpoch.current&&(error instanceof ApiError&&error.status<500||!client.problem))setError(error instanceof Error?error.message:'操作未确认');return false;}finally{performing.current=false;setBusy(false);}}
   async function refreshDesktop(){if(desktopRefreshing)return;setDesktopRefreshing(true);setError('');try{await client.refresh();if(client.status==='connected'){clearResourceImages(client.base.href);setDesktopPreviewVersion(value=>value+1);feedback({kind:'success',title:'桌面配置已刷新'});}else feedback({kind:'error',title:'刷新失败',detail:client.problem||'请重新连接电视后重试'});}catch(error){const detail=error instanceof Error?error.message:'刷新未完成，请重试';setError(detail);feedback({kind:'error',title:'刷新失败',detail});}finally{setDesktopRefreshing(false);}}
   function syncFeedback(){
     if(view?.kind==='sync'||!reviewSync&&!reconnecting&&(!sync.saving||!slow))return null;
@@ -476,7 +493,7 @@ export function App(){
   function feedbackKey(view?:View){return view?`${view.kind}:${view.id||''}:${(view.keys||[]).join(',')}`:`tab:${tab}`;}
   function taskDomains(view:View|undefined):string[]{
     if(view?.kind==='update')return ['update'];
-    if(!view)return tab===0&&desktopCategory==='wallpaper'?['wallpaper']:[];
+    if(!view)return tab===0&&desktopCategory==='wallpaper'?[desktopFold==='saver'?'screensaver':'wallpaper']:[];
     if(['image-upload','upload-options'].includes(view.kind))return [uploadDomain()];
     if(view.kind.startsWith('holiday-'))return ['holiday'];
     if(view.kind==='greeting')return ['greeting'];
@@ -497,6 +514,28 @@ export function App(){
     const value=v[saver?'saverRotationIds':'wallRotationIds'];
     return Array.isArray(value)?value.filter((id):id is string=>typeof id==='string'):[];
   }
+  function wallpaperSources(){
+    const items=(metadata?.wallpapers||[]).filter(item=>item.kind!=='daily'&&item.kind!=='color'
+      &&!(item.id===BUILTIN_WALLPAPER&&v.wallpaperBuiltinHidden)),selected=new Set(selection(false));
+    const daily=v.wallMode==='daily',weather=v.wallMode==='weather';
+    const weatherSupported=metadata?.fields.wallMode?.options?.some(option=>option.value==='weather');
+    return <>
+      {(['image','video'] as const).map(mediaType=>{
+        const video=mediaType==='video',matching=items.filter(item=>!!(item.video||item.kind==='video')===video);
+        const active=!!v.wallSubset?matching.some(item=>selected.has(item.id)):!daily&&!weather&&!!v.wallVideo===video;
+        return <Row key={mediaType} title={video?'我的视频':'我的图片'} icon={video?'MonitorPlayIcon':'ImageIcon'}
+          value={`${matching.length} ${video?'个':'张'}`} navigate
+          onClick={()=>open({kind:'media',title:'壁纸素材',mediaType},true)}>
+          {active&&<Icon name="CheckIcon" className="blue"/>}
+        </Row>;
+      })}
+      <DailyWallpaperSource client={client} disabled={busy||!canWrite}/>
+      {weatherSupported&&<Row title="天气壁纸" icon="SunIcon" disabled={busy||!canWrite}
+        onClick={()=>{if(v.wallMode!=='weather')void selectValue('wallMode','weather');}}>
+        {v.wallMode==='weather'&&<Icon name="CheckIcon" className="blue"/>}
+      </Row>}
+    </>;
+  }
   function screensaverSettings(){
     const clock=saverClockLayout(v);
     const external=v.saverContent==='aerial-views',externalAvailable=v.saverExternalAvailable===true;
@@ -513,23 +552,31 @@ export function App(){
       {external&&<p className="section-note" role="status">{externalAvailable?'已安装 Aerial Views，进入屏保时将在电视上启动。':'未安装 Aerial Views，请先在电视安装该屏保程序。'}</p>}
       {xiaomi&&<p className="section-note" role="status">{xiaomiAvailable?'进入屏保时会通过 ADB 启用小米屏保，退出后恢复原禁用状态。':'电视未安装小米屏保。'}</p>}
       {!external&&!xiaomi&&<>
-        {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia==='blank'?'空白背景':metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
-        {v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
+        {v.saverContent==='greeting'&&<>
+          <Row title="节日素材" icon="ImageIcon" value={greetingArtworkLabel(v.saverGreetingLibrary,v.saverGreetingArtwork)}
+            navigate onClick={()=>open({kind:'saver-greeting-artworks',title:'节日素材'},true)}/>
+          <Row title="祝福标题" icon="TypeIcon" value={String(v.saverGreetingTitle||'使用作品标题')}
+            navigate onClick={()=>open({kind:'text',title:'祝福标题',id:'saverGreetingTitle'},true)}/>
+          <Row title="祝福语" icon="MessageSquareTextIcon" value={String(v.saverGreetingMessage||'添加')}
+            navigate onClick={()=>open({kind:'text',title:'祝福语',id:'saverGreetingMessage'},true)}/>
+        </>}
+        {v.saverContent==='custom'&&<Row title="屏保素材" icon="ImageIcon" value={v.saverRotating?`已选 ${selection(true).length} 项`:v.saverMedia===BLACK_BACKGROUND.id?BLACK_BACKGROUND.name:metadata?.wallpapers.find(item=>item.id===v.saverMedia)?.name} navigate onClick={()=>open({kind:'media',title:'屏保素材',id:'screensaver'},true)}/>}
+        {v.saverContent!=='greeting'&&v.saverImageInterval===true&&typeof v.saverImageSeconds==='number'&&<Row title="轮换间隔" icon="ReloadIcon"
           value={rotationLabel(v.saverImageSeconds)} navigate onClick={()=>choose('saverImageSeconds')}/>}
-        {v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
+        {v.saverContent!=='greeting'&&v.saverImageInterval===true&&typeof v.saverFadeMillis==='number'&&inlineControls(['saverFadeMillis'])}
         {v.saverContent==='flip-clock'&&inlineControls(['saverFlipSeconds','saverFlipSound'])}
-        {clock.digital&&inlineControls(clockFields)}
+        {v.saverContent!=='greeting'&&clock.digital&&inlineControls(clockFields)}
         {v.saverContent==='movie-wall'&&<Row title="电影海报来源" icon="ImageIcon"
           value={movies.busy?'正在同步':movies.ids.length?`已缓存 ${movies.ids.length} 张`:movies.connected?'选择媒体库':'选择来源'}
           navigate onClick={()=>open({kind:'movie-wall-source',title:'电影海报来源'},true)}/>}
         {wall&&<Row title="壁纸素材" icon="ImageIcon" value={count?`${count} 张  ${columns} × ${rows}`:'上传静态壁纸'} navigate disabled={!!upload} onClick={()=>pickFile('wallpaper','wall')}/>}
-        {!clockOnly&&inlineControls(['saverClock'])}
-        {v.saverContent!=='flip-clock'&&!clock.composed&&(v.saverClock||clockOnly)&&inlineControls(['saverClockPosition'])}
+        {v.saverContent!=='greeting'&&!clockOnly&&inlineControls(['saverClock'])}
+        {v.saverContent!=='greeting'&&v.saverContent!=='flip-clock'&&!clock.composed&&(v.saverClock||clockOnly)&&inlineControls(['saverClockPosition'])}
         {metadata?.fields.saverSound&&!metadata.fields.saverSound.disabledReason&&inlineControls(['saverSound'])}
         {metadata?.fields.saverVolume&&!metadata.fields.saverSound?.disabledReason&&v.saverSound&&inlineControls(['saverVolume'])}
-        {!clock.digital&&metadata?.fields.showScreensaverQuote&&inlineControls(['showScreensaverQuote'])}
-        {inlineControls(['saverWeather'])}
-        {v.saverWeather&&inlineControls(['saverWeatherPosition'])}
+        {v.saverContent!=='greeting'&&!clock.digital&&metadata?.fields.showScreensaverQuote&&inlineControls(['showScreensaverQuote'])}
+        {v.saverContent!=='greeting'&&inlineControls(['saverWeather'])}
+        {v.saverContent!=='greeting'&&v.saverWeather&&inlineControls(['saverWeatherPosition'])}
       </>}
     </Group>
     {actionExists('quick.run')&&<button type="button" className="primary-button saver-tv-preview-action" disabled={busy||!canWrite}
@@ -540,7 +587,7 @@ export function App(){
   const holidayState=client.frame?.domains.holiday?.holidaySettings as unknown as HolidayState|undefined;
   const openHoliday=(kind:string,title:string,id?:string)=>open({kind,title,id},true);
   const runHoliday=(field:string,value:Value)=>perform('holiday',field,value);
-  const holidayEntry=holidayState&&<HolidayEntry state={holidayState} disabled={busy||!canWrite} run={runHoliday}
+  const holidayEntry=holidayState&&<HolidayEntry state={holidayState}
     open={openHoliday} expanded={holidayExpanded} toggle={()=>setHolidayExpanded(old=>!old)}/>;
   function weatherSettingSummary(){
     const place=v.autoLocation?String(v.locatedCity||'自动定位'):String(v.city||'尚未选择');
@@ -551,109 +598,108 @@ export function App(){
     const topShelf=metadata?.fields.topShelf;
     const dockApps=(v.dockApps||[]) as string[];
     const homeButtons=(v.homeButtons||[]) as string[];
+    const fold=(id:string,title:string,icon:string,value:string,children:ReactNode)=>
+      <Disclosure title={title} icon={icon} value={value} open={desktopFold===id} onToggle={()=>toggleDesktopFold(id)}>{children}</Disclosure>;
+    const infoSummary=[
+      v.showGreeting!==false?'问候':'',v.timeDisplay&&v.timeDisplay!=='off'?'时间':'',v.dateDisplay&&v.dateDisplay!=='off'?'日期':'',
+      v.weatherEnabled?'天气':'',v.showMovieInfo?'影片信息':v.showHomeQuote?'格言':'',
+    ].filter(Boolean).join('  ')||'已关闭';
+    const homeAppsSummary=v.homeApps===false?'已关闭':`${String(v.dockLimit??dockApps.length)} 个应用`;
+    const secondSummary=v.secondFollowHome!==false?'跟随首屏':`每行 ${String(v.secondGridLimit??'')} 个`;
     switch(desktopCategory){
     case 'wallpaper':{
       const mediaItems=metadata?.wallpapers.filter(item=>item.kind!=='daily'&&item.kind!=='color'
         &&!(item.id===BUILTIN_WALLPAPER&&v.wallpaperBuiltinHidden))||[];
-      const staticCount=mediaItems.filter(item=>!(item.video||item.kind==='video')).length;
-      const videoCount=mediaItems.length-staticCount;
       const mixed=v.wallSubset&&v.wallImageInterval&&mediaItems.some(item=>
         (item.video||item.kind==='video')&&selection(false).includes(item.id));
-      const mediaSummary=v.wallSubset?`已选 ${selection(false).length} 项`:['fixed','rotation'].includes(String(v.wallMode))
-        ?metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name
-        :[staticCount?`静态 ${staticCount}`:'',videoCount?`视频 ${videoCount}`:''].filter(Boolean).join('  ')||'暂无素材';
-      return <>
+      const effectKeys=(effectScope==='home'?home:second).filter(key=>
+        (!['homeFade','secondFade'].includes(key)||['rotation','daily'].includes(String(v.wallMode)))&&
+        (key!=='homeBlurMode'||Number(v.homeBlur)!==0));
+      const effectSummary=effectScope==='home'
+        ?`首屏  亮度 ${settingText('homeBrightness',v.homeBrightness)}  模糊 ${settingText('homeBlur',v.homeBlur)}`
+        :`第二屏  亮度 ${settingText('secondBrightness',v.secondBrightness)}  模糊 ${settingText('secondBlur',v.secondBlur)}`;
+      return <Group>
         <div className="paired-actions wallpaper-upload-actions">
           <button type="button" className="primary-button" disabled={!!upload||!canWrite}
             onClick={()=>pickFile('wallpaper','')}><Icon name="UploadIcon"/>从相册选</button>
           <button type="button" className="secondary-button" disabled={!!upload||!canWrite}
             onClick={()=>pickFile('wallpaper','',true)}><Icon name="FolderIcon"/>从文件选择</button>
         </div>
-        <Group>
-          {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-          <Row title="壁纸素材" icon="ImageIcon" value={mediaSummary} navigate
-            onClick={()=>open({kind:'media',title:'壁纸素材'})}/>
-          {v.wallMode==='rotation'&&rotationField&&<Row title={mixed?'图片轮换间隔':'轮换间隔'} icon="ReloadIcon"
-            value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
-            navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
-          {v.wallMode==='daily'&&<>
-            <DailyWallpaperSource client={client} disabled={busy}/>
-            {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
-            <Row title="当前图片详情" icon="ImageIcon"
-              value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
-              onClick={()=>open({kind:'daily',title:'当前图片详情'})}/>
-            <p className="section-note">每天更新，断网保留当前背景。</p>
-          </>}
-          {v.wallMode==='weather'&&<>
-            <WeatherSummary client={client}/>
-            {inlineControls(['dayNight'])}
-            {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
-            <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-              navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
-          </>}
-          {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
-          {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
-          {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
-            onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)})}/>)}
-        </Group>
-        <Group>
-          <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
-            navigate onClick={()=>fields('首页背景',home)}/>
-          {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
-            titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
-        </Group>
-      </>;
+        {wallpaperSources()}
+        {v.wallMode==='rotation'&&rotationField&&<Row title={mixed?'图片轮换间隔':'轮换间隔'} icon="ReloadIcon"
+          value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
+          navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
+        {v.wallMode==='daily'&&<>
+          {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
+          <Row title="当前图片详情" icon="ImageIcon"
+            value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
+            onClick={()=>open({kind:'daily',title:'当前图片详情'})}/>
+          <p className="section-note">每天更新，断网保留当前背景。</p>
+        </>}
+        {v.wallMode==='weather'&&<>
+          {metadata?.fields.weatherWallpaperMode&&inlineControls(['weatherWallpaperMode'])}
+          {inlineControls(['dayNight'])}
+          {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
+            run={(action,id)=>perform('components',action,id,false)}/>}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&inlineControls(['weatherSound'])}
+          <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>
+        </>}
+        {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
+        {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
+        {fold('effects','壁纸效果','MixerHorizontalIcon',effectSummary,<>
+          <ChoiceField title="调整范围" options={[{value:'home',title:'首屏'},{value:'second',title:'第二屏'}]} value={effectScope}
+            onChange={value=>{const next=value==='second'?'second':'home';setEffectScope(next);setPage(next);}}/>
+          {controls(effectKeys,true,{homeBlurMode:'模糊方式'})}
+        </>)}
+        {fold('saver','屏保','MoonIcon',String(label('saverContent')||'屏保'),screensaverSettings())}
+      </Group>;
     }
     case 'home':{
       const greetingSummary=v.showGreeting===undefined?String(v.greeting||''):!v.showGreeting?(v.showAvatar?'仅头像':'已关闭'):(String(v.greeting||'')||'跟随时间');
       return <Group>
-        {controls(['layout'])}
-        {metadata?.fields.showTime?<>
+        {fold('info','首屏信息','ClockIcon',infoSummary,<>
           <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
+          {metadata?.fields.timeDisplay&&inlineControls(['timeDisplay'])}
+          {metadata?.fields.dateDisplay&&inlineControls(['dateDisplay'])}
+          {controls(['weatherEnabled'])}
+          {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
+            navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
           {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
-          {holidayEntry}
-        </>:<>
-          {metadata?.fields.showGreeting&&controls(['showGreeting'])}
-          <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
-            navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
-          {metadata?.fields.showHomeQuote&&inlineControls(['showHomeQuote'])}
-          {holidayEntry}
-        </>}
-        {controls(['weatherEnabled'],false,undefined,{weatherEnabled:'开启会自动关闭农历'})}
-        {v.weatherEnabled&&<Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
-          navigate onClick={()=>open({kind:'weather',title:'天气设置'})}/>}
-        {metadata?.fields.showTime&&<>
-          {controls(['showTime'])}
-          {v.showTime&&controls([...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key])])}
-          {controls(['showDate'])}
-          {v.showDate&&metadata.fields.showLunarDate&&controls(['showLunarDate'],false,undefined,{showLunarDate:'开启会自动关闭天气'})}
-          <Row title="首页按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
-            navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
-        </>}
+        </>)}
+        {metadata?.fields.showTime&&<Row title="顶部按钮" icon="SquareMousePointerIcon" value={`${homeButtons.length+1} 个按钮`}
+          navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>}
+        {holidayEntry}
+        {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
+        {controls(['layout'])}
       </Group>;
     }
     case 'apps':return <Group>
-        {metadata?.fields.homeApps&&controls(['homeApps','appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
-        {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
-        {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
-        {metadata?.fields.dockLimit&&controls(['dockLimit'])}
-        {metadata?.fields.dockScale&&<>
-          <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
-            navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
-          {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
-        </>}
-        {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
+        {fold('home-apps','首屏应用栏','PanelBottomIcon',homeAppsSummary,<>
+          {metadata?.fields.homeApps&&controls(['homeApps'])}
+          {v.homeApps!==false&&<>
+            {metadata?.fields.appNames&&controls(['appNames',...(metadata.fields.dockBackground?['dockBackground']:[])])}
+            {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
+            {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
+            {metadata?.fields.dockLimit&&controls(['dockLimit'])}
+            {metadata?.fields.dockScale&&<>
+              <Row title="Dock 应用" icon="PanelBottomIcon" value={`${dockApps.length} 个应用`}
+                navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
+              {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
+            </>}
+            {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
+              titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
+          </>}
+        </>)}
+        {fold('second','第二屏','PanelRightIcon',secondSummary,<>
+          {controls(['secondHideHomeApps','secondNames'])}
+          {controls(['recentApps','secondFollowHome'])}
+          {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
+          {metadata?.fields.secondAppFocusStyle&&controls(['secondAppFocusStyle'])}
+        </>)}
       </Group>;
-    case 'second':return <Group>
-        {controls(['secondHideHomeApps','secondNames'])}
-        {controls(['recentApps','secondFollowHome'])}
-        {v.secondFollowHome===false&&controls(['secondGridLimit','secondShape'])}
-        {metadata?.fields.secondAppFocusStyle&&controls(['secondAppFocusStyle'])}
-        <Row title="第二屏背景" icon="PanelRightIcon" value={`模糊 ${settingText('secondBlur',v.secondBlur)}  亮度 ${settingText('secondBrightness',v.secondBrightness)}`}
-          navigate onClick={()=>fields('第二屏背景',second)}/>
-      </Group>;
-    case 'saver':return screensaverSettings();
     }
   }
   const appFilterNames=['用户应用','预装应用','隐藏应用','已禁用','可恢复'];
@@ -946,14 +992,19 @@ export function App(){
     void client.pair(code).catch(error=>{setPairingError(error instanceof Error?error.message:'配对未完成，请重试');}).finally(()=>setPairingBusy(false));
   },[client,client.status]);
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
-  function general(){return <><Group title="操作反馈">{controls(['keySounds','keySoundTheme','doubleOkAction','longBackAction'])}</Group><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="桌面与启动">{controls(['autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}{client.frame?.domains.power&&<Row title="定时关机与待机" icon="ClockIcon" value={String(client.frame.domains.power.timerLabel||'未开启')} navigate onClick={()=>open({kind:'power-timer',title:'定时关机与待机'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
+  function general(){
+    const management=client.frame?.domains.management,mirrorAvailable=management?.mirrorAvailable===true;
+    return <>{tools()}<Group title="操作反馈">{metadata?.fields.keySoundChoice?controls(['keySoundChoice']):controls(['keySounds','keySoundTheme'])}{controls(['doubleOkAction','longBackAction'])}</Group><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="桌面与启动">{controls(['autoOpenUsb'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="安卓无线镜像" icon="MonitorPlayIcon" hint={mirrorAvailable?undefined:'当前电视不支持'}><Switch title="安卓无线镜像" checked={!!management?.mirror} disabled={busy||!canWrite||!mirrorAvailable} onChange={()=>void perform('management','mirror',true)}/></Row><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<>
         <Row title="网络设置" icon="WifiIcon" navigate onClick={()=>open({kind:'tool',title:'网络设置',id:'network-settings'})}/>
         <Row title="电视系统设置" icon="GearIcon" navigate onClick={()=>open({kind:'tool',title:'电视系统设置',id:'system-settings'})}/>
       </>}
     </Group></>;}
-  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
+  function tools(){return <Group title="工具">{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/>{client.frame?.domains.power&&<Row title="定时开关机" icon="ClockIcon" value={String(client.frame.domains.power.timerLabel||'未开启')} navigate onClick={()=>open({kind:'power-timer',title:'定时开关机'})}/>}</Group>;}
   function help(){
+    const mediaRow=(id:'holiday'|'saver-holiday'|'rest'|'previews'|'ambience',manage=false)=>
+      <MediaPackRow key={id} client={client} id={id} disabled={!canWrite||busy} manage={manage}
+        run={(action,id)=>perform('components',action,id,false)}/>;
     const automaticUpdate=client.frame?.domains.update?.automaticUpdate;
     return <><Group title="软件更新">
       <Row title="软件更新" value={metadata?.device.version} icon="DownloadIcon" navigate onClick={()=>open({kind:'update',title:'软件更新'})}/>
@@ -962,6 +1013,12 @@ export function App(){
           onChange={()=>void perform('update','automaticUpdate',!automaticUpdate)}/>
       </Row>}
     </Group>
+    {client.frame?.domains.components?.mediaPacks&&<Group title="在线素材">
+      <DownloadAll client={client} disabled={!canWrite||busy} start={()=>void perform('components','startAll','media',false)}/>
+      {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
+        onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)},true)}/>)}
+      {mediaRow('holiday',true)}{mediaRow('saver-holiday',true)}{mediaRow('rest',true)}{mediaRow('previews',true)}{mediaRow('ambience',true)}
+    </Group>}
     {client.frame?.domains.cache&&<Group title="存储与缓存">
       <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate
         onClick={()=>open({kind:'tool',title:'清除缓存',id:'cache'})}/>
@@ -1046,8 +1103,7 @@ export function App(){
           {bytes>0?`清除缓存（${label}）`:'清除缓存'}
         </button></>;
       }
-      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy} section={view.keys?.[0]}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} newMemo={()=>{if(!memoDraftId.current)memoDraftId.current=newId();open({kind:'memo-edit',title:'新建备忘录',id:memoDraftId.current,message:''},true);}} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
-    case 'memo-edit':
+      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy} section={view.keys?.[0]}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
     case 'text':return textEditor(view);
     case 'desktop-fields':return <div className="desktop-background-controls">
       {controls((view.keys||[]).filter(key=>['rotation','daily'].includes(String(v.wallMode))||key!=='homeFade'&&key!=='secondFade'),true,{homeBlurMode:'模糊方式'})}
@@ -1084,15 +1140,11 @@ export function App(){
     case 'remote-assistant':return <OpenAssistant/>;
     case 'wallpaper':return <>
       <Group>
-        {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-        {['fixed','rotation'].includes(String(v.wallMode))&&<Row title="选择壁纸" icon="ImageIcon"
-          value={metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name} navigate
-          onClick={()=>open({kind:'media',title:'壁纸素材'},true)}/>}
+        {wallpaperSources()}
         {v.wallMode==='rotation'&&rotationField&&<Row title="轮换间隔" icon="ReloadIcon"
           value={typeof rotationValue==='number'?rotationLabel(rotationValue*(rotationKey==='rotationSeconds'?1:60)):'正在读取…'}
           navigate disabled={typeof rotationValue!=='number'} onClick={()=>choose(rotationKey)}/>}
         {v.wallMode==='daily'&&<>
-          <DailyWallpaperSource client={client} disabled={busy}/>
           {v.dailySource==='movie-daily'&&inlineControls(['showMovieInfo'])}
           <Row title="当前图片详情" icon="ImageIcon"
             value={String((v.dailyWallpaper as Record<string,unknown>|undefined)?.title||'')} navigate
@@ -1100,15 +1152,17 @@ export function App(){
           <p className="section-note">每天更新，断网保留当前背景。</p>
         </>}
         {v.wallMode==='weather'&&<>
-          <WeatherSummary client={client}/>
+          {metadata?.fields.weatherWallpaperMode&&inlineControls(['weatherWallpaperMode'])}
           {inlineControls(['dayNight'])}
           {controls(['weatherQuality'])}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&<MediaPackRow client={client} id="ambience" disabled={!canWrite||busy}
+            run={(action,id)=>perform('components',action,id,false)}/>}
+          {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&inlineControls(['weatherSound'])}
           <Row title="天气设置" icon="SunIcon" value={weatherSettingSummary()}
             navigate onClick={()=>open({kind:'weather',title:'天气设置'},true)}/>
         </>}
         {metadata?.fields.wallSound&&inlineControls(['wallSound'])}
         {metadata?.fields.wallVolume&&v.wallSound&&inlineControls(['wallVolume'])}
-        <WeatherComponentRow client={client} id="weather" onClick={()=>open({kind:'weather-component',id:'weather',title:'动态天气壁纸组件'},true)}/>
       </Group>
     </>;
     case 'media-rotation':
@@ -1127,6 +1181,7 @@ export function App(){
           if(await perform(domain,key,ids)&&epoch===viewEpoch.current)back();
         }}/>:null;
       const items=library.filter(item=>((item.video||item.kind==='video')?'video':'image')===type);
+      if(saver&&type==='image')items.unshift(BLACK_BACKGROUND);
       const canRestoreBuiltin=type==='image'&&builtinHidden&&metadata?.wallpapers.some(item=>item.id===BUILTIN_WALLPAPER&&item.canDelete);
       return <><div className="media-tabs"><div className="media-type-options" role="tablist" aria-label="壁纸类型">{types.map((value,index)=><button key={value} id={`media-tab-${value}`} type="button" role="tab" aria-selected={type===value} aria-controls="media-results" tabIndex={type===value?0:-1} onClick={()=>selectType(value)} onKeyDown={event=>{const next=event.key==='ArrowRight'||event.key==='ArrowLeft'?1-index:event.key==='Home'?0:event.key==='End'?1:-1;if(next<0)return;event.preventDefault();selectType(types[next]);event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus();}}>{value==='image'?'静态壁纸':'视频壁纸'}</button>)}</div>
         {metadata?.fields[key]&&<button type="button" className="text-action media-multi" disabled={busy||!canWrite||!library.length}
@@ -1140,8 +1195,9 @@ export function App(){
               const epoch=viewEpoch.current;
               if(await perform(domain,saver?'saverMedia':'wallpaper',item.id)&&epoch===viewEpoch.current)back();
             }}>
-              {item.bytes>0&&<ResourceImage src={client.resource(`wallpaper/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.posterVersion||String(item.bytes))}`)} alt=""/>}
-              <span><strong>{item.name}</strong><small>{mediaHint(item)}</small></span>
+              {item.id===BLACK_BACKGROUND.id?<span className="black-thumbnail" aria-hidden="true"/>:
+                item.bytes>0&&<ResourceImage src={client.resource(`wallpaper/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.posterVersion||String(item.bytes))}`)} alt=""/>}
+              <span><strong>{item.name}</strong>{item.id!==BLACK_BACKGROUND.id&&<small>{mediaHint(item)}</small>}</span>
               {((saver?v.saverRotating:v.wallSubset)?selection(saver).includes(item.id):(saver?v.saverMedia:v.wallpaper)===item.id)&&<Icon name="CheckIcon" className="blue"/>}
             </button>
             {item.canRename&&<button className="icon-button" aria-label={`重命名${item.name}`}
@@ -1169,7 +1225,9 @@ export function App(){
         footerHost={movieWallFooterHost}/>;
     }
     case 'screensaver':return screensaverSettings();
-    case 'holiday-preview':return holidayState&&<HolidayPreview client={client} state={holidayState} disabled={busy||!canWrite} run={runHoliday}/>;
+    case 'saver-greeting-artworks':return <SaverGreetingArtworks client={client} disabled={busy||!canWrite}
+      run={(field,value)=>perform('saverLibrary',field,value,false)} back={back}/>;
+    case 'holiday-preview':return holidayState&&<HolidayPreview client={client} disabled={busy||!canWrite} run={runHoliday}/>;
     case 'holiday-builtin':return holidayState&&<HolidayBuiltins state={holidayState} disabled={busy||!canWrite} run={runHoliday}/>;
     case 'holiday-mine':return holidayState&&<MyHolidays state={holidayState} open={openHoliday} disabled={busy||!canWrite}/>;
     case 'holiday-edit':return holidayState&&<HolidayEditor key={view.id||'new'} client={client} state={holidayState} id={view.id||''} disabled={busy||!canWrite} run={runHoliday} back={back}/>;
@@ -1492,9 +1550,9 @@ export function App(){
       </div>
       {previewOnPage&&<ResourceImageRefresh.Provider value={desktopPreviewVersion}>
         {saverPreviewOnPage?<SaverPreview client={client} suspended={!!upload}/>:
-          holidayExpanded&&desktopCategory==='home'&&page!=='second'&&holidayState?
+          holidayExpanded&&desktopCategory==='home'&&desktopFold==='info'&&page!=='second'&&holidayState?
             <HolidayDesktop key={desktopPreviewVersion} client={client} theme={holidayState.next?.theme}
-              title={holidayState.next?.title} wish={holidayState.next?.wish} simple={holidayState.simple}/>:
+              title={holidayState.next?.title} wish={holidayState.next?.wish}/>:
             <Preview client={client} page={page} suspended={!!upload}/>}
       </ResourceImageRefresh.Provider>}
       {showDesktopTabs&&<div className="desktop-category-tabs">
@@ -1528,7 +1586,7 @@ export function App(){
           {taskFeedback(undefined)}{!view&&notice&&noticePersistent&&<p className="section-note" role="status">{notice}</p>}
           {!view&&error&&<p className="form-error" role="alert">{error}</p>}
           <fieldset ref={content} className="connection-controls" disabled={ended||client.restoring}>
-            {tab===0?<div id="desktop-category-content" role="tabpanel" aria-labelledby={`desktop-category-${desktopCategory}`}>{desktop()}</div>:tab===1?quick():tab===2?apps():tab===childTab?children():tab===toolsTab?tools():tab===generalTab?general():help()}
+            {tab===0?<div id="desktop-category-content" role="tabpanel" aria-labelledby={`desktop-category-${desktopCategory}`}>{desktop()}</div>:tab===1?quick():tab===2?apps():tab===childTab?children():tab===generalTab?general():help()}
           </fieldset>
         </>}
       </main>

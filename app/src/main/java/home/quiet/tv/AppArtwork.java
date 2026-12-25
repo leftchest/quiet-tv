@@ -24,21 +24,51 @@ final class AppArtwork {
     static Bitmap load(Context context,ResolveInfo info,long lastUpdateTime){
         return load(context,info);
     }
+    static boolean usesIcon(String shape){return !"rectangle".equals(shape);}
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom){
         return load(context,info,allowCustom,null);
     }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom,String source){
-        if(allowCustom){Bitmap custom=custom(context,info.activityInfo.packageName);if(custom!=null)return custom;}
-        return original(context,info,width(context),source==null?sourceKey(context,info):source);
+        return load(context,info,allowCustom,source,false);
+    }
+    static Bitmap load(Context context,ResolveInfo info,String source,boolean useIcon){
+        Bitmap custom=confirmedCustom(context,info.activityInfo.packageName);
+        if(custom!=null)return custom;
+        return load(context,info,false,source,useIcon);
+    }
+    static Bitmap load(Context context,ResolveInfo info,boolean allowCustom,String source,boolean useIcon){
+        int outputWidth=width(context);
+        String artworkSource=source==null?sourceKey(context,info):source;
+        if(allowCustom){
+            String pkg=info.activityInfo.packageName;
+            java.io.File file=AppCoverStore.get(context).file(pkg);
+            if(file!=null){
+                Bitmap custom=AppArtworkCache.loadAnySize(context,"cover|"+outputWidth+"|"+artworkSource+"|"+file.getName(),
+                    ()->decodeCustom(context,file));
+                if(custom!=null)return custom;
+            }
+        }
+        return original(context,info,outputWidth,artworkSource,useIcon);
     }
     static String artworkSource(String pkg,long updatedAt){return pkg+":"+updatedAt;}
-    private static Bitmap original(Context context,ResolveInfo info,int outputWidth,String source){
-        int outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
-        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->renderOriginal(context,info,outputWidth));
+    static long updatedAt(Context context,String pkg){
+        try{return context.getPackageManager().getPackageInfo(pkg,0).lastUpdateTime;}
+        catch(PackageManager.NameNotFoundException missing){return -1;}
     }
-    private static Bitmap renderOriginal(Context context,ResolveInfo info,int outputWidth){
+    private static Bitmap original(Context context,ResolveInfo info,int outputWidth,String source,boolean useIcon){
+        int width=useIcon?iconSide(outputWidth):outputWidth;
+        int height=useIcon?width:Math.round(HEIGHT*outputWidth/(float)WIDTH);
+        return AppArtworkCache.load(context,source+(useIcon?"|icon":"|banner"),width,height,()->renderOriginal(context,info,outputWidth,useIcon));
+    }
+    private static Bitmap renderOriginal(Context context,ResolveInfo info,int outputWidth,boolean useIcon){
         PackageManager pm=context.getPackageManager();Drawable banner=null;
         ActivityInfo activity=info.activityInfo;
+        if(useIcon){
+            Drawable icon=resource(pm,activity.applicationInfo,activity.applicationInfo.icon);
+            if(icon==null)icon=resource(pm,activity.applicationInfo,activity.getIconResource());
+            if(icon==null)icon=info.loadIcon(pm);
+            return NativeAppIcon.render(icon!=null?icon:new QuickControlIcon("app-window"),outputWidth);
+        }
         Bitmap system=SystemArtwork.render(activity.packageName,outputWidth);
         if(system!=null)return system;
         if(Build.VERSION.SDK_INT>=21){banner=resource(pm,activity.applicationInfo,activity.getBannerResource());if(banner==null)banner=activity.loadBanner(pm);}
@@ -49,42 +79,52 @@ final class AppArtwork {
     }
 
     static Bitmap thumbnail(Context context,String pkg,long updatedAt,Drawable fallback,int outputWidth){
+        return thumbnail(context,pkg,updatedAt,fallback,outputWidth,false);
+    }
+    static Bitmap thumbnail(Context context,String pkg,long updatedAt,Drawable fallback,int outputWidth,boolean useIcon){
         java.io.File file=AppCoverStore.get(context).file(pkg);
         if(file!=null&&(!LegacyIconRecovery.supported()||LegacyIconRecovery.get(context).confirmed(pkg,file.getName()))){
             try{Bitmap image=AppCoverImages.load(file,outputWidth);if(image!=null)return image;}
             catch(RuntimeException|OutOfMemoryError unavailable){android.util.Log.w("QuietTV","Custom cover unavailable; using original artwork");}
         }
-        int outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
-        String source="thumbnail|"+pkg+"|"+updatedAt;
-        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->{
+        int resultWidth=useIcon?iconSide(outputWidth):outputWidth;
+        int resultHeight=useIcon?resultWidth:Math.round(HEIGHT*outputWidth/(float)WIDTH);
+        String source="thumbnail|"+pkg+"|"+updatedAt+(useIcon?"|icon":"|banner");
+        return AppArtworkCache.load(context,source,resultWidth,resultHeight,()->{
             ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
             if(entry==null)entry=launchEntry(context,pkg);
-            if(entry!=null)return renderOriginal(context,entry,outputWidth);
-            Bitmap system=SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
+            if(entry!=null)return renderOriginal(context,entry,outputWidth,useIcon);
+            Bitmap system=useIcon?null:SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
             PackageManager pm=context.getPackageManager();
             ApplicationInfo info=null;
             try{info=pm.getApplicationInfo(pkg,0);}
             catch(PackageManager.NameNotFoundException missing){}
-            Drawable art=declaredIcon(pm,info,0);
+            Drawable art=useIcon?resource(pm,info,info==null?0:info.icon):declaredIcon(pm,info,0);
+            if(useIcon&&art==null&&info!=null)art=info.loadIcon(pm);
             if(art==null)art=fallback==null?new QuickControlIcon("app-window"):fallback;
-            synchronized(art){return render(art,false,outputWidth);}
+            synchronized(art){return useIcon?NativeAppIcon.render(art,outputWidth):render(art,false,resultWidth,resultHeight);}
         });
     }
 
     static Bitmap load(Context context,String pkg,ApplicationInfo info){
+        return load(context,pkg,info,false);
+    }
+    static Bitmap load(Context context,String pkg,ApplicationInfo info,boolean useIcon){
         Bitmap custom=confirmedCustom(context,pkg);if(custom!=null)return custom;
         int outputWidth=width(context),outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
         long updatedAt=-1;
         try{updatedAt=context.getPackageManager().getPackageInfo(pkg,0).lastUpdateTime;}catch(PackageManager.NameNotFoundException missing){}
         String source="app|"+pkg+"|"+updatedAt;
-        return AppArtworkCache.load(context,source,outputWidth,outputHeight,()->{
+        int resultWidth=useIcon?iconSide(outputWidth):outputWidth,resultHeight=useIcon?resultWidth:outputHeight;
+        return AppArtworkCache.load(context,source+(useIcon?"|icon":"|banner"),resultWidth,resultHeight,()->{
             ResolveInfo entry=new HomeAppCatalog(context).find(pkg);
             if(entry==null)entry=launchEntry(context,pkg);
-            if(entry!=null)return renderOriginal(context,entry,outputWidth);
-            Bitmap system=SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
+            if(entry!=null)return renderOriginal(context,entry,outputWidth,useIcon);
+            Bitmap system=useIcon?null:SystemArtwork.render(pkg,outputWidth);if(system!=null)return system;
             PackageManager pm=context.getPackageManager();
-            Drawable icon=declaredIcon(pm,info,0);
-            return render(icon==null?new QuickControlIcon("app-window"):icon,false,outputWidth);
+            Drawable icon=useIcon?resource(pm,info,info==null?0:info.icon):declaredIcon(pm,info,0);
+            if(useIcon&&icon==null&&info!=null)icon=info.loadIcon(pm);
+            return useIcon?NativeAppIcon.render(icon==null?new QuickControlIcon("app-window"):icon,outputWidth):render(icon==null?new QuickControlIcon("app-window"):icon,false,resultWidth,resultHeight);
         });
     }
 
@@ -196,6 +236,7 @@ final class AppArtwork {
             cachedDisplayWidth=displayWidth;cachedOutputWidth=output;return output;
         }
     }
+    static int iconSide(int outputWidth){return Math.max(1,Math.round(outputWidth*256f/WIDTH));}
     static int targetWidth(int screenWidth,boolean lowRam,int memoryMb){
         if(lowRam || memoryMb<256)return WIDTH;
         return Math.max(WIDTH,Math.min(720,Math.round(WIDTH*screenWidth/1920f)));
@@ -203,8 +244,10 @@ final class AppArtwork {
 
     static Bitmap render(Drawable art,boolean banner){return render(art,banner,WIDTH);}
     private static Bitmap render(Drawable art,boolean banner,int outputWidth){
+        return render(art,banner,outputWidth,Math.round(HEIGHT*outputWidth/(float)WIDTH));
+    }
+    private static Bitmap render(Drawable art,boolean banner,int outputWidth,int outputHeight){
         if(!banner&&art!=null){
-            int outputHeight=Math.round(HEIGHT*outputWidth/(float)WIDTH);
             if(Build.VERSION.SDK_INT>=26){
                 Bitmap adaptive=AdaptiveIconArt.render(art,outputWidth,outputHeight);
                 if(adaptive!=null)return adaptive;
@@ -216,10 +259,10 @@ final class AppArtwork {
             Bitmap legacy=legacy(art,sample,analysis,outputWidth,outputHeight);
             if(legacy!=null)return legacy;
         }
-        return plain(art,banner,outputWidth);
+        return plain(art,banner,outputWidth,outputHeight);
     }
-    private static Bitmap plain(Drawable art,boolean banner,int outputWidth){
-        float ratio=outputWidth/(float)WIDTH;int outputHeight=Math.round(HEIGHT*ratio);
+    private static Bitmap plain(Drawable art,boolean banner,int outputWidth,int outputHeight){
+        float ratio=outputWidth/(float)WIDTH;
         int limitWidth=banner?outputWidth:Math.round(116*ratio),limitHeight=banner?outputHeight:Math.round(116*ratio);
         int nativeWidth=art==null?1:Math.max(1,art.getIntrinsicWidth()),nativeHeight=art==null?1:Math.max(1,art.getIntrinsicHeight());
         int width=nativeWidth,height=nativeHeight;

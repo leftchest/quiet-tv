@@ -21,7 +21,7 @@ import java.util.Map;
 /** Native weather location and source settings. */
 final class WeatherSettingsSheet {
     static final int LOCATION_REQUEST=7431;
-    private final AppManagementActivity ui;
+    private final ManagementUi ui;
     private final WeatherStore store;
     private final WeatherClient sources;
     private final WeatherController controller;
@@ -30,13 +30,13 @@ final class WeatherSettingsSheet {
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
     private DesktopSettingsRow automatic,city,refreshRow,serviceRow;
-    private TextView status,autoSummary,serviceCopy,weatherAttribution;
+    private TextView status,autoSummary,serviceCopy;
     private String root="sources",error="",lastWeatherState;
     private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
     private View origin;
     private int renderGeneration;
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed){this(ui,changed,()->{});}
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);}
+    WeatherSettingsSheet(ManagementUi ui,Runnable changed){this(ui,changed,()->{});}
+    WeatherSettingsSheet(ManagementUi ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);}
     private WeatherCityPicker cityPicker(){
         if(cities==null)cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});
         return cities;
@@ -66,7 +66,7 @@ final class WeatherSettingsSheet {
             else ui.error(failure);
         }
     }
-    static String updateLabel(AppManagementActivity ui,WeatherData data,boolean loading,String failure){
+    static String updateLabel(ManagementUi ui,WeatherData data,boolean loading,String failure){
         if(loading)return ui.tr("刷新中…","Updating…");
         long now=System.currentTimeMillis();
         if(data!=null&&data.usable(now)){
@@ -87,15 +87,36 @@ final class WeatherSettingsSheet {
     private void create(){
         origin=ui.getCurrentFocus();String title=root.equals("location")?tr("天气位置","Weather location"):root.equals("details")?tr("天气","Weather"):tr("来源与服务","Sources and services");
         sheet=ui.new Sheet(title);ManagementUi.Sheet current=sheet;
-        sheet.settingsLayout(tr("关闭","Close"),this::close);sheet.settingsActions(false);if(root.equals("sources"))sheet.contentSize(520,365);else if(root.equals("details"))sheet.contentSize(560,560);sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
-        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();sheet.show(null);updateDemand();
+        Button close=sheet.settingsLayout(tr("关闭","Close"),this::close);sheet.settingsActions(false);if(root.equals("sources"))sheet.contentSize(520,365);else if(root.equals("details"))sheet.contentSize(560,560);sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
+        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();
+        View initial=firstFocusable(sheet.body);
+        sheet.show(initial!=null?initial:close);
+        current.box.post(()->{
+            if(sheet!=current||!current.dialog.isShowing())return;
+            View target=firstFocusable(current.body);
+            if(target==null)target=close;
+            target.requestFocusFromTouch();
+        });
+        updateDemand();
+    }
+    private View firstFocusable(View view){
+        if(view==null||view.getVisibility()!=View.VISIBLE||!view.isEnabled())return null;
+        if(view.isFocusable())return view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                View found=firstFocusable(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
     }
     void showCity(){
         boolean restore=sheet!=null;if(restore)sheet.dialog.hide();cityPicker().show(()->{if(destroyed)return;if(restore&&sheet!=null&&active){sheet.dialog.show();render();}changed.run();});
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
-        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=weatherAttribution=null;
+        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=null;
         if(root.equals("location")){
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
@@ -105,9 +126,12 @@ final class WeatherSettingsSheet {
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
             city=row(group,tr("手动选择位置","Choose location manually"),"weather-sheet-city",this::showCity,false);
-            sheet.body.addView(ui.section(tr("来源与服务","Sources and services")));
+            TextView sourceTitle=ui.section(tr("来源与服务","Sources and services"));
+            ((LinearLayout.LayoutParams)sourceTitle.getLayoutParams()).setMargins(0,ui.px(12),0,ui.px(12));
+            sheet.body.addView(sourceTitle);
             LinearLayout sourcesGroup=ui.group();sheet.body.addView(sourcesGroup,new LinearLayout.LayoutParams(-1,-2));
             renderSources(sourcesGroup);
+            renderService(sheet.body);
             LinearLayout statusGroup=ui.group();sheet.body.addView(statusGroup,new LinearLayout.LayoutParams(-1,-2));
             refreshRow=row(statusGroup,tr("立即刷新","Refresh now"),"weather-sheet-refresh",this::refreshWeather,false);
             refreshRow.tail("");
@@ -115,8 +139,6 @@ final class WeatherSettingsSheet {
             status=copy("");
             androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
             statusGroup.addView(status);
-            weatherAttribution=copy("");
-            statusGroup.addView(weatherAttribution);
         }else{
             LinearLayout group=ui.group();
             LinearLayout.LayoutParams header=new LinearLayout.LayoutParams(-1,-2);
@@ -128,23 +150,21 @@ final class WeatherSettingsSheet {
             status=copy("");
             androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
             sheet.body.addView(status);
-            weatherAttribution=copy("");
-            sheet.body.addView(weatherAttribution);
             renderSources(sheet.body);
+            renderService(sheet.body);
         }
         refresh();
         sheet.body.post(()->{
             if(sheet!=current||version!=renderGeneration||!sheet.dialog.isShowing())return;
             View target=tag==null?null:sheet.box.findViewWithTag(tag);
-            if(target==null||!target.isShown()||!target.isEnabled())
-                target=automatic!=null?automatic:refreshRow.isEnabled()?refreshRow:providers.get(store.provider());
+            if(target==null||!target.isShown()||!target.isEnabled())target=firstFocusable(sheet.body);
             if(target!=null)target.requestFocusFromTouch();
         });
     }
     private void renderSources(LinearLayout parent){
         int cardHeight=ui.px(51);
         parent.addView(sourceCard("auto"),new LinearLayout.LayoutParams(-1,cardHeight));
-        for(String[] pair:new String[][]{{"qweather","uapi"},{"openweather","openmeteo"}}){
+        for(String[] pair:new String[][]{{"xiaomi","qweather"},{"uapi","openweather"}}){
             LinearLayout line=ui.row();
             LinearLayout.LayoutParams rowLayout=new LinearLayout.LayoutParams(-1,cardHeight);
             rowLayout.topMargin=ui.px(8);
@@ -155,13 +175,23 @@ final class WeatherSettingsSheet {
                 line.addView(sourceCard(pair[i]),tileLayout);
             }
         }
-        serviceRow=row(parent,tr("服务说明","Service information"),"weather-sheet-service",()->{
+        LinearLayout.LayoutParams openMeteoLayout=new LinearLayout.LayoutParams(-1,cardHeight);
+        openMeteoLayout.topMargin=ui.px(8);
+        parent.addView(sourceCard("openmeteo"),openMeteoLayout);
+    }
+    private void renderService(LinearLayout parent){
+        LinearLayout serviceGroup=ui.group();
+        LinearLayout.LayoutParams serviceLayout=new LinearLayout.LayoutParams(-1,-2);
+        serviceLayout.topMargin=ui.px(8);
+        serviceLayout.bottomMargin=ui.px(8);
+        parent.addView(serviceGroup,serviceLayout);
+        serviceRow=row(serviceGroup,tr("服务说明","Service information"),"weather-sheet-service",()->{
             serviceExpanded=!serviceExpanded;
             refresh();
         },false);
         serviceCopy=copy("");
-        serviceCopy.setPadding(ui.px(12),0,ui.px(12),ui.px(6));
-        parent.addView(serviceCopy);
+        serviceCopy.setPadding(ui.px(12),ui.px(2),ui.px(12),0);
+        serviceGroup.addView(serviceCopy);
     }
     private LinearLayout sourceCard(String id){
         boolean auto=id.equals("auto");
@@ -175,6 +205,7 @@ final class WeatherSettingsSheet {
         ImageView mark=new ImageView(ui);
         mark.setDuplicateParentStateEnabled(true);
         if(auto)mark.setImageDrawable(new QuickControlIcon("refresh-cw"));
+        else if("xiaomi".equals(id))mark.setImageDrawable(new QuickControlIcon("cloud-sun"));
         else try(InputStream input=ui.getAssets().open("phone-settings/assets/weather-"+id+".png")){
             Bitmap bitmap=BitmapFactory.decodeStream(input);
             if("uapi".equals(id)&&bitmap!=null){
@@ -239,16 +270,15 @@ final class WeatherSettingsSheet {
     private void refresh(){
         if(sheet==null)return;
         WeatherData data=store.cached(ui.chinese());
-        if(city!=null)city.value(store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
-        if(automatic!=null)automatic.checked(store.automatic());
+        boolean xiaomi="xiaomi".equals(store.provider());
+        if(city!=null){
+            city.available(!xiaomi);
+            city.value(xiaomi?(data==null?tr("系统天气","System weather"):data.city):store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
+        }
+        if(automatic!=null){automatic.available(!xiaomi);automatic.checked(xiaomi||store.automatic());}
         if(refreshRow!=null){
             refreshRow.available(true);
             refreshRow.value(updateLabel(ui,data,weatherLoading,controller.errorMessage()));
-            String attribution=data!=null?data.attribution(ui.chinese()):"";
-            if(weatherAttribution!=null){
-                weatherAttribution.setText(attribution);
-                weatherAttribution.setVisibility(attribution.isEmpty()?View.GONE:View.VISIBLE);
-            }
         }
         String selected=store.provider();
         for(Map.Entry<String,LinearLayout> entry:providers.entrySet()){
@@ -263,10 +293,14 @@ final class WeatherSettingsSheet {
             if(serviceExpanded){
                 boolean meteoData=data!=null&&"openmeteo".equals(data.provider);
                 String information=data==null?"":tr("当前来源  ","Current source  ")+WeatherClient.providerName(data.provider)+"\n";
-                information+=tr("天气请求会向所选来源发送地点或坐标。","Weather requests send the location or coordinates to the selected service.");
+                information+="xiaomi".equals(selected)
+                    ?tr("小米天气由系统天气应用提供，使用系统当前城市。","Xiaomi Weather is provided by the system weather app for its current city.")
+                    :tr("天气请求会向所选来源发送地点或坐标。","Weather requests send the location or coordinates to the selected service.");
                 if("openmeteo".equals(selected)||("auto".equals(selected)&&store.meteoFallback())||meteoData)
                     information+="\n"+tr("Open-Meteo 提供模型估算。免费接口仅限非商业使用，有请求限额。","Open-Meteo provides model estimates. Free API access is for non-commercial use and has request limits.");
                 if(meteoData)information+="\n"+tr("天气数据由 Open-Meteo 提供，按 CC BY 4.0 使用。","Weather data by Open-Meteo, under CC BY 4.0.");
+                String attribution=data!=null?data.attribution(ui.chinese()):"";
+                if(!attribution.isEmpty())information+="\n"+attribution;
                 serviceCopy.setText(information);
             }
         }
@@ -281,7 +315,7 @@ final class WeatherSettingsSheet {
         controller.wallpaperWeather(needed,forecast?changed:null);
         if(active&&needed)controller.resume();else controller.pause();
     }
-    void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();}
+    void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();if(value&&active)controller.syncSelection();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}
     void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();if(cities!=null)cities.pause();if(sheet!=null)sheet.dialog.hide();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}

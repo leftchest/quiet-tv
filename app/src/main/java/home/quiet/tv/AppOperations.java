@@ -81,15 +81,28 @@ final class AppOperations {
             String command=action==Action.DISABLE?adb.capabilities.disableCommand:action==Action.ENABLE?(enabled==0?adb.capabilities.defaultStateCommand:adb.capabilities.enableCommand):action==Action.UNINSTALL?adb.capabilities.uninstallCommand:adb.capabilities.restore;
             String id=UUID.randomUUID().toString();record(id,user,before,action,null,"执行前");
             adb.validateUser();if(!allowed.call())throw new InterruptedIOException("操作已取消或连接已结束");String failure="";
-            try{adb.shell(adb.formatPackageCommand(command,user,before.pkg));}catch(Exception e){failure=e.getMessage()==null?e.toString():e.getMessage();}
-            AppRepository.App after;
+            try{adb.shell(adb.formatPackageCommand(command,user,before.pkg));}catch(Exception e){
+                failure=e.getMessage()==null?e.toString():e.getMessage();
+                DiagnosticLog.info("system.operation.command","operation="+id+" action="+action.name()+" error="+e.getClass().getSimpleName());
+            }
+            AppRepository.App after;boolean reconnected=false;
             try{adb.validateUser();after=repository.find(adb,before.pkg);}
-            catch(Exception e){record(id,user,before,action,null,"结果不明");throw new IOException("连接中断，结果未确认。请重新连接查询，不要重复操作",e);}
+            catch(Exception e){
+                DiagnosticLog.info("system.operation.readback","operation="+id+" action="+action.name()+" stage=initial error="+e.getClass().getSimpleName());
+                try{
+                    ManagementAdb management=ManagementAdb.existing();
+                    if(management==null || management.adb!=adb || !management.reconnectForReadback(adb))throw new IOException("ADB 管理连接不可用",e);
+                    adb.validateUser();after=repository.find(adb,before.pkg);reconnected=true;
+                }catch(Exception retry){
+                    DiagnosticLog.info("system.operation.readback","operation="+id+" action="+action.name()+" stage=reconnect error="+retry.getClass().getSimpleName());
+                    record(id,user,before,action,null,"结果不明（未重复操作）");
+                    throw new IOException("命令已提交，重连后仍无法核对结果。请稍后刷新应用列表，不要重复操作",retry);
+                }
+            }
             boolean success=action==Action.UNINSTALL?(before.system?after!=null && after.verified && after.system && after.recoverable && !after.installed:after==null || !after.installed):after!=null && after.verified && after.installed
                 && after.versionCode==before.versionCode && (action==Action.DISABLE?after.enabledSetting==3:action==Action.ENABLE?after.enabledSetting==enabled:after.system);
-            record(id,user,before,action,after,success?"已核对实际状态":"未达到目标状态");
+            record(id,user,before,action,after,success?(reconnected?"已核对实际状态（重连回读）":"已核对实际状态"):"未达到目标状态");
             if(!success)throw new IOException("操作未完成："+failure);
-            if(!failure.isEmpty())throw new IOException("已观察到目标状态，但命令报错；请刷新应用列表核对，不要重复操作");
             return action.label+"成功";
         }finally{MUTATION.unlock();}
     }

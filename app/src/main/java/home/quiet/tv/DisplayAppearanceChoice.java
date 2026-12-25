@@ -13,27 +13,32 @@ final class DisplayAppearanceChoice extends LinearLayout {
     static final float LABEL_INSET=12;
     interface Preview {void value(String key,Object value);void clear(String key);}
     interface Access {String read();void save(String value)throws IOException;}
+    interface Thumbnail {android.graphics.drawable.Drawable create(String id);}
+    private Thumbnail thumbnail;
     interface Failure {void failed(String message);}
     private Failure failure;
     private String operationError="";
     private final ManagementUi ui;private final Access access;private final boolean inline;private final String key,title;private final String[] values,names;private final Preview preview;private final Runnable rewired;
     private final ArrayList<View[]> rows=new ArrayList<>();private String committed,draft;private boolean opened,updating;private TextView pendingLabel;
+    private boolean quickAdjust,immediate;
     private boolean dialogStyle,optionsOnly,twoColumns,singleRow,solidSelection,available=true,saving,asyncSave,rendered;
+    private DesktopSettingsRow expandedHeader;
     private DesktopSettingsRow trigger;
     private View expandedContent;
     private UiMotion.Exit collapsing;
     private androidx.core.view.OneShotPreDrawListener pendingReflow;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener outside=(old,next)->{if(inside(old)&&!inside(next))cancel(false);};
     DisplayAppearanceChoice(ManagementUi ui,DesktopSettingsStore store,String key,String title,String[] values,String[] names,Preview preview,Runnable rewired){
-        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"clock-style".equals(key)?store.clockStyle():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():DesktopSettingsStore.SECOND_APP_FOCUS_STYLE.equals(key)?store.secondAppFocusStyle():GlassStyle.KEY.equals(key)?store.glassStyle().id:"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():"second-icon-shape".equals(key)?store.secondIconShape():"second-grid-limit".equals(key)?String.valueOf(store.secondGridLimit()):String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(value):value);}},values.length<=3&&!GlassStyle.KEY.equals(key),preview,rewired);asyncSave=true;
+        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():DesktopSettingsStore.SECOND_APP_FOCUS_STYLE.equals(key)?store.secondAppFocusStyle():GlassStyle.KEY.equals(key)?store.glassStyle().id:"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():"second-icon-shape".equals(key)?store.secondIconShape():"second-grid-limit".equals(key)?String.valueOf(store.secondGridLimit()):String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(value):value);}},false,preview,rewired);asyncSave=true;
     }
     DisplayAppearanceChoice(ManagementUi ui,String key,String title,String[] values,String[] names,Access access,boolean inline,Preview preview,Runnable rewired){
         super(ui);this.ui=ui;failure=ui::error;this.access=access;this.inline=inline;this.key=key;this.title=title;this.values=values;this.names=names;this.preview=preview;this.rewired=rewired;setOrientation(VERTICAL);setClipChildren(false);setClipToPadding(false);committed=current();draft=committed;
     }
     private int p(float n){return ui.px(n*.75f);}
     private String current(){return access.read();}
-    private boolean shapeChoice(){return "icon-shape".equals(key)||"second-icon-shape".equals(key);}
-    private boolean inside(View v){while(v!=null){if(v==this)return true;v=v.getParent() instanceof View?(View)v.getParent():null;}return false;}
+    private boolean shapeChoice(){return false;}
+    private boolean inside(View v){return inside(v,this);}
+    private boolean inside(View v,View parent){while(v!=null){if(v==parent)return true;v=v.getParent() instanceof View?(View)v.getParent():null;}return false;}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!rendered)render();getViewTreeObserver().addOnGlobalFocusChangeListener(outside);}
     @Override protected void onDetachedFromWindow(){if(collapsing!=null){collapsing.finish();collapsing=null;}if(pendingReflow!=null){pendingReflow.removeListener();pendingReflow=null;}getViewTreeObserver().removeOnGlobalFocusChangeListener(outside);super.onDetachedFromWindow();}
     private Object value(String text){return "dock-limit".equals(key)||"second-grid-limit".equals(key)?Integer.valueOf(text):text;}
@@ -66,7 +71,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
             cp.bottomMargin=p(8);
             addView(caption,cp);
         }
-        else if(!optionsOnly){if(trigger==null){trigger=new DesktopSettingsRow(ui,title,"",false);trigger.setOnClickListener(v->{if(opened)cancel(true);else{opened=true;draft=committed;render();focusValue(committed);}});identify(trigger,"appearance-"+key);addView(trigger,new LayoutParams(-1,p(dialogStyle?59.95f:59.63f)));}int height=p(dialogStyle?59.95f:59.63f);if(trigger.getLayoutParams().height!=height){trigger.getLayoutParams().height=height;trigger.requestLayout();}trigger.displayStyle();if(dialogStyle)trigger.textSizes(14.016f,11.52f);trigger.hideIcon();trigger.value(name(committed));trigger.tail(opened?"settings-up":"arrow");rows.add(new View[]{trigger});}
+        else if(!optionsOnly){if(trigger==null){trigger=new DesktopSettingsRow(ui,title,"",false);trigger.setOnClickListener(v->{if(opened)cancel(true);else if(quickAdjust&&drafting())choose(draft);else{opened=true;draft=committed;render();focusValue(committed);}});if(quickAdjust)trigger.setOnKeyListener((v,key,event)->adjust(key,event));identify(trigger,"appearance-"+key);addView(trigger,new LayoutParams(-1,p(dialogStyle?59.95f:59.63f)));}int height=p(dialogStyle?59.95f:59.63f);if(trigger.getLayoutParams().height!=height){trigger.getLayoutParams().height=height;trigger.requestLayout();}trigger.displayStyle();if(dialogStyle)trigger.textSizes(14.016f,11.52f);trigger.hideIcon();updateTrigger();rows.add(new View[]{trigger});}
         if(inline||opened||optionsOnly){
             LinearLayout expanded=ui.column();
             addView(expanded,new LayoutParams(-1,-2));
@@ -78,6 +83,12 @@ final class DisplayAppearanceChoice extends LinearLayout {
             if(!inline&&!optionsOnly){
                 expanded.setBackgroundDrawable(ui.surface(0x1f000000,0x1f000000,0,15));
                 expanded.setClipChildren(true);
+                if(expandedHeader!=null){
+                    // The options panel is rebuilt on each expansion. Reuse the same switch and focus ID.
+                    if(expandedHeader.getParent() instanceof ViewGroup)((ViewGroup)expandedHeader.getParent()).removeView(expandedHeader);
+                    expanded.addView(expandedHeader,new LayoutParams(-1,ui.px(44.72f)));
+                    rows.add(new View[]{expandedHeader});
+                }
                 expanded.addView(optionScroll(options),new LayoutParams(-1,-2));
             }else expanded.addView(options,new LayoutParams(-1,-2));
             ArrayList<View> segment=new ArrayList<>();
@@ -87,14 +98,22 @@ final class DisplayAppearanceChoice extends LinearLayout {
                     b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,9.6f*ui.unit);
                     b.setPadding(p(3.2f),0,p(3.2f),0);
                 }
+                if(thumbnail!=null){
+                    android.graphics.drawable.Drawable art=thumbnail.create(id);
+                    if(art!=null){
+                        art.setBounds(0,0,ui.px(80),ui.px(45));
+                        b.setCompoundDrawables(null,art,null,null);
+                        b.setCompoundDrawablePadding(ui.px(4));
+                    }
+                }
                 buttons.add(b);
             }
             int columns=twoColumns?gridColumns(buttons):1;LinearLayout gridRow=null;ArrayList<View> gridSegment=new ArrayList<>();
             for(int i=0;i<buttons.size();i++){Button b=buttons.get(i);
                 if(twoColumns){if(i%columns==0){gridRow=ui.row();gridRow.setClipChildren(false);gridSegment.clear();LayoutParams rp=new LayoutParams(-1,-2);if(i>0)rp.topMargin=p(6.4f);options.addView(gridRow,rp);}b.setMinHeight(p(43.52f));b.setMinimumHeight(p(43.52f));LayoutParams bp=new LayoutParams(0,-1,1);if(i%columns>0)bp.leftMargin=p(8);gridRow.addView(b,bp);gridSegment.add(b);if(i%columns==columns-1||i==values.length-1){rows.add(gridSegment.toArray(new View[0]));if(columns>1&&i%columns==0){LayoutParams space=new LayoutParams(0,-1,1);space.leftMargin=p(8);gridRow.addView(new View(ui),space);}}}
                 else{
-                    int height=matchLayoutButtons?ui.px(LAYOUT_BUTTON_HEIGHT):p(inline?(dialogStyle?51.2f:shapeChoice()?86.4f:43.52f):43.52f);
-                    if(inline&&shapeChoice()){b.setMinHeight(height);b.setMinimumHeight(height);height=-2;}
+                    int height=matchLayoutButtons?ui.px(LAYOUT_BUTTON_HEIGHT):p(inline?(dialogStyle?51.2f:shapeChoice()?86.4f:43.52f):singleRow&&shapeChoice()?86.4f:43.52f);
+                    if((inline||singleRow)&&shapeChoice()){b.setMinHeight(height);b.setMinimumHeight(height);height=-2;}
                     LayoutParams bp=new LayoutParams(horizontal?0:-1,height,horizontal?1:0);
                     if(horizontal){if(i>0)bp.leftMargin=ui.px(LAYOUT_BUTTON_GAP);}
                     else bp.setMargins(p(3.2f),p(3.2f),p(3.2f),p(3.2f));
@@ -119,6 +138,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
             }
         };
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFocusable(false);
+        scroll.setFocusableInTouchMode(false);
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(side,top,side,bottom);
@@ -131,29 +152,74 @@ final class DisplayAppearanceChoice extends LinearLayout {
         if(!asyncSave){try{access.save(id);chosen("");}catch(IOException error){chosen(error.getMessage());}return;}
         saving=true;ui.saveSetting(()->access.save(id),this::chosen);
     }
+    private void updateTrigger(){
+        String value=name(quickAdjust&&!opened?draft:committed);
+        trigger.value(quickAdjust&&!opened?"‹  "+value+"  ›":value);
+        trigger.tail(opened?"settings-up":quickAdjust?"":"arrow");
+    }
+    private boolean adjust(int key,KeyEvent event){
+        if(opened||key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&!saving){
+            int index=Arrays.asList(values).indexOf(draft)+(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);
+            if(index>=0&&index<values.length){
+                draft=values[index];operationError="";
+                updateTrigger();
+                if(immediate)choose(draft);else preview.value(this.key,value(draft));
+                KeyFeedback.moved(ui);
+            }
+        }
+        return true;
+    }
     private void chosen(String error){saving=false;if(error.isEmpty()){operationError="";String previous=committed;committed=current();draft=committed;opened=false;if(asyncSave&&!previous.equals(committed))ui.success(title+ui.tr("已保存"," saved"));preview.clear(key);boolean focused=hasFocus();render();if(focused&&isShown())focusValue(committed);}else{operationError=error;failure.failed(error);rewired.run();}}
 
     private void focusValue(String id){post(()->{String tag="appearance-"+key+(inline||opened||optionsOnly?"-"+id:"");View v=findViewWithTag(tag);if(v!=null){v.requestFocusFromTouch();Rect r=new Rect();v.getDrawingRect(r);v.requestRectangleOnScreen(r,false);}});}
     void focusTrigger(){focusValue(committed);}
     void available(boolean enabled){available=enabled;for(View[] row:rows)for(View view:row)view.setEnabled(enabled);setAlpha(ui.unifiedSettings()?1f:enabled?1f:.55f);}
-    void refresh(){String actual=current();if(!actual.equals(committed)){committed=actual;if(trigger!=null&&!opened){draft=actual;trigger.value(name(actual));}else if(!hasFocus()){draft=actual;render();}}}
-    void refreshConfirmed(){
-        String actual=current();if(actual.equals(committed))return;View focused=findFocus();Object tag=focused==null?null:focused.getTag();committed=actual;draft=actual;render();
-        if(tag!=null)post(()->{View next=findViewWithTag(tag);if(next!=null)next.requestFocusFromTouch();});
+    void refresh(){
+        String actual=current();if(actual.equals(committed)||saving)return;
+        committed=actual;
+        if(trigger!=null&&!opened){draft=actual;updateTrigger();}
+        else if(!hasFocus()){draft=actual;render();}
     }
-    void cancel(boolean focus){if(updating)return;boolean wasOpen=opened;if(opened||!draft.equals(committed))operationError="";opened=false;draft=committed;preview.clear(key);if(pendingLabel!=null)pendingLabel.setText("");if(wasOpen)render();if(focus)focusValue(committed);}
+    void refreshConfirmed(){
+        String actual=current();if(actual.equals(committed)||saving)return;
+        if(trigger!=null&&!opened){committed=actual;draft=actual;preview.clear(key);updateTrigger();return;}
+        View focused=findFocus();
+        boolean follow=focused!=null&&inline&&!drafting();
+        Object tag=focused==null?null:focused.getTag();
+        committed=actual;draft=actual;render();
+        if(follow)focusValue(actual);
+        else if(tag!=null)post(()->{View next=findViewWithTag(tag);if(next!=null)next.requestFocusFromTouch();});
+    }
+    void cancel(boolean focus){if(updating)return;boolean wasOpen=opened;if(opened||!draft.equals(committed))operationError="";opened=false;draft=committed;preview.clear(key);if(pendingLabel!=null)pendingLabel.setText("");if(wasOpen)render();else if(quickAdjust&&trigger!=null)updateTrigger();if(focus)focusValue(committed);}
     List<View[]> navigation(){
         if(!rendered)render();
         ArrayList<View[]> active=new ArrayList<>();
         for(View[] row:rows){ArrayList<View> controls=new ArrayList<>();for(View view:row)if(view.getVisibility()==View.VISIBLE&&view.isFocusable()&&view.isEnabled())controls.add(view);if(!controls.isEmpty())active.add(controls.toArray(new View[0]));}
         return active;
     }
+    boolean trapsDown(View from,View next){
+        return expandedContent!=null&&inside(from,expandedContent)&&!inside(next,expandedContent);
+    }
     DisplayAppearanceChoice errors(Failure handler){failure=handler;return this;}
+    DisplayAppearanceChoice thumbnails(Thumbnail factory){thumbnail=factory;return this;}
+    void expandedHeader(DesktopSettingsRow row){
+        expandedHeader=row;
+        row.setOnFocusChangeListener((v,focused)->{
+            // Moving to the independent switch discards the unconfirmed preview.
+            if(focused&&drafting()){draft=committed;preview.clear(key);}
+        });
+    }
+    String selectedName(){return name(committed);}
+    DesktopSettingsRow triggerRow(){if(trigger==null)render();return trigger;}
     DisplayAppearanceChoice dialogStyle(){dialogStyle=true;if(rendered)render();return this;}
     DisplayAppearanceChoice optionsOnly(){optionsOnly=true;if(rendered)render();return this;}
     DisplayAppearanceChoice twoColumns(){twoColumns=true;if(rendered)render();return this;}
     DisplayAppearanceChoice singleRow(){singleRow=true;if(rendered)render();return this;}
     DisplayAppearanceChoice solidSelection(){solidSelection=true;if(rendered)render();return this;}
+    boolean quickFocused(){return quickAdjust&&!opened&&trigger!=null&&trigger.hasFocus();}
+    DisplayAppearanceChoice immediateSwitch(){immediate=true;return quickAdjust();}
+    DisplayAppearanceChoice quickAdjust(){quickAdjust=true;return this;}
     boolean isOpen(){return opened;}
     boolean drafting(){return !draft.equals(committed);}
     String error(){return operationError;}

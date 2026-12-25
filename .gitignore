@@ -138,6 +138,7 @@ __pycache__/
 !/docs/APP_MANAGEMENT.md
 !/docs/VERSIONING.md
 !/docs/DEVELOPMENT.md
+!/docs/UPSTREAM.md
 !/docs/PHOSPHOR-LICENSE.txt
 !/docs/assets/
 /docs/assets/*
@@ -247,6 +248,7 @@ __pycache__/
 # The browser settings page is a bundled production input.
 !/app/src/main/assets/phone-settings/
 !/app/src/main/assets/phone-settings/*
+/app/src/main/assets/phone-settings/.DS_Store
 
 # Built-in profiles for OEM settings and network entry detection.
 !/app/src/main/assets/system-entry-profiles.json

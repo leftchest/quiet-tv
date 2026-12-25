@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 /** One playback Looper owns the decoder; each output acknowledges detachment separately. */
 final class VideoWallpaperPlayer {
     interface Snapshot {void ready(Bitmap image);}
-    interface Listener {void ready();default void looped(){}void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
+    interface Listener {void ready();default void looped(){}default void interrupted(){}void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
     interface PlaybackEvents {
         default void looped(){}
         void ready();void failed(Failure reason);void size(int width,int height,float pixelRatio);
@@ -520,7 +520,10 @@ final class VideoWallpaperPlayer {
                 if(!current(next,request))return;
                 next.started=true;
                 if(next.textureOutput&&next.reusedOutput){
-                    next.updated=false;next.reusedOutput=false;
+                    next.reusedOutput=false;
+                    // A single-frame source may update before ready. A timer alone is never a frame.
+                    if(!next.updated)return;
+                    next.updated=false;
                     main.postDelayed(()->{
                         if(current(next,request)&&next.started&&!rendered){next.updated=true;firstFrame(next);}
                     },120);
@@ -583,7 +586,12 @@ final class VideoWallpaperPlayer {
         rendered=false;main.removeCallbacks(timeout);Log.w(TAG,"video unavailable request="+request+" reason="+reason);DiagnosticLog.info("wallpaper.video.failed",context(request)+" reason="+reason.name()+" paused="+paused+" screenOff="+screenOff);
         // A service death does not invalidate the media. Keep this request enabled so the
         // existing screen/focus/resume hooks can rebind it, without changing the saved selection.
-        if(reason==Failure.INTERRUPTED){release(true);return;}
+        if(reason==Failure.INTERRUPTED){
+            Listener interrupted=listener;
+            release(true);
+            if(interrupted!=null&&interrupted==listener&&enabled&&!destroyed)interrupted.interrupted();
+            return;
+        }
         enabled=false;
         Listener failed=listener;release();
         if(failed!=null)failed.failed(reason);

@@ -1,17 +1,24 @@
 package home.quiet.tv;
 
 import android.content.Context;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.net.ssl.*;
 
 /** Coordinate weather requests, independent place search and bounded sequential failover. */
 final class WeatherClient {
     static final String SOURCE_URL="https://dev.qweather.com/docs/";
+    private static final String XIAOMI_AUTHORITY="com.xiaomi.tweather.provider";
+    private static final String XIAOMI_SYS_CITY="content://com.xiaomi.tweather.provider/syscity";
     interface Transport { JSONObject get(String base,String path,String key)throws IOException,JSONException; }
     private static volatile long uapiUntil,qweatherUntil,openMeteoUntil,openWeatherUntil;
     private final NetworkRequest requests=new NetworkRequest();
@@ -39,11 +46,23 @@ final class WeatherClient {
     }
     WeatherClient(WeatherRegions regions,WeatherConfiguration configuration,Transport transport){this.regions=regions;this.configuration=configuration;this.transport=transport==null?this::request:transport;}
     private WeatherRegions regions(){WeatherRegions value=regions;if(value==null)regions=value=WeatherRegions.load(context);return value;}
-    static String providerName(String provider){switch(provider){case "qweather":return "和风天气";case "openmeteo":return "Open-Meteo";case "openweather":return "OpenWeather";case "auto":return "自动";default:return "UAPI";}}
-    static String website(String provider){switch(provider){case "qweather":return "https://www.qweather.com";case "openmeteo":return "https://open-meteo.com/";case "openweather":return "https://openweathermap.org/";default:return "https://uapis.cn";}}
-    static String terms(String provider){switch(provider){case "qweather":return "https://dev.qweather.com/docs/terms/tos/";case "openmeteo":return "https://open-meteo.com/en/terms";case "openweather":return "https://openweather.co.uk/privacy-policy";default:return "https://uapis.cn/docs/getting-started/privacy-policy";}}
+    static String providerName(String provider){switch(provider){case "qweather":return "和风天气";case "openmeteo":return "Open-Meteo";case "openweather":return "OpenWeather";case "xiaomi":return "小米天气";case "auto":return "自动";default:return "UAPI";}}
+    static String website(String provider){switch(provider){case "qweather":return "https://www.qweather.com";case "openmeteo":return "https://open-meteo.com/";case "openweather":return "https://openweathermap.org/";case "xiaomi":return "";default:return "https://uapis.cn";}}
+    static String terms(String provider){switch(provider){case "qweather":return "https://dev.qweather.com/docs/terms/tos/";case "openmeteo":return "https://open-meteo.com/en/terms";case "openweather":return "https://openweather.co.uk/privacy-policy";case "xiaomi":return "";default:return "https://uapis.cn/docs/getting-started/privacy-policy";}}
     private static boolean usesQWeatherProxy(){return !BuildConfig.QWEATHER_PROXY_ORIGIN.isEmpty();}
-    boolean available(String provider){return "auto".equals(provider)||"uapi".equals(provider)||"openmeteo".equals(provider)||("qweather".equals(provider)&&(usesQWeatherProxy()||configuration.configured()))||("openweather".equals(provider)&&!configuration.openWeatherKey.isEmpty());}
+    boolean available(String provider){
+        if("auto".equals(provider)||"uapi".equals(provider)||"openmeteo".equals(provider))return true;
+        if("qweather".equals(provider))return usesQWeatherProxy()||configuration.configured();
+        if("openweather".equals(provider))return !configuration.openWeatherKey.isEmpty();
+        if("xiaomi".equals(provider)){
+            if(context==null||!"com.mitv".equals(BuildConfig.APPLICATION_ID))return false;
+            try{
+                ProviderInfo info=context.getPackageManager().resolveContentProvider(XIAOMI_AUTHORITY,0);
+                return info!=null&&"com.xiaomi.tweather".equals(info.packageName);
+            }catch(RuntimeException unavailable){return false;}
+        }
+        return false;
+    }
     WeatherData weather(String adcode,String source,boolean chinese)throws IOException,JSONException{
         WeatherRegions.Region place=regions().find(adcode);
         if(place==null&&!adcode.isEmpty())place=new WeatherRegions.Region(adcode,adcode,"","","",2);
@@ -51,6 +70,7 @@ final class WeatherClient {
     }
     WeatherData weather(WeatherRegions.Region selected,String mode,boolean meteoFallback,String source,boolean chinese)throws IOException,JSONException{
         checkInterrupted();if(!available(mode))throw new ApiException(503,0);
+        if("xiaomi".equals(mode))return xiaomiWeather(chinese);
         WeatherData ip=null;
         if(selected==null){
             ip=uapiWeather(null,"ip",chinese);selected=regions().find(ip.adcode);
@@ -157,8 +177,94 @@ final class WeatherClient {
         if(place!=null){response.put("city",place.name).put("placeCode",place.code);if(place.located())response.put("latitude",place.latitude).put("longitude",place.longitude);}
         WeatherAtmosphere.uapi(response).write(response);return new WeatherData(response,System.currentTimeMillis(),source);
     }
+    private WeatherData xiaomiWeather(boolean chinese)throws IOException,JSONException{
+        JSONObject row=xiaomiRow();
+        String description=row.optString("current_desc_str","").trim();
+        if(description.isEmpty()||description.length()>120)throw new JSONException("Invalid Xiaomi weather description");
+        double value=xiaomiTemperature(row.optString("current_temp",""));
+        String district=row.optString("city_district","").trim();
+        if(district.length()>120)throw new JSONException("Invalid Xiaomi weather location");
+        String name=district.isEmpty()?(chinese?"系统天气":"System weather"):district;
+        WeatherRegions.Region matched=xiaomiRegion(district);
+        WeatherRegions.Region place=matched==null?new WeatherRegions.Region("xiaomi:"+name,name,"","","",2)
+            :new WeatherRegions.Region(matched.code,name,matched.province,matched.city,matched.parent,matched.level,matched.latitude,matched.longitude,matched.adcode,matched.aliases);
+        JSONObject data=normalized(place,"xiaomi").put("weather",description).put("weather_icon",xiaomiIcon(description)).put("temperature",value);
+        return new WeatherData(data,System.currentTimeMillis(),"system");
+    }
+    private JSONObject xiaomiRow()throws IOException,JSONException{
+        if(context==null)throw new ApiException(503,0);
+        for(int attempt=0;attempt<7;attempt++){
+            checkInterrupted();
+            Cursor cursor;
+            try{cursor=context.getContentResolver().query(Uri.parse(XIAOMI_SYS_CITY),null,null,null,null);}
+            catch(SecurityException|IllegalArgumentException unavailable){
+                DiagnosticLog.info("weather.xiaomi.query_failed",NetworkDiagnostics.failureDetails(unavailable));
+                throw new ApiException(503,0);
+            }
+            if(cursor!=null)try{
+                if(cursor.moveToFirst()){
+                    JSONObject row=new JSONObject();
+                    for(int index=0;index<cursor.getColumnCount();index++)row.put(cursor.getColumnName(index),cursor.getString(index));
+                    return row;
+                }
+            }finally{cursor.close();}
+            if(attempt<6)try{Thread.sleep(250);}
+            catch(InterruptedException interrupted){
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException();
+            }
+        }
+        throw new ApiException(404,0);
+    }
+    private static double xiaomiTemperature(String value)throws JSONException{
+        String text=value==null?"":value.replace('−','-').trim();
+        Matcher number=Pattern.compile("-?[0-9]+(?:\\.[0-9]+)?").matcher(text);
+        if(!number.find())throw new JSONException("Missing Xiaomi weather temperature");
+        try{
+            double result=Double.parseDouble(number.group());
+            if(result<-100||result>80)throw new JSONException("Invalid Xiaomi weather temperature");
+            return result;
+        }catch(NumberFormatException invalid){throw new JSONException("Invalid Xiaomi weather temperature");}
+    }
+    private WeatherRegions.Region xiaomiRegion(String district){
+        if(district.isEmpty())return null;
+        String[] parts=district.split("\\s+");
+        for(WeatherRegions.Region candidate:regions().search(parts[parts.length-1],30)){
+            if(candidate.level==2&&parts.length>1&&WeatherRegions.fold(candidate.city).equals(WeatherRegions.fold(parts[0]))
+                    &&WeatherRegions.fold(candidate.name).equals(WeatherRegions.fold(parts[1])))return candidate;
+            if(candidate.level==1&&parts.length==1&&WeatherRegions.fold(candidate.name).equals(WeatherRegions.fold(parts[0])))return candidate;
+        }
+        return null;
+    }
+    private static String xiaomiIcon(String description){
+        switch(WeatherWallpaperScene.condition("xiaomi",-1,description,"999")){
+            case "sunny":return "100";
+            case "mostlyClear":return "102";
+            case "cloudy":return "101";
+            case "overcast":return "104";
+            case "fog":case "haze":case "dust":case "smoky":return "501";
+            case "storm":return "302";
+            case "lightRain":return "305";
+            case "rain":return "306";
+            case "heavyRain":return "307";
+            case "torrentialRain":return "310";
+            case "flurries":return "400";
+            case "snow":return "401";
+            case "heavySnow":return "402";
+            case "blizzard":return "403";
+            case "wintryMix":return "404";
+            default:return "999";
+        }
+    }
     WeatherForecast forecast(WeatherData current,String provider,boolean chinese)throws IOException,JSONException{
         checkInterrupted();
+        if("xiaomi".equals(provider)){
+            JSONObject row=xiaomiRow();
+            String today=row.optString("today_desc_str","").trim(),tomorrow=row.optString("tomorrow_desc_str","").trim();
+            return WeatherForecast.xiaomi(today,xiaomiIcon(today),xiaomiTemperature(row.optString("today_temp_low","")),
+                xiaomiTemperature(row.optString("today_temp_higH","")),tomorrow,xiaomiIcon(tomorrow),
+                xiaomiTemperature(row.optString("tomorrow_temp_low","")),xiaomiTemperature(row.optString("tomorrow_temp_higH","")),System.currentTimeMillis());
+        }
         boolean meteo="openmeteo".equals(provider);
         JSONObject response;
         if(meteo){

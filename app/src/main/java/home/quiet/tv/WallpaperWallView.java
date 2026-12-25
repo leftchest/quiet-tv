@@ -64,8 +64,11 @@ final class WallpaperWallView extends View {
         setFocusable(false);
     }
 
+    boolean matches(List<String> images,boolean moviePosters,String revision){
+        return ids.equals(images)&&posters==moviePosters&&posterRevision.equals(revision);
+    }
     void show(List<String> images,boolean moviePosters,String revision){
-        if(!ids.equals(images)||posters!=moviePosters||!posterRevision.equals(revision)){
+        if(!matches(images,moviePosters,revision)){
             posters=moviePosters;posterRevision=revision;
             unreadable.clear();
             ids=images;
@@ -219,8 +222,9 @@ final class WallpaperWallView extends View {
     }
 
     @Override protected void onDraw(Canvas canvas){
-        if(grid==null||tiles.length==0||tiles[tiles.length-1]==null)return;
-        canvas.drawColor(0xff08090b);
+        if(grid==null||tiles.length==0)return;
+        boolean preparing=tiles[tiles.length-1]==null;
+        canvas.drawColor(preparing?0xff172332:0xff08090b);
         int width=getWidth(),height=getHeight();
         int gap=posters?0:Math.max(1,Math.round(width*2f/1920f));
         float posterAspect=grid.columns*2f/(grid.rows*3f);
@@ -235,6 +239,11 @@ final class WallpaperWallView extends View {
                 top+(y+1)*wallHeight/grid.rows-(y==grid.rows-1?0:gap-gap/2));
             if(rect.isEmpty())continue;
             Bitmap tile=tiles[i];
+            if(tile==null){
+                paint.setColor((x+y)%2==0?0xff243349:0xff1e2b3e);
+                canvas.drawRect(rect,paint);
+                continue;
+            }
             Rect source=null;
             if(posters){
                 float scale=Math.min(tile.getWidth()/(float)rect.width(),tile.getHeight()/(float)rect.height());

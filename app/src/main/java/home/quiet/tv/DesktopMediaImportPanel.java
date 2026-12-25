@@ -287,7 +287,7 @@ final class DesktopMediaImportPanel {
         boolean usb=source.equals("usb");
         worker.execute(()->{
             List<FileTransferSource.Item> items=Collections.emptyList();String error="";
-            try{items=current==null?FileTransferSource.volumes(ui,usb):FileTransferSource.children(current);}
+            try{items=current==null?FileTransferSource.volumes(ui,usb):FileTransferSource.children(ui,current);}
             catch(IOException|RuntimeException problem){error=problem(problem);}
             List<FileTransferSource.Item> ready=items;String failure=error;
             main.post(()->{
@@ -461,7 +461,7 @@ final class DesktopMediaImportPanel {
             List<FileTransferSource.Item> files=new ArrayList<>();
             String failure="";
             try{
-                for(FileTransferSource.Item item:FileTransferSource.children(directory)){
+                for(FileTransferSource.Item item:FileTransferSource.children(ui,directory)){
                     if(item.directory||WallpaperImport.media(item.name)&&WallpaperImport.video(item.name,null)==videos)files.add(item);
                 }
             }catch(IOException|RuntimeException error){
@@ -685,7 +685,7 @@ final class DesktopMediaImportPanel {
             Uri remembered=null;
             try{
                 if(document!=null&&Build.VERSION.SDK_INT>=21)items=FileTransferSource.Documents.children(ui,tree,document);
-                else if(directory!=null)items=FileTransferSource.children(directory);
+                else if(directory!=null)items=FileTransferSource.children(ui,directory);
                 else{
                     items=FileTransferSource.volumes(ui,true);
                     if(Build.VERSION.SDK_INT>=21&&tree==null&&checkGrant){

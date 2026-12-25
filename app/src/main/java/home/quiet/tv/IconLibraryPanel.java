@@ -468,7 +468,7 @@ final class IconLibraryPanel extends ManagementPanel {
             Bitmap before=null,after=null;
             try{
                 before=AppArtwork.custom(activity,pkg,expected);
-                after=AppArtwork.load(activity,app,false);
+                after=AppArtwork.load(activity,app,false,null,!"rectangle".equals(previewShape));
             }catch(RuntimeException|OutOfMemoryError unavailable){}
             Bitmap current=before,original=after;
             main.post(()->{

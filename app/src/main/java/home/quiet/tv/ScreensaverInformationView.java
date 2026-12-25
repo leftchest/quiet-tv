@@ -22,6 +22,7 @@ import java.util.TimeZone;
 /** Shared clock/weather grouping for the screensaver and the settings preview. */
 final class ScreensaverInformationView extends FrameLayout {
     private final FrameLayout content;
+    private final SaverGreetingView greeting;
     private final TextView clock;
     private final WeatherSummaryView weatherRow;
     private final DailyQuoteView quote;
@@ -40,6 +41,9 @@ final class ScreensaverInformationView extends FrameLayout {
         super(context);this.clockSize=clockSize;this.weatherSize=weatherSize;quoteScale=weatherSize/19.2f;setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         content=new FrameLayout(context);
         addView(content,new LayoutParams(-1,-1));
+        greeting=new SaverGreetingView(context,chinese);
+        greeting.setVisibility(GONE);
+        content.addView(greeting,new LayoutParams(-1,-1));
         scene=new ScreensaverClockView(context);
         scene.setVisibility(GONE);
         content.addView(scene,new LayoutParams(-1,-1));
@@ -59,6 +63,9 @@ final class ScreensaverInformationView extends FrameLayout {
     }
     private TextView text(){TextView view=new TextView(getContext());view.setIncludeFontPadding(false);view.setSingleLine(true);view.setTextColor(UiPalette.TEXT);view.setShadowLayer(weatherSize*.17f,0,weatherSize*.052f,UiPalette.INK);return view;}
     void show(ScreensaverSettings settings,long now,WeatherData weatherData,WeatherForecast forecast){
+        show(settings,now,weatherData,forecast,false);
+    }
+    void show(ScreensaverSettings settings,long now,WeatherData weatherData,WeatherForecast forecast,boolean previewUpdate){
         if(this.settings!=settings)requestLayout();
         this.settings=settings;
         TimeZone zone=TimeZone.getDefault();
@@ -66,11 +73,13 @@ final class ScreensaverInformationView extends FrameLayout {
         minuteFormat.setTimeZone(zone);
         secondFormat.setTimeZone(zone);
         boolean composed=settings.composedClock(),flipping=settings.flipping();
+        greeting.setVisibility(settings.greetingMode()?VISIBLE:GONE);
+        if(settings.greetingMode())greeting.show(settings.greeting,previewUpdate);
         scene.setVisibility(composed?VISIBLE:GONE);
         flip.setVisibility(flipping?VISIBLE:GONE);
-        clock.setVisibility(!composed&&!flipping&&(settings.showTime||settings.digitalMode())?VISIBLE:GONE);
+        clock.setVisibility(!settings.greetingMode()&&!composed&&!flipping&&(settings.showTime||settings.digitalMode())?VISIBLE:GONE);
         weatherRow.show(weatherData,forecast);
-        weatherRow.setVisibility(settings.showWeather&&weatherData!=null?VISIBLE:GONE);
+        weatherRow.setVisibility(!settings.greetingMode()&&settings.showWeather&&weatherData!=null?VISIBLE:GONE);
         place(clock,settings.timePosition);
         place(weatherRow,settings.weatherPosition);
         String text=timeAt(now);
@@ -111,9 +120,10 @@ final class ScreensaverInformationView extends FrameLayout {
         line.setSpan(new SecondsDigits(),0,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         clock.setText(line);
     }
-    void active(boolean active){flip.active(active);}
+    void active(boolean active){flip.active(active);greeting.active(active);}
     void resetTime(){flip.stop();}
     void onLanded(Runnable action){flip.onLanded(action);}
+    void observeGreeting(Runnable ready,Runnable error){greeting.observe(ready,error);}
     private void place(View view,String position){
         LinearLayout target=regions[java.util.Arrays.asList(ScreensaverSettings.POSITIONS).indexOf(position)];
         if(view.getParent()!=target){if(view.getParent()!=null)((ViewGroup)view.getParent()).removeView(view);target.addView(view,view==clock?0:target.getChildCount(),new LinearLayout.LayoutParams(-2,-2));}

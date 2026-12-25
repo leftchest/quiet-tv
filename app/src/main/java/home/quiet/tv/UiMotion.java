@@ -17,15 +17,6 @@ final class UiMotion {
     static void settle(View view){
         view.animate().cancel();view.setAlpha(1f);view.setTranslationX(0f);view.setTranslationY(0f);view.setScaleX(1f);view.setScaleY(1f);
     }
-    static void panel(View view,float offset){
-        settle(view);
-        if(!enabled(view))return;
-        // Keep content readable from its first frame; the backdrop and header do not move.
-        view.setTranslationX(offset);
-        view.animate().translationX(0f)
-            .setDuration(view.getResources().getInteger(R.integer.quiet_motion_panel_ms))
-            .setInterpolator(curve()).start();
-    }
     static void scale(View view,float target,long duration){
         view.animate().cancel();
         if(!enabled(view)||!view.hasWindowFocus()){view.setScaleX(target);view.setScaleY(target);return;}

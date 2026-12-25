@@ -114,7 +114,7 @@ def unsigned_apk(signer):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='一键构建、签名并归档优化后的 release APK（主程序 home.quiet.tv）。')
+        description='一键构建、签名并归档优化后的 release APK（主程序 com.mitv）。')
     parser.add_argument('--build-number', type=int,
                         help='递增构建号；省略时自动取本地归档最大号 + 1')
     parser.add_argument('--summary', default='', help='本次构建摘要，写入归档 JSON')
@@ -152,6 +152,7 @@ def main():
     print(f'构建号: {build_number}')
     print('构建 release...')
     run(['./gradlew', ':app:assembleRelease', f'-PquietBuildNumber={build_number}',
+         '-PquietApplicationId=com.mitv',
          '--no-daemon', '--console=plain'], log_path, env)
     if before != build_apk.source_digest():
         raise SystemExit('构建期间源码发生变化，已停止归档')
@@ -170,7 +171,7 @@ def main():
                         '--out', str(temporary), str(source)],
                        cwd=ROOT, env=env, check=True)
         info = build_apk.manifest_info(temporary)
-        if info['application_id'] != 'home.quiet.tv':
+        if info['application_id'] != 'com.mitv':
             raise SystemExit(f"release 包名异常: {info['application_id']}")
         if info['version_code'] != build_number:
             raise SystemExit(f"versionCode 异常: {info['version_code']}")

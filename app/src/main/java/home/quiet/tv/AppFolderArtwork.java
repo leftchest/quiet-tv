@@ -83,13 +83,18 @@ final class AppFolderArtwork {
         HashMap<String,HomeAppCatalog.Entry> choices=new HashMap<>();
         for(HomeAppCatalog.Entry app:store.choices(state))if(app.info!=null)choices.put(app.id,app);
         ArrayList<Bitmap> icons=new ArrayList<>(3);
-        for(String pkg:folder.apps){
-            HomeAppCatalog.Entry app=choices.get(pkg);
-            if(app==null)continue;
-            icons.add(AppArtwork.load(context,app.info));
-            if(icons.size()==3)break;
+        try{
+            for(String pkg:folder.apps){
+                HomeAppCatalog.Entry app=choices.get(pkg);
+                if(app==null)continue;
+                Bitmap icon=AppArtwork.load(context,app.info,AppArtwork.artworkSource(app.id,app.updatedAt),AppArtwork.usesIcon(shape.name().toLowerCase(Locale.ROOT)));
+                if(icon!=null)icons.add(icon);
+                if(icons.size()==3)break;
+            }
+            return render(icons,false,shape);
+        }finally{
+            for(Bitmap icon:icons)if(icon!=null&&!icon.isRecycled())icon.recycle();
         }
-        return render(icons,false,shape);
     }
 
     static int previewCount(int apps,boolean compact){return Math.min(apps,compact?2:3);}

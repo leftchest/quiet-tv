@@ -10,6 +10,16 @@ export function ParentPinInput({label,value,onChange,autoComplete='off'}:{label:
   return <div className="parent-pin-field"><label htmlFor={id}>{label}</label><div className="parent-pin-control"><input id={id} className="parent-pin" aria-label={label} type={visible?'text':'password'} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete={autoComplete} value={value} onChange={event=>onChange(event.target.value.replace(/[^0-9]/g,''))}/><button type="button" className="icon-button parent-pin-toggle" aria-label={`${visible?'隐藏':'显示'}${label}`} aria-pressed={visible} aria-controls={id} onPointerDown={event=>event.preventDefault()} onClick={()=>setVisible(previous=>!previous)}><Icon name={visible?'EyeNoneIcon':'EyeOpenIcon'}/></button></div></div>;
 }
 export function Group({title,action,children}:{title?:string;action?:ReactNode;children:ReactNode}){return <section className="setting-section">{(title||action)&&<div className="section-heading"><h2>{title}</h2>{action}</div>}<div className="setting-group">{children}</div></section>;}
+export function Disclosure({title,icon,value,open,onToggle,children}:{title:string;icon:string;value?:ReactNode;open:boolean;onToggle:()=>void;children:ReactNode}){
+  const id=useId();
+  return <div className="desktop-fold" data-open={open}>
+    <button type="button" className="setting-row desktop-fold-trigger" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+      <Icon name={icon} className="row-icon"/><span className="row-title">{title}</span>{value!==undefined&&<span className="row-value">{value}</span>}
+      <Icon name="ChevronDownIcon" className="chevron"/>
+    </button>
+    {open&&<div id={id} className="desktop-fold-body">{children}</div>}
+  </div>;
+}
 export function Row({title,titleAccessory,value,icon,hint,onClick,children,danger,disabled,navigate=false}:{title:string;titleAccessory?:ReactNode;value?:ReactNode;icon?:ReactNode;hint?:string;onClick?:()=>void;children?:ReactNode;danger?:boolean;disabled?:boolean;navigate?:boolean}){
   const content=<>{icon&&(typeof icon==='string'?<Icon name={icon} className="row-icon"/>:icon)}<span className="row-title">{title}{titleAccessory}{hint&&<small className="row-note">{hint}</small>}</span>{value!==undefined&&<span className="row-value">{value}</span>}{children}{onClick&&navigate&&<Icon name="ChevronRightIcon" className="chevron"/>}</>;
   return onClick?<button className={`setting-row ${danger?'danger':''}`} disabled={disabled} onClick={onClick}>{content}</button>:<div className="setting-row" aria-disabled={disabled||undefined}>{content}</div>;
@@ -34,7 +44,11 @@ const statusIcons:Record<StatusTone,string> = {
 export function SettingStatus({label,tone,icon=statusIcons[tone]}:{label:string;tone:StatusTone;icon?:string}){
   return <span className="setting-status" data-tone={tone}><Icon name={icon}/><span>{label}</span></span>;
 }
-export function Switch({title,checked,onChange,disabled}:{title:string;checked:boolean;onChange:()=>void;disabled?:boolean}){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
+type SwitchProps={title:string;checked:boolean;onChange:()=>void;disabled?:boolean};
+export function SwitchRow({icon,hint,...props}:SwitchProps&{icon?:string;hint?:string}){
+  return <Row title={props.title} icon={icon} hint={hint}><Switch {...props}/></Row>;
+}
+export function Switch({title,checked,onChange,disabled}:SwitchProps){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
 export function ChoiceField({title,options,value,onChange,disabled,hint,icon,multiple=false}:{title:string;icon?:string;options:{value:string|number;title:string;disabled?:boolean}[];value:Value;onChange:(value:string|number)=>void;disabled?:boolean;hint?:string;multiple?:boolean}){
   const name=useId();
   return <fieldset className={`choice-field ${multiple?'multiple':''}`} disabled={disabled}><legend className="quiet-sr-only">{title}</legend><span className="choice-title" aria-hidden="true">{icon&&<Icon name={icon} className="row-icon"/>}{title}</span><div className="choice-options">{options.map(option=><label className="inline-choice" key={String(option.value)} data-disabled={option.disabled} data-selected={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value}><input className="quiet-sr-only" type={multiple?'checkbox':'radio'} name={name} disabled={option.disabled} aria-label={option.title} value={String(option.value)} checked={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value} onChange={()=>onChange(option.value)}/><span className="choice-content" aria-hidden="true"><span>{option.title}</span>{(multiple?Array.isArray(value)&&value.includes(option.value):value===option.value)&&<Icon name="CheckIcon"/>}</span></label>)}</div>{hint&&<small className="row-note">{hint}</small>}</fieldset>;
@@ -47,7 +61,7 @@ export function Setting({client,name,title,titleAccessory,hint:hintText,onSelect
   const blocked=client.status!=='connected'||client.sync.receipt.state==='checking';
   const field=client.metadata?.fields[name],f=field&&title?{...field,title}:field;
   const value=client.value(name),presentation=fieldPresentation[name],icon=desktopFieldIcons[name]||presentation?.icon;if(!f||value===undefined)return <Row title={title||f?.title||presentation?.title||name} titleAccessory={titleAccessory} icon={icon} value={name==='wallSound'&&!f?'不可用':client.metadata?'读取待核对':'读取中'} hint={name==='wallSound'&&!f?'当前图片背景不播放声音':f?'尚未读取到电视当前值，请重新读取配置':client.metadata?'设置定义未读取完整，请重新读取电视配置':undefined}/>;
-  const parentOff=(name==='showSeconds'||name==='clockStyle')&&!client.value('showTime')||name==='showLunarDate'&&!client.value('showDate');
+  const parentOff=name==='showSeconds'&&!client.value('showTime')||name==='showLunarDate'&&!client.value('showDate');
   if(parentOff)return <Row title={f.title} icon={icon} hint={hintText} disabled value={f.type==='select'?f.options?.find(option=>option.value===value)?.title:undefined}>{f.type==='toggle'&&<Switch title={f.title} checked={!!value} disabled onChange={()=>{}}/>}</Row>;
   if(name==='volume'&&f.disabledReason)return <Row title={f.title} icon="SpeakerLoudIcon" value="系统控制" hint={f.disabledReason}/>;
   if(f.type==='range'){
@@ -123,7 +137,7 @@ export function ConfirmDialog({title,busy,disabled,cancelLabel='取消',confirmL
 }
 export function fileSize(bytes?:number){if(bytes===undefined||bytes<0)return '大小未知';return bytes>=1e6?`${(bytes/1e6).toFixed(1)} MB`:bytes>=1000?`${Math.round(bytes/1000)} KB`:`${bytes} B`;}
 
-export function quickGlyph(id:string){const names:Record<string,string>={control:'MixerHorizontalIcon',settings:'GearIcon',systemSettings:'GearIcon',network:'WifiIcon',bluetooth:'BluetoothIcon',source:'HdmiIcon',keySounds:'KeyboardIcon',mute:'WallpaperSoundIcon',saverSound:'SpeakerLoudIcon',volume:'SpeakerLoudIcon',brightness:'SunIcon',homeBlur:'MixerHorizontalIcon',dockScale:'DashboardIcon',dockMagnification:'PlusIcon',wallpaper:'ImageIcon',original:'HomeIcon',transfer:'FolderSyncIcon',usb:'FolderIcon',memoShortcut:'NotebookIcon',screensaver:'MonitorPlayIcon',boot:'PowerIcon',child:'ChildIcon',apps:'DashboardIcon',clock:'ClockIcon',weather:'SunIcon'};return names[id]||'DashboardIcon';}
+export function quickGlyph(id:string){const names:Record<string,string>={control:'MixerHorizontalIcon',settings:'GearIcon',systemSettings:'GearIcon',network:'WifiIcon',bluetooth:'BluetoothIcon',source:'HdmiIcon',keySounds:'KeyboardIcon',mute:'WallpaperSoundIcon',saverSound:'SpeakerLoudIcon',volume:'SpeakerLoudIcon',brightness:'SunIcon',homeBlur:'MixerHorizontalIcon',dockScale:'DashboardIcon',dockMagnification:'PlusIcon',wallpaper:'ImageIcon',original:'HomeIcon',transfer:'FolderSyncIcon',usb:'FolderIcon',screensaver:'MonitorPlayIcon',boot:'PowerIcon',child:'ChildIcon',apps:'DashboardIcon',clock:'ClockIcon',weather:'SunIcon'};return names[id]||'DashboardIcon';}
 
 export const ResourceImageRefresh=createContext(0);
 type ResourceImageProps=Omit<ImgHTMLAttributes<HTMLImageElement>,'onLoad'|'onError'>&{onLoad?:()=>void;onError?:()=>void};

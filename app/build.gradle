@@ -13,7 +13,7 @@ if (localTestBase != null && (!localTest || independent || !(localTestBase ==~ /
 }
 def launcherId = providers.gradleProperty('quietApplicationId').getOrElse(independent ? 'home.quiet.tv.scopeqa' : 'home.quiet.tv')
 if (independent != (launcherId == 'home.quiet.tv.scopeqa')) throw new GradleException('Independent builds require home.quiet.tv.scopeqa and quietIndependent=true')
-if (!(launcherId in ['home.quiet.tv', 'com.coocaa.quiettv', 'com.ts.launcher', 'home.quiet.tv.scopeqa'])) throw new GradleException('Unsupported quietApplicationId')
+if (!(launcherId in ['home.quiet.tv', 'com.mitv', 'com.coocaa.quiettv', 'com.ts.launcher', 'home.quiet.tv.scopeqa'])) throw new GradleException('Unsupported quietApplicationId')
 if (launcherId == 'com.ts.launcher' && (legacy || homeMode != 'standard')) throw new GradleException('Xiaomi main application requires Android 5+ and standard HOME mode')
 if (launcherId == 'com.ts.launcher' && providers.gradleProperty('quietHomeProxy').getOrElse('false') == 'true') throw new GradleException('Xiaomi main application owns HOME; do not build a HOME proxy with it')
 // Vendor and relay packages keep their TV feature requirement.
@@ -52,14 +52,14 @@ android {
         buildConfigField 'boolean', 'DECLARES_HOME', (homeMode == 'standard').toString()
         buildConfigField 'String', 'QWEATHER_PROXY_ORIGIN', '"' + qweatherProxyOrigin + '"'
         resValue 'string', 'home_guard_account_type', launcherId + '.guard'
-        def cinemaUrl = providers.gradleProperty('quietCinemaFeedUrl').getOrElse('https://beatsad.github.io/quiet-tv-cinema-feed/latest.signed.json')
+        def cinemaUrl = providers.gradleProperty('quietCinemaFeedUrl').getOrElse('https://beatsad.github.io/quiet-tv-components/cinema/latest.signed.json')
         if (!(cinemaUrl ==~ /https:\/\/[^\s"\\]+/)) throw new GradleException('Cinema feed requires an HTTPS URL')
         buildConfigField 'String', 'CINEMA_FEED_URL', '"' + cinemaUrl + '"'
         buildConfigField 'String', 'UPDATE_COMPATIBILITY', '"' + compatibility + '"'
         buildConfigField 'String', 'UPDATE_ABI', '"' + providers.gradleProperty('quietAbi').getOrElse('universal') + '"'
         targetSdk 36
         versionCode providers.gradleProperty('quietBuildNumber').getOrElse('105').toInteger()
-        versionName((independent ? '2.0.0' : (localTestBase ?: '2.3.1')) + (!independent && localTest ? '.1' : ''))
+        versionName((independent ? '2.0.0' : (localTestBase ?: '2.4.1')) + (!independent && localTest ? '.1' : ''))
     }
     buildFeatures { buildConfig true }
     // Keep local wallpaper originals out of every APK compatibility profile.
@@ -67,7 +67,10 @@ android {
         ignoreAssetsPatterns.add('wallpapers')
         ignoreAssetsPatterns.addAll(['*.rgba', '*.rg8', 'blue.png', 'impostors.json', 'materials.json'])
         if (legacy) ignoreAssetsPatterns.add('weather-gpu')
-        if (compatibility != 'legacy14') ignoreAssetsPatterns.add('qq-group.png')
+        // Media packs stay outside the APK. Keep the signed screensaver catalog and its key.
+        ignoreAssetsPatterns.addAll(['child-rest','previews','qq-group.png','qq-group.webp','lroc.png'])
+        ignoreAssetsPatterns.addAll(fileTree('src/main/assets/phone-settings/assets')
+                .matching { include 'holiday-*' }.files.collect { it.name }.sort())
     }
     sourceSets.main.java.srcDir(legacy ? 'src/legacy19/java' : 'src/standard/java')
     sourceSets.main.java.srcDir('../home-proxy/src/contract/java')
@@ -123,7 +126,7 @@ dependencies {
         implementation 'androidx.core:core-ktx:1.12.0'
     }
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20260719'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation('com.hierynomus:smbj:0.15.0') {
         exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
@@ -172,6 +175,24 @@ tasks.register('verifyPhoneSettingsAssets', Exec) {
     commandLine 'python3', file('../phone-web/check_assets.py')
 }
 tasks.named('preBuild').configure { dependsOn 'verifyPhoneSettingsAssets' }
+
+// Online media archives stay outside the APK; only the pinned catalog ships.
+def mediaOutput = layout.buildDirectory.dir('generated/mediaPacks')
+android.sourceSets.main.assets.srcDir(mediaOutput.map { it.dir('catalog') })
+tasks.register('bundleMediaPacks', Exec) {
+    inputs.property('profile', compatibility)
+    inputs.file('../scripts/build_components.py')
+    inputs.files(fileTree('src/main/assets/phone-settings/assets') { include 'holiday-*' },
+            fileTree('src/main/assets/child-rest'), fileTree('src/main/assets/saver-library/previews'),
+            fileTree('src/main/res/raw') { include 'weather_*.ogg' },
+            fileTree('../components/offline/online-media') { include '*-v*.zip' })
+    inputs.file('src/main/assets/saver-library/catalog.json')
+    outputs.dir(mediaOutput)
+    def output = mediaOutput.get().asFile
+    commandLine 'python3', file('../scripts/build_components.py'), 'media', '--profile', compatibility,
+            '--output', output, '--archives', new File(output, 'archives')
+}
+tasks.named('preBuild').configure { dependsOn 'bundleMediaPacks' }
 
 tasks.register('verifyIconLibraryAssets', Exec) {
     inputs.file('../scripts/validate_icon_library.py')

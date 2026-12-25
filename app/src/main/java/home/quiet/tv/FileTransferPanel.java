@@ -141,7 +141,7 @@ final class FileTransferPanel extends ManagementPanel {
         if(store==null)return;int request=++listing;final int desired=focus?0:list.hasFocus()?Math.max(0,list.getSelectedItemPosition()):listPosition;final String keep=focus?null:selected!=null?selected.id:selectedSource!=null?selectedSource.uri.toString():null;File path=folder;Uri root=tree,at=current;int mode=source;String accessFailure=directoryFailure;boolean temporary=temporaryDirectory;
         worker.execute(()->{
             List<?> entries;String problem=null;long used=store.used();
-            try{if(mode>0&&accessFailure!=null)throw new IOException(accessFailure);entries=mode==0?store.list():root!=null?FileTransferSource.Documents.children(activity,root,at):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(activity,mode==2);}
+            try{if(mode>0&&accessFailure!=null)throw new IOException(accessFailure);entries=mode==0?store.list():root!=null?FileTransferSource.Documents.children(activity,root,at):path!=null?FileTransferSource.children(activity,path):FileTransferSource.volumes(activity,mode==2);}
             catch(IOException error){entries=Collections.emptyList();problem=root!=null||accessFailure!=null?error.getMessage():"目录无法读取，请检查授权或 U 盘连接";}
             catch(SecurityException error){entries=Collections.emptyList();problem="目录授权已失效，请重新授权";}
             final List<?> values=entries;final String failure=problem;

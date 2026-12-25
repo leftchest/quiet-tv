@@ -53,7 +53,7 @@ final class HomeQuickControlView extends LinearLayout {
     private Runnable inlineDraw;
     private final Runnable afterInlineDraw=this::afterInlineDraw;
     private String focus="",restoredFocus="",phoneRender="",qrAddress="";
-    private int restoreScroll,memoCount=-1;private String pendingRange="";
+    private int restoreScroll;private String pendingRange="";
     private Bitmap qr;
     private QrCodeView qrView;
     private TextView folderLabel;
@@ -195,7 +195,6 @@ final class HomeQuickControlView extends LinearLayout {
             track.invalidate();
         });
     }
-    void memoCount(int count){memoCount=count;refresh();}
     void refresh(){
         if(destroyed)return;
         if(folderLabel!=null){
@@ -204,7 +203,7 @@ final class HomeQuickControlView extends LinearLayout {
         }
         WallpaperCatalog wall=WallpaperStore.get(context).snapshot();
         setToggleState("keySounds",desktop.keySounds(),true);
-        setToggleState("mute",wall.audible(),true);
+        setToggleState("mute",desktop.wallpaperSound(wall),true);
         if(targets.containsKey(QuickControlStore.SCREENSAVER_SOUND)){
             ScreensaverSettings saver=ScreensaverStore.get(context).current();
             boolean available=saver!=null&&saver.hasVideo(wall);

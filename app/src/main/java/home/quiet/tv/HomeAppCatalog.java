@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.*;
 import org.json.*;
 import java.io.*;
@@ -12,9 +13,11 @@ import java.util.*;
 final class HomeAppCatalog {
     static final String WATCH_TV="quiet:watch-tv";
     static final String WALLPAPER="quiet:wallpapers",DESKTOP_SETTINGS="quiet:desktop-settings",MANAGEMENT="quiet:management";
+    static final String WEATHER_APP="com.xiaomi.tweather";
     static final class Entry {
-        final String id,label;final ResolveInfo info;
-        Entry(String id,String label,ResolveInfo info){this.id=id;this.label=label;this.info=info;}
+        final String id,label;final ResolveInfo info;final long updatedAt;
+        Entry(String id,String label,ResolveInfo info){this(id,label,info,-1);}
+        Entry(String id,String label,ResolveInfo info,long updatedAt){this.id=id;this.label=label;this.info=info;this.updatedAt=updatedAt;}
     }
     private final Context context;
     HomeAppCatalog(Context context){this.context=context;}
@@ -61,7 +64,30 @@ final class HomeAppCatalog {
         for(Iterator<String> ids=choices.keySet().iterator();ids.hasNext();){String id=ids.next();if(childHidden.contains(id) || ordinaryHidden.contains(id)!=hiddenApps || !hiddenApps&&hidden.contains(id)&&!pinned.contains(id))ids.remove();}
         ArrayList<Entry> result=new ArrayList<>();
         AppNameStore names=new AppNameStore(context);JSONObject aliases=names.aliases();
-        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),names.display(choice.getKey(),choice.getValue().loadLabel(pm).toString(),aliases),choice.getValue()));
+        SharedPreferences labels=context.getSharedPreferences("app-label-cache",0);
+        HashMap<String,String> refreshed=new HashMap<>();
+        String locale=Locale.getDefault().toLanguageTag();
+        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet()){
+            String pkg=choice.getKey();
+            PackageInfo packageInfo;
+            try{packageInfo=pm.getPackageInfo(pkg,0);}
+            catch(PackageManager.NameNotFoundException removed){continue;}
+            String original=aliases.optString(pkg,"");
+            if(original.isEmpty()){
+                String prefix=locale+"|"+packageInfo.lastUpdateTime+"|",cached=labels.getString(pkg,"");
+                original=cached.startsWith(prefix)?cached.substring(prefix.length()):"";
+                if(original.isEmpty()){
+                    original=choice.getValue().loadLabel(pm).toString();
+                    refreshed.put(pkg,prefix+original);
+                }
+            }
+            result.add(new Entry(pkg,names.display(pkg,original,aliases),choice.getValue(),packageInfo.lastUpdateTime));
+        }
+        if(!refreshed.isEmpty()){
+            SharedPreferences.Editor editor=labels.edit();
+            for(Map.Entry<String,String> value:refreshed.entrySet())editor.putString(value.getKey(),value.getValue());
+            editor.apply();
+        }
         Collator collator=Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
         Collections.sort(result,(a,b)->{int compared=collator.compare(a.label,b.label);return compared!=0?compared:a.id.compareTo(b.id);});
         boolean chinese=!"en".equals(config.optString("language","zh"));

@@ -11,6 +11,7 @@ import android.widget.TextView;
 /** The same artwork, label and focus layout for apps and downloadable icons. */
 class IconGridTile extends FrameLayout {
     static final int COLUMNS=6;
+    static final float ART_SIDE_INSET=6;
     final ImageView image;
     final TextView name;
     private final AppManagementActivity activity;
@@ -61,7 +62,7 @@ class IconGridTile extends FrameLayout {
 
     @Override protected void onMeasure(int width,int height){
         int available=MeasureSpec.getSize(width);
-        int artWidth=Math.max(1,available-activity.px(12));
+        int artWidth=Math.max(1,available-activity.px(ART_SIDE_INSET*2));
         int artHeight=Math.max(1,Math.round(artWidth*9/16f));
         int labelHeight=activity.px(18);
         setMeasuredDimension(available,artHeight+labelHeight+activity.px(28));
@@ -71,7 +72,7 @@ class IconGridTile extends FrameLayout {
 
     @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
         int imageLeft=(getWidth()-image.getMeasuredWidth())/2;
-        int imageTop=activity.px(10);
+        int imageTop=activity.px(8);
         int labelLeft=(getWidth()-name.getMeasuredWidth())/2;
         int labelTop=imageTop+image.getMeasuredHeight()+activity.px(6);
         image.layout(imageLeft,imageTop,imageLeft+image.getMeasuredWidth(),imageTop+image.getMeasuredHeight());

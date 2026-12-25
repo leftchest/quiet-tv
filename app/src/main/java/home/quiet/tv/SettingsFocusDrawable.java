@@ -19,6 +19,7 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
     private GlassStyle glassControl;
     private LiquidGlassMaterial film;
     private boolean focused,frosted,focusOutline;
+    private boolean bounded;
     private float lift;
     private ValueAnimator animator;
     private int alpha=255;
@@ -34,6 +35,7 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
         finally{backdropSampleDepth--;}
     }
     SettingsFocusDrawable outlineOnFocus(){focusOutline=true;invalidateSelf();return this;}
+    SettingsFocusDrawable bounded(){bounded=true;return this;}
     SettingsFocusDrawable frosted(){frosted=true;invalidateSelf();return this;}
     SettingsFocusDrawable liquidControl(GlassStyle style){glassControl=style;style.observe(this);return this;}
     @Override public void glassChanged(boolean samplingChanged){invalidateSelf();}
@@ -65,7 +67,11 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
         boolean focused=this.focused&&!backdropSampling();
         boolean liquid=GlassStyle.liquidActive();
         boolean bubble=liquid&&glassControl!=null&&!row&&alpha>0;
-        if(row){if(focused&&!SettingsFocusMotion.reduced())area.inset(3*unit-(3*unit+Math.min(area.width()*.01f,3*unit))*lift,3*unit-(3*unit+area.height()*.01f)*lift);else area.inset(3*unit,3*unit);}
+        if(row){
+            if(bounded)area.set(getBounds());
+            else if(focused&&!SettingsFocusMotion.reduced())area.inset(3*unit-(3*unit+Math.min(area.width()*.01f,3*unit))*lift,3*unit-(3*unit+area.height()*.01f)*lift);
+            else area.inset(3*unit,3*unit);
+        }
         paint.setAlpha(alpha);
         if(focused){
             paint.setShader(frosted&&!liquid?frostedFill(area.top,area.bottom):null);

@@ -204,6 +204,7 @@ class SettingsTabBar extends LinearLayout {
         private final RectF underlineBounds=new RectF();
         private Typeface regularLabel,selectedLabel;
         private boolean underline;
+        private CharSequence underlineAnchor;
 
         Tab(SettingsTabBar bar) {
             super(bar.getContext());
@@ -214,6 +215,11 @@ class SettingsTabBar extends LinearLayout {
             regularLabel=regular;
             selectedLabel=selected;
             setTypeface(isSelected()?selected:regular);
+        }
+
+        @Override public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            if (regularLabel!=null) setTypeface(selected?selectedLabel:regularLabel);
         }
 
         @Override protected void onMeasure(int width,int height) {
@@ -258,6 +264,8 @@ class SettingsTabBar extends LinearLayout {
             selectedSurface(Color.TRANSPARENT,false);
         }
 
+        void underlineCenteredOn(CharSequence anchor){underlineAnchor=anchor;}
+
         @Override protected void onDraw(Canvas canvas) {
             Layout layout=getLayout();
             boolean overlaps=getRight()>bar.capsule.left && getLeft()<bar.capsule.right;
@@ -266,10 +274,10 @@ class SettingsTabBar extends LinearLayout {
             } else {
                 drawSlidingLabel(canvas,layout);
             }
-            if (underline && isSelected()) {
+            if (underline && isSelected() && bar.focusedTab!=this) {
                 float center=getWidth()/2f, height=3*bar.unit, halfWidth=9*bar.unit;
-                underlinePaint.setColor(bar.capsule.contains(getLeft()+center,getBottom()-height/2)
-                        ?UiPalette.INK:UiPalette.TEXT);
+                if(underlineAnchor!=null&&layout!=null)center+=(Layout.getDesiredWidth(underlineAnchor,getPaint())-layout.getLineWidth(0))/2f;
+                underlinePaint.setColor(UiPalette.TEXT);
                 int saved=canvas.save();
                 canvas.translate(getScrollX(),getScrollY());
                 underlineBounds.set(center-halfWidth,getHeight()-height,center+halfWidth,getHeight());

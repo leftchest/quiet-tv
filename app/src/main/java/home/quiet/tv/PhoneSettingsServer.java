@@ -36,6 +36,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
         default JSONObject connectMovieWall(JSONObject value,Active active)throws IOException{throw new BadInput();}
         default JSONObject task(String id)throws IOException{throw new BadInput();}
         default JSONObject upload(String id,InputStream input,long length,Active active)throws IOException{throw new BadInput();}
+        default void importMedia(String id,InputStream input,long length,Active active)throws IOException{throw new BadInput();}
     }
     static final class Conflict extends IOException {Conflict(){super("电视设置已变化，请重新读取后再保存");}}
     static final class BadInput extends IOException {BadInput(){super("Invalid request");}}
@@ -145,9 +146,11 @@ final class PhoneSettingsServer extends NanoHTTPD {
             boolean trusted=session.getMethod()==Method.GET&&route.isEmpty()&&pairing.accepts(browser);
             if(trusted)synchronized(this){expire();if(pairing.accepts(browser))connect(browser);else trusted=false;}
             try{
+                // The phone keeps one holiday URL across profiles; the APK stores the matching format.
+                String file=HolidayTheme.phoneAsset(route);
                 Response response=secure(route.isEmpty()?settingsPage():newChunkedResponse(Response.Status.OK,
-                        route.endsWith(".js")?"application/javascript; charset=utf-8":route.endsWith(".png")?"image/png":route.endsWith(".webp")?"image/webp":route.endsWith(".svg")?"image/svg+xml":route.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8",
-                        assets.open(route)));
+                        file.endsWith(".js")?"application/javascript; charset=utf-8":file.endsWith(".png")||file.equals("assets/qq-group.webp")?"image/png":file.endsWith(".webp")?"image/webp":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8",
+                        assets.open(file)));
                 if(trusted)cookie(response,browser);
                 return response;
             }catch(IOException failure){return error(Response.Status.INTERNAL_ERROR,"设置页面暂不可用");}
@@ -220,6 +223,21 @@ final class PhoneSettingsServer extends NanoHTTPD {
             if(session.getMethod()==Method.GET&&route.startsWith("api/tasks/")){
                 String id=route.substring("api/tasks/".length());if(!id.matches("[a-f0-9-]{36}"))throw new BadInput();JSONObject task=backend.task(id);if(!authorized(browser,expected))throw new Ended();return json(Response.Status.OK,task);
             }
+            if(session.getMethod()==Method.POST&&route.startsWith("api/media-packs/")){
+                String id=route.substring("api/media-packs/".length());
+                if(session.getHeaders().containsKey("transfer-encoding")||
+                   !"application/octet-stream".equals(session.getHeaders().get("content-type")))throw new BadInput();
+                long length;
+                try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(NumberFormatException e){throw new BadInput();}
+                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输");
+                home.quiet.components.ComponentRepository.beginForegroundTransfer();
+                try{backend.importMedia(id,session.getInputStream(),length,active);}
+                catch(Ended|Rejected e){throw e;}
+                catch(IOException e){throw new Rejected("导入失败，请检查文件版本和电视存储空间");}
+                finally{endTransfer();}
+                if(!authorized(browser,expected))throw new Ended();
+                return json(Response.Status.OK,new JSONObject().put("installed",true));
+            }
             if(session.getMethod()==Method.POST&&route.startsWith("api/uploads/")){
                 String id=route.substring("api/uploads/".length());if(!id.matches("[a-f0-9-]{36}")||session.getHeaders().containsKey("transfer-encoding"))throw new BadInput();
                 long length;try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(NumberFormatException e){throw new BadInput();}if(length<1)throw new BadInput();
@@ -227,7 +245,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 home.quiet.components.ComponentRepository.beginForegroundTransfer();
                 JSONObject result;try{result=backend.upload(id,session.getInputStream(),length,()->{if(!authorized(browser,expected))return false;touch(expected);return true;});}finally{endTransfer();}if(!authorized(browser,expected))throw new Ended();touch(expected);return json(Response.Status.OK,result);
             }
-            if(session.getMethod()==Method.GET&&route.startsWith("api/resources/")){byte[] image=backend.resource(route.substring("api/resources/".length()));if(!authorized(browser,expected))throw new Ended();return secure(newFixedLengthResponse(Response.Status.OK,route.startsWith("api/resources/quiz-art/")?"image/svg+xml":route.startsWith("api/resources/movie-wall/")?"image/jpeg":"image/png",new ByteArrayInputStream(image),image.length));}
+            if(session.getMethod()==Method.GET&&route.startsWith("api/resources/")){byte[] image=backend.resource(route.substring("api/resources/".length()));if(!authorized(browser,expected))throw new Ended();String mime=route.startsWith("api/resources/quiz-art/")?"image/svg+xml":route.startsWith("api/resources/movie-wall/")||route.startsWith("api/resources/saver-library/")?"image/jpeg":"image/png";return secure(newFixedLengthResponse(Response.Status.OK,mime,new ByteArrayInputStream(image),image.length));}
             PhoneSettingsState protocol=backend.protocol();
             if(protocol!=null&&route.startsWith("api/")){
                 JSONObject result;

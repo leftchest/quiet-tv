@@ -17,6 +17,7 @@ import java.util.concurrent.*;
 abstract class ManagementUi extends androidx.activity.ComponentActivity implements GlassStyle.Listener {
     static final int TEXT=UiPalette.TEXT,MUTED=UiPalette.SECONDARY;
     static final float SETTINGS_TAB_LABEL_INSET=12;
+    static final float SETTINGS_CONTENT_RIGHT_INSET=4;
     LinearLayout root,header,managementInfo;
     FrameLayout stage;
     private OperationFeedback operationFeedback;
@@ -601,6 +602,9 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
         return box;
     }
+    TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
+    SettingsPageHeader settingsPageHeader(String name){return new SettingsPageHeader(this,name);}
+    LinearLayout group(){return listGroup();}
     private Drawable uiGlyph(int resource){
         return uiGlyph(UiCompat.drawable(this,resource));
     }
@@ -698,13 +702,16 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         if(unifiedSettings())SettingsTouchClick.attach(tab);
         tab.setOnKeyListener((v,key,event)->{
             if(key!=KeyEvent.KEYCODE_DPAD_LEFT && key!=KeyEvent.KEYCODE_DPAD_RIGHT && key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
-            if(event.getAction()==KeyEvent.ACTION_UP)return true;
+            if(event.getAction()==KeyEvent.ACTION_UP){finishManagementTabShift();return true;}
+            if(event.getRepeatCount()>0)return true;
             if(key==KeyEvent.KEYCODE_DPAD_DOWN)enterManagementTab();
             else shiftManagementTab(page,key==KeyEvent.KEYCODE_DPAD_RIGHT?1:-1);
             return true;
         });
     }
     void enterManagementTab(){focusManagementContent();}
+    void finishManagementTabShift(){}
+    Button managementTabFor(int page){return managementTabs[page];}
     int adjacentManagementTab(int page,int direction){
         for(int i=0;i<MANAGEMENT_ORDER.length;i++)if(MANAGEMENT_ORDER[i]==page)return MANAGEMENT_ORDER[(i+direction+MANAGEMENT_ORDER.length)%MANAGEMENT_ORDER.length];
         return page;
@@ -716,8 +723,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void managementPageSelected(int page){
         managementPage=page;
-        for(int i:MANAGEMENT_ORDER){managementTabs[i].setSelected(i==SettingsPages.section(page));if(unifiedSettings())managementTabs[i].setTypeface(navigationTypeface(managementTabs[i].isSelected()));}
+        selectManagementTab(page);
         for(int i=0;i<header.getChildCount();i++)header.getChildAt(i).setNextFocusDownId(managementTab().getId());
+    }
+    void selectManagementTab(int page){
+        for(int i:MANAGEMENT_ORDER)managementTabs[i].setSelected(i==SettingsPages.section(page));
     }
     ImageView icon(android.graphics.drawable.Drawable art,int size){ImageView image=new SurfaceCorners.Image(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,0,size*.24f));UiCompat.clipOutline(image);image.setImageDrawable(art);image.setLayoutParams(new LinearLayout.LayoutParams(px(size),px(size)));return image;}
     EditText input(String text,String hint){EditText edit=new EditText(this);edit.setText(text);edit.setHint(hint);edit.setSingleLine(true);edit.setTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):ColorStateList.valueOf(TEXT));edit.setHintTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.SECONDARY):ColorStateList.valueOf(MUTED));edit.setTextSize(TypedValue.COMPLEX_UNIT_PX,unifiedSettings()?15.36f*unit:px(14));edit.setPadding(px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10),px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10));edit.setBackgroundDrawable(focusSurface(unifiedSettings()?12:10));return edit;}

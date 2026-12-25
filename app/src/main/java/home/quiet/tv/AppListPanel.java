@@ -119,10 +119,11 @@ final class AppListPanel extends ManagementPanel {
         adb=session.adb;
         shape=new DesktopSettingsStore(activity).iconShape();renameSheet=new AppRenameSheet(activity);
         LinearLayout body=managementContent(),filters=managementInfo;pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);body.setClipChildren(false);body.setClipToPadding(false);
-        filters.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
+        filters.getLayoutParams().height=px(AppManagementActivity.FILTER_TAB_HEIGHT);
+        filters.setPadding(0,0,px(ManagementUi.SETTINGS_CONTENT_RIGHT_INSET),0);
+        ((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=0;
         SettingsTabBar filterTabs=activity.addSettingsFilters(filters);
-        int filterLabelInset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
-        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,FILTERS[i],()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTag("app-filter-"+i);option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(filterLabelInset,0,filterLabelInset,px(3));option.underlineSelection();option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
+        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=filterTab(filterTabs,FILTERS[i],"app-filter-"+i,()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.underlineCenteredOn(FILTERS[i]);option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
             option.setOnKeyListener((v,key,event)->{
                 if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
                 if(event.getAction()==KeyEvent.ACTION_UP)return true;
@@ -134,7 +135,7 @@ final class AppListPanel extends ManagementPanel {
                 }
                 return true;
             });
-            option.setNextFocusUpId(managementTab().getId());filterButtons.add(option);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,px(33));if(i>0)p.leftMargin=px(12);filterTabs.addView(option,p);}
+            option.setNextFocusUpId(managementTab().getId());filterButtons.add(option);}
         for(int i=0;i<filterButtons.size();i++){Button b=filterButtons.get(i);if(i>0)b.setNextFocusLeftId(filterButtons.get(i-1).getId());if(i+1<filterButtons.size())b.setNextFocusRightId(filterButtons.get(i+1).getId());}
         filters.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         batchButton=toolbarButton(filters,activity.tr("批量换图标","Replace icons"),"apps-batch",this::openBatch);
@@ -146,7 +147,7 @@ final class AppListPanel extends ManagementPanel {
         body.addView(grid,new LinearLayout.LayoutParams(-1,-1));
         list=new RecyclerView(activity);
         list.setTag("managed-app-grid");
-        ViewCompat.setPaddingRelative(list,px(ManagementUi.SETTINGS_TAB_LABEL_INSET),0,0,0);
+        ViewCompat.setPaddingRelative(list,px(ManagementUi.SETTINGS_TAB_LABEL_INSET-IconGridTile.ART_SIDE_INSET),0,px(ManagementUi.SETTINGS_CONTENT_RIGHT_INSET),0);
         list.setItemAnimator(null);
         list.setVerticalScrollBarEnabled(false);
         list.setLayoutManager(new GridLayoutManager(this,IconGridTile.COLUMNS));
@@ -169,7 +170,7 @@ final class AppListPanel extends ManagementPanel {
             requestedPicker=state.getBoolean("app-open-picker",false);
         }
         if(!cache.available()){
-            for(int i=0;i<filterButtons.size();i++){filterButtons.get(i).setSelected(i==filter);filterButtons.get(i).setTypeface(activity.navigationTypeface(i==filter));}
+            for(int i=0;i<filterButtons.size();i++)filterButtons.get(i).setSelected(i==filter);
             updateEmpty();
         }
         if(cache.available()){readCache();namesChanged();applyFilter();}
@@ -298,7 +299,6 @@ final class AppListPanel extends ManagementPanel {
             Button button=filterButtons.get(i);
             button.setText(showCounts?FILTERS[i]+" ("+counts[i]+")":FILTERS[i]);
             button.setSelected(i==filter);
-            button.setTypeface(activity.navigationTypeface(i==filter));
         }
         if(position(selected)<0)selected=filtered.isEmpty()?"":filtered.get(Math.min(Math.max(0,previousPosition),filtered.size()-1)).pkg;
         DiffUtil.calculateDiff(new DiffUtil.Callback(){public int getOldListSize(){return before.size();}public int getNewListSize(){return filtered.size();}public boolean areItemsTheSame(int old,int next){return before.get(old).pkg.equals(filtered.get(next).pkg);}public boolean areContentsTheSame(int old,int next){return keepDetails&&before.get(old).same(filtered.get(next));}}).dispatchUpdatesTo(adapter);
@@ -750,7 +750,7 @@ final class AppListPanel extends ManagementPanel {
         Artwork(){super(activity);setScaleType(ScaleType.FIT_CENTER);}
         void cancelDecode(){if(task!=null){artworkWorker.remove(task);task=null;}}
         private String artworkKey(AppRepository.App value){
-            return value.pkg+":"+value.updatedAt+":"+value.versionCode+":"+value.enabled+":"+AppCoverStore.get(activity).key(value.pkg)+":"+legacyArtworkRevision;
+            return value.pkg+":"+value.updatedAt+":"+value.versionCode+":"+value.enabled+":"+shape+":"+AppCoverStore.get(activity).key(value.pkg)+":"+legacyArtworkRevision;
         }
         void bind(AppRepository.App value){
             cancelDecode();
@@ -764,9 +764,10 @@ final class AppListPanel extends ManagementPanel {
             Bitmap existing=artworkCache.get(request);
             if(existing!=null){show(existing,value.pkg);return;}
             String pkg=value.pkg;
+            boolean useIcon=AppArtwork.usesIcon(shape);
             Runnable decode=()->{
                 Bitmap ready=null;
-                try{ready=AppArtwork.thumbnail(activity,pkg,value.updatedAt,value.icon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
+                try{ready=AppArtwork.thumbnail(activity,pkg,value.updatedAt,value.icon,android.os.Build.VERSION.SDK_INT<=19?160:320,useIcon);}
                 catch(RuntimeException|OutOfMemoryError unavailable){}
                 Bitmap bitmap=ready;
                 activity.runOnUiThread(()->{

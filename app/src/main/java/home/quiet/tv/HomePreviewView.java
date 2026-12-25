@@ -21,7 +21,6 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     private final View startupCover;
     private String mediaPreview;
     private boolean previewWeather,previewDayNight=true,previewMuted=true;
-    private DockBackdropDrawable dockSurface;
     private final AppFocusOutline appFocusOutline=new AppFocusOutline();
     private final Map<String,Object> appearancePreview=new HashMap<>();
     private String appearanceSignature="";
@@ -119,12 +118,15 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         WallpaperCatalog media=WallpaperStore.get(getContext()).snapshot();backgrounds.previewWallpaper(mediaPreview==null?media.current:mediaPreview,mediaPreview==null?media.weather:previewWeather,mediaPreview==null?media.weatherDayNight:previewDayNight,mediaPreview==null?!media.sound||media.rotating||media.weather:previewMuted);
         backgrounds.previewProgressive(false);
         backgrounds.setDesktopEffects(effect("blur",secondScreen?settings.secondWallpaperBlur():settings.homeWallpaperBlur()),effect("brightness",secondScreen?settings.secondWallpaperBrightness():settings.homeWallpaperBrightness()),effect("fade",secondScreen?settings.secondWallpaperFade():settings.homeWallpaperFade()));
+        header.previewLayout(layoutMode(settings));
         header.setVisibility(secondScreen?GONE:VISIBLE);grid.setVisibility(secondScreen?VISIBLE:GONE);
         for(int i=0;i<grid.getChildCount();i++)((ViewGroup)grid.getChildAt(i)).getChildAt(1).setVisibility(settings.showAllAppsNames()?VISIBLE:GONE);
         band.setVisibility(!secondScreen&&settings.showHomeApps()?VISIBLE:GONE);
         updateTopShelfDemo(settings);
         if(applied!=null)renderAppearance(applied);
-        header.previewControlVisibility((String)appearancePreview.get("quick-control-visibility"));header.previewClockStyle((String)appearancePreview.get("clock-style"));header.updateClock(fixedGreeting);WeatherStore weather=new WeatherStore(getContext());WeatherData data=weather.enabled()?weather.cached(chinese):null;header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);header.movie(backgrounds.displayedMovie());refreshQuote(false);
+        header.previewClock((String)appearancePreview.get("time-display"),(String)appearancePreview.get("date-display"));
+        header.previewInfo((String)appearancePreview.get("home-info"));
+        header.previewControlVisibility((String)appearancePreview.get("quick-control-visibility"));header.updateClock(fixedGreeting);WeatherStore weather=new WeatherStore(getContext());WeatherData data=weather.enabled()?weather.cached(chinese):null;header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);header.movie(backgrounds.displayedMovie());refreshQuote(false);
         android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getContext().getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();
         TextView pill=null;for(int i=0;i<header.buttonIds.size();i++)if("network".equals(header.buttonIds.get(i)))pill=header.pills.get(i);if(pill!=null){boolean connected=network!=null&&network.isConnected();int icon=R.drawable.ic_wifi_off;String label=chinese?"Wi-Fi 未连接":"Wi-Fi offline";
         if(connected){if(network.getType()==ConnectivityManager.TYPE_ETHERNET){icon=R.drawable.ic_ethernet;label=chinese?"有线网络":"Ethernet";}else{icon=R.drawable.ic_wifi;label=chinese?"Wi-Fi 已连接":"Wi-Fi connected";
@@ -136,7 +138,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         Map<String,Object> values=new HashMap<>(getContext().getSharedPreferences("desktop-settings",0).getAll());
         for(String key:new String[]{"icon-size","icon-shape","second-follow-home","second-grid-limit","second-icon-shape","dock-scale","dock-limit","dock-magnification","home-blur-mode","home-wallpaper-blur","home-wallpaper-brightness","home-wallpaper-fade","second-wallpaper-blur","second-wallpaper-brightness","second-wallpaper-fade","key-sounds","key-sound-theme"})values.remove(key);
         String weatherKey=backgrounds.settingsWeatherKey();
-        Object key=Arrays.asList(sceneKey(),getWidth(),secondScreen,values,weatherKey,appearancePreview.get("clock-style"),appearancePreview.get("quick-control-visibility"),string(settings,"icon-size"),string(settings,"icon-shape"),number(settings,"dock-limit"),secondColumns(settings),secondShape(settings),number(settings,"dock-scale"),number(settings,"dock-magnification"),
+        Object key=Arrays.asList(sceneKey(),getWidth(),secondScreen,values,weatherKey,appearancePreview.get("quick-control-visibility"),string(settings,"icon-size"),string(settings,"icon-shape"),number(settings,"dock-limit"),secondColumns(settings),secondShape(settings),number(settings,"dock-scale"),number(settings,"dock-magnification"),
             appearancePreview.containsKey("home-blur-mode")?appearancePreview.get("home-blur-mode"):settings.homeBlurMode(),effect("blur",secondScreen?settings.secondWallpaperBlur():settings.homeWallpaperBlur()),effect("brightness",secondScreen?settings.secondWallpaperBrightness():settings.homeWallpaperBrightness()),
             effect("fade",secondScreen?settings.secondWallpaperFade():settings.homeWallpaperFade()),mediaPreview==null?media.current:mediaPreview,mediaPreview==null?media.weather:previewWeather,mediaPreview==null?media.weatherDayNight:previewDayNight,new WeatherStore(getContext()).enabled());
         long before=sync.request(),request=sync.begin(key,PreviewSyncState.LOCAL|PreviewSyncState.BACKGROUND);
@@ -204,7 +206,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
                 ArrayList<String> orderedIds=HomeOrderStore.project(new HomeOrderStore(context).displayOrder(),HomeAppCatalog.gridIds(catalogApps));
                 orderedIds=HomeAppCatalog.gridIds(orderedIds,packages,dockLimit,settings.showHomeApps(),settings.effectiveHideHomeAppsOnSecondScreen());
                 for(String id:previewGridIds(orderedIds,columns,gridMetrics))for(HomeAppCatalog.Entry app:catalogApps)if(id.equals(app.id)){
-                    gridIds.add(id);gridNames.add(app.label);Bitmap image=AppFolderStore.isFolder(id)?null:artwork.get(id);gridArt.add(image!=null?image:previewEntry(context,app,secondShape));break;
+                    gridIds.add(id);gridNames.add(app.label);Bitmap image=!AppFolderStore.isFolder(id)&&AppArtwork.usesIcon(shape)==AppArtwork.usesIcon(secondShape)?artwork.get(id):null;gridArt.add(image!=null?image:previewEntry(context,app,secondShape));break;
                 }
                 HomePreviewCache.Scene ready=new HomePreviewCache.Scene(key,art,names,gridArt,gridNames,ids,gridIds);main.post(()->{
                     if(destroyed||request!=generation){if(DiagnosticProbe.allow("preview.stale",2000))DiagnosticLog.info("preview.stale","reason=superseded");return;}
@@ -219,12 +221,12 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
             Bitmap folder=AppFolderArtwork.forId(context,entry.id,AppFolderArtwork.Shape.from(shape));
             if(folder!=null)return folder;
         }
-        return entry.info==null?HomeEntryArtwork.render(context,entry.label,entry.id):previewArtwork(context,entry);
+        return entry.info==null?HomeEntryArtwork.render(context,entry.label,entry.id):previewArtwork(context,entry,AppArtwork.usesIcon(shape));
     }
-    private static Bitmap previewArtwork(Context context,HomeAppCatalog.Entry app){
-        Bitmap shared=HomeActivity.previewArtwork(context,app.id);
+    private static Bitmap previewArtwork(Context context,HomeAppCatalog.Entry app,boolean useIcon){
+        Bitmap shared=HomeActivity.previewArtwork(context,app.id,useIcon);
         if(shared!=null)return shared;
-        Bitmap image=AppArtwork.load(context,app.info);
+        Bitmap image=AppArtwork.load(context,app.info,AppArtwork.artworkSource(app.id,app.updatedAt),useIcon);
         return AppArtwork.displayedAsContain(context,app.id)?AppArtwork.desktopCover(context,app.id,image):image;
     }
     static List<String> previewGridIds(List<String> ordered,int columns,HomeGridMetrics metrics){
@@ -250,12 +252,10 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         if(glassPreview==draft)return;
         glassPreview=draft;
         backgrounds.previewGlass(draft);
-        if(dockSurface!=null)dockSurface.previewGlass(draft);
         header.previewGlass(draft);
         for(int i=0;i<band.getChildCount();i++){
             View child=band.getChildAt(i);
             previewGlass(child,draft);
-            if(child instanceof TextView)nameShadow((TextView)child,band.getBackground()!=null);
         }
         invalidateDock();
     }
@@ -290,6 +290,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     void demoDock(boolean enabled){if(dockDemo!=enabled){dockDemo=enabled;refresh();}}
     private int number(DesktopSettingsStore settings,String key){Object value=appearancePreview.get(key);return value instanceof Integer?(Integer)value:settings.appearance(key);}
     private String string(DesktopSettingsStore settings,String key){Object value=appearancePreview.get(key);return value instanceof String?(String)value:"app-title-position".equals(key)?settings.appTitlePosition():"icon-size".equals(key)?settings.iconSize():settings.iconShape();}
+    private String layoutMode(DesktopSettingsStore settings){Object value=appearancePreview.get("layout");return value instanceof String?(String)value:settings.layout();}
     private boolean secondFollow(DesktopSettingsStore settings){
         Object value=appearancePreview.get(DesktopSettingsStore.SECOND_FOLLOW_HOME);
         return value instanceof Boolean?(Boolean)value:settings.secondFollowHome();
@@ -326,10 +327,33 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         boolean panel=settings.showDockBackground();
         header.applicationAreaTop(header.hasTopShelf()?geometry.featuredTitleTop(panel):!settings.showHomeApps()?540:above?reserved.featuredTitleTop(panel):reserved.top);
         if(above){title.setText(ready.names.get(active>=0?active:0));FrameLayout.LayoutParams tp=(FrameLayout.LayoutParams)title.getLayoutParams();tp.topMargin=Math.round(geometry.featuredTitleTop(panel));title.setLayoutParams(tp);}
-        FrameLayout.LayoutParams bp=(FrameLayout.LayoutParams)band.getLayoutParams();bp.leftMargin=Math.round(geometry.left);bp.topMargin=Math.round(geometry.top);bp.width=Math.round(geometry.width);bp.height=Math.round(geometry.height);band.setLayoutParams(bp);
-        dockSurface=DockBackdropDrawable.dock(backgrounds,band,scene,1);dockSurface.radiusPixels(geometry.radius);dockSurface.previewGlass(glassPreview);band.setBackgroundDrawable(!empty&&settings.showDockBackground()?dockSurface:null);
-        float dockLabelGap=AppFocusOutline.labelGap(geometry.labelGap,homeOutline);
-        for(int i=0;i<count;i++){View card=empty?emptyCard():artCard(ready.art.get(i),shape,ready.ids.get(i),outline&&i==Math.max(0,active));FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(Math.round(geometry.cardWidth[i]),Math.round(geometry.cardHeight[i]));cp.leftMargin=Math.round(geometry.x[i]-geometry.left);cp.topMargin=Math.round(geometry.y[i]-geometry.top);band.addView(card,cp);if(!empty&&below){TextView name=appName(ready.names.get(i),geometry.labelSize,panel);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(cp.width,Math.round(geometry.labelSize*1.4f));lp.leftMargin=cp.leftMargin;lp.topMargin=Math.round(cp.topMargin+geometry.cardHeight[i]+dockLabelGap);band.addView(name,lp);}}
+        int panelHeight=Math.round(geometry.height);
+        int labelTop=Math.round(geometry.labelTop(panel,homeOutline)-geometry.top);
+        int labelHeight=Math.round(geometry.labelSize*1.4f);
+        FrameLayout.LayoutParams bp=(FrameLayout.LayoutParams)band.getLayoutParams();bp.leftMargin=Math.round(geometry.left);bp.topMargin=Math.round(geometry.top);bp.width=Math.round(geometry.width);
+        bp.height=below&&!empty?Math.max(panelHeight,labelTop+labelHeight):panelHeight;
+        band.setLayoutParams(bp);
+        band.setBackgroundDrawable(null);
+        if(!empty&&panel){
+            View surface=new View(getContext());
+            DockBackdropDrawable glass=DockBackdropDrawable.dock(backgrounds,surface,scene,1);
+            glass.radiusPixels(geometry.radiusPixels(1,panelHeight));
+            glass.previewGlass(glassPreview);
+            surface.setBackgroundDrawable(glass);
+            band.addView(surface,new FrameLayout.LayoutParams(-1,panelHeight));
+        }
+        for(int i=0;i<count;i++){
+            View card=empty?emptyCard():artCard(ready.art.get(i),shape,ready.ids.get(i),outline&&i==Math.max(0,active));
+            FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(Math.round(geometry.cardWidth[i]),Math.round(geometry.cardHeight[i]));
+            cp.leftMargin=Math.round(geometry.x[i]-geometry.left);cp.topMargin=Math.round(geometry.artworkTop(i,panel)-geometry.top);
+            band.addView(card,cp);
+            if(!empty&&below){
+                TextView name=appName(ready.names.get(i),geometry.labelSize);
+                FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(cp.width,labelHeight);
+                lp.leftMargin=cp.leftMargin;lp.topMargin=labelTop;
+                band.addView(name,lp);
+            }
+        }
         grid.removeAllViews();
         if(secondScreen)renderGrid(ready,gridMetrics,secondShape,secondOutline,settings.showAllAppsNames());
         if(dockLayoutChanged!=null)dockLayoutChanged.run();
@@ -343,7 +367,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
             tile.setClipChildren(false);
             ImageView card=artCard(ready.gridArt.get(i),shape,ready.gridIds.get(i),outline&&i==0);
             tile.addView(card,new FrameLayout.LayoutParams(Math.round(cardWidth),Math.round(cardHeight)));
-            TextView name=appName(ready.gridNames.get(i),metrics.labelSize,false);
+            TextView name=appName(ready.gridNames.get(i),metrics.labelSize);
             name.setVisibility(showNames?VISIBLE:GONE);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,(int)labelHeight);
             lp.topMargin=Math.round(cardHeight+gridLabelGap);
@@ -354,15 +378,11 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
             grid.addView(tile,position);
         }
     }
-    private void nameShadow(TextView label,boolean panel){
-        if(panel&&backgrounds.liquidDesktop())label.setShadowLayer(0,0,0,0);
-        else label.setShadowLayer(2.25f,0,1,UiPalette.INK);
-    }
-    private TextView appName(String value,float size,boolean panel){
+    private TextView appName(String value,float size){
         TextView label=new TextView(getContext());
         label.setText(value);
         label.setTextColor(UiPalette.TEXT);
-        nameShadow(label,panel);
+        label.setShadowLayer(2.25f,0,1,UiPalette.INK);
         label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);
         label.setGravity(Gravity.CENTER);
         label.setSingleLine(true);

@@ -22,10 +22,11 @@ final class PhoneSettingsIcons {
             JSONObject entry=new JSONObject().put("id",item.id).put("name",item.label(true)).put("style",item.style);
             if(item.online()){JSONArray variants=new JSONArray();for(String shape:IconLibraryCatalog.SHAPES)for(String form:IconLibraryCatalog.forms(shape))if(item.supports(shape,form))variants.put(new JSONObject().put("shape",shape).put("form",form));entry.put("variants",variants);}items.put(entry);
         }
+        String artwork=AppArtwork.usesIcon(new DesktopSettingsStore(context).iconShape())?"api/resources/tile/":"api/resources/cover/";
         for(Map.Entry<String,ResolveInfo> entry:new HomeAppCatalog(context).launchable().entrySet()){
             String pkg=entry.getKey();if(AppCoverPolicy.ownReadOnly(context,pkg)||!entry.getValue().activityInfo.applicationInfo.enabled||!AppAvailability.installed(context.getPackageManager(),entry.getValue().activityInfo.applicationInfo))continue;
             String encoded=java.net.URLEncoder.encode(pkg,"UTF-8"),key=covers.key(pkg);
-            targets.put(new JSONObject().put("id",pkg).put("name",new AppNameStore(context).display(pkg,entry.getValue().loadLabel(context.getPackageManager()).toString())).put("coverKey",key).put("customCover",covers.custom(pkg)).put("coverFit",AppArtwork.displayedAsContain(context,pkg)?"contain":"cover").put("cover","api/resources/cover/"+encoded+"?v="+key+"-"+AppArtwork.previewRevision(context)).put("icon","api/resources/icon/"+encoded));
+            targets.put(new JSONObject().put("id",pkg).put("name",new AppNameStore(context).display(pkg,entry.getValue().loadLabel(context.getPackageManager()).toString())).put("coverKey",key).put("customCover",covers.custom(pkg)).put("coverFit",AppArtwork.displayedAsContain(context,pkg)?"contain":"cover").put("cover",artwork+encoded+"?v="+key+"-"+AppArtwork.previewRevision(context)).put("icon","api/resources/icon/"+encoded));
         }
         JSONObject styleNames=new JSONObject();if(catalog!=null)for(IconLibraryCatalog.Style style:catalog.styles)styleNames.put(style.id,style.zh);
         return new JSONObject().put("revision",catalog==null?0:catalog.revision).put("problem",problem).put("styles",new JSONArray(catalog==null?java.util.Collections.emptyList():java.util.Arrays.asList(catalog.styleIds()))).put("styleNames",styleNames).put("shapes",new JSONArray(java.util.Arrays.asList(IconLibraryCatalog.SHAPES))).put("items",items).put("targets",targets);

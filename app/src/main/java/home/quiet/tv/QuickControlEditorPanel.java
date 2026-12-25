@@ -38,18 +38,12 @@ final class QuickControlEditorPanel extends ManagementPanel {
     @Override boolean useSettingListStyle(){return false;}
     @Override public void onCreate(Bundle state){
         store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.PANEL_ITEMS.contains(requested)||ShortcutFolder.bound(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
-        pageRoot=row();pageRoot.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);
         int listInset=p(4.48f), focusClearance=p(12);
-        int columnStart=px(ManagementUi.SETTINGS_TAB_LABEL_INSET)-listInset;
+        pageRoot=row();pageRoot.setGravity(Gravity.TOP);pageRoot.setPadding(px(ManagementUi.SETTINGS_TAB_LABEL_INSET)-listInset,0,px(ManagementUi.SETTINGS_CONTENT_RIGHT_INSET),0);pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);
         LinearLayout left=column();left.setClipChildren(false);left.setClipToPadding(false);
         pageRoot.addView(left,new LinearLayout.LayoutParams(p(614.4f),-1));
-        // Align the list to the first toolbar label while the preview keeps its centered position.
-        left.addOnLayoutChangeListener((view,start,top,end,bottom,oldStart,oldTop,oldEnd,oldBottom)->{
-            boolean rtl=ViewCompat.getLayoutDirection(view)==ViewCompat.LAYOUT_DIRECTION_RTL;
-            view.setTranslationX(rtl?pageRoot.getWidth()-columnStart-end:columnStart-start);
-        });
         LinearLayout leftHeader=row();leftHeader.setPadding(listInset,0,listInset,0);
-        TextView heading=text("已添加",17.28f,25.92f,UiPalette.SECONDARY);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));leftHeader.addView(heading,new LinearLayout.LayoutParams(-2,-2));capacity=text("",14.72f,23,UiPalette.SECONDARY);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=p(16);leftHeader.addView(capacity,cp);leftHeader.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));restore=button("恢复默认",()->submit(QuickControlStore.DEFAULT,"managed-"+QuickControlStore.DEFAULT.get(0),"已恢复默认快捷功能"));styleButton(restore);register(restore,"quick-restore");leftHeader.addView(restore,new LinearLayout.LayoutParams(-2,p(37.36f)));restore.setOnFocusChangeListener((v,f)->{if(tooltip!=null)tooltip.hide();});LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,p(37.36f));hp.bottomMargin=p(8.16f);left.addView(leftHeader,hp);
+        TextView heading=activity.settingsPageHeader("已添加");leftHeader.addView(heading,new LinearLayout.LayoutParams(-2,px(AppManagementActivity.FILTER_TAB_HEIGHT)));capacity=text("",14.72f,23,UiPalette.SECONDARY);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=p(16);leftHeader.addView(capacity,cp);leftHeader.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));restore=button("恢复默认",()->submit(QuickControlStore.DEFAULT,"managed-"+QuickControlStore.DEFAULT.get(0),"已恢复默认快捷功能"));styleButton(restore);register(restore,"quick-restore");leftHeader.addView(restore,new LinearLayout.LayoutParams(-2,px(AppManagementActivity.FILTER_TAB_HEIGHT)));restore.setOnFocusChangeListener((v,f)->{if(tooltip!=null)tooltip.hide();});LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,px(AppManagementActivity.FILTER_TAB_HEIGHT));hp.bottomMargin=px(5);left.addView(leftHeader,hp);
         errorBox=column();errorBox.setVisibility(View.GONE);
         LinearLayout.LayoutParams errorPosition=new LinearLayout.LayoutParams(-1,-2);
         errorPosition.setMargins(listInset,0,listInset,0);
@@ -64,7 +58,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         // Keep the scroll viewport below the header while retaining horizontal focus clearance.
         sp.setMargins(-focusClearance,0,-focusClearance,0);
         frame.addView(scroll,sp);
-        LinearLayout right=column();right.setClipChildren(false);right.setClipToPadding(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(p(440),-1);rp.leftMargin=p(48);pageRoot.addView(right,rp);LinearLayout header=row();header.setClipChildren(false);header.setClipToPadding(false);TextView caption=text("面板预览",17.28f,25.92f,UiPalette.SECONDARY);caption.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));header.addView(caption,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams rh=new LinearLayout.LayoutParams(-1,p(37.36f));rh.bottomMargin=p(12);right.addView(header,rh);
+        LinearLayout right=column();right.setClipChildren(false);right.setClipToPadding(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-1,1);rp.leftMargin=p(48);pageRoot.addView(right,rp);LinearLayout header=row();header.setClipChildren(false);header.setClipToPadding(false);TextView caption=text("面板预览",17.28f,25.92f,UiPalette.SECONDARY);caption.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));header.addView(caption,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams rh=new LinearLayout.LayoutParams(-1,px(AppManagementActivity.FILTER_TAB_HEIGHT));rh.bottomMargin=px(8);right.addView(header,rh);
         preview=new QuickControlPreviewView(activity);right.addView(preview,new LinearLayout.LayoutParams(-1,-2));tooltip=new QuickActionTooltip(activity,frame);scroll.getViewTreeObserver().addOnScrollChangedListener(tooltip::reposition);
         restore.setOnKeyListener((v,key,event)->{if(!arrow(key))return false;if(event.getAction()==KeyEvent.ACTION_DOWN){if(key==KeyEvent.KEYCODE_DPAD_UP)managementTab().requestFocusFromTouch();else if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_DOWN)focus(focusTag.isEmpty()||focusTag.equals("quick-restore")?firstTag():focusTag,false,true);}return true;});
     }
@@ -375,7 +369,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
         boolean videoSaver = saver != null && saver.hasVideo(wallpaper);
-        preview.render(order, selected, desktop.keySounds(), wallpaper.audible(),
+        preview.render(order, selected, desktop.keySounds(), desktop.wallpaperSound(wallpaper),
                 videoSaver && saver.sound, videoSaver, desktop, activity.chinese());
     }
     @Override void resetTabEntry(){
@@ -452,7 +446,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
             setGravity(Gravity.CENTER_VERTICAL);
             setClipChildren(false);
             setClipToPadding(false);
-            setPadding(p(5),p(3),p(5),p(3));
+            setPadding(p(6),p(3),p(14),p(3));
             glass.setCornerRadius(p(15));
             setBackgroundDrawable(glass);
             styleSurface(false);
@@ -568,26 +562,11 @@ final class QuickControlEditorPanel extends ManagementPanel {
             if(current==close){
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN&&!candidates.isEmpty())target=candidates.get(headerReturnIndex);
             }else if(index>=0){
-                int column=index%columns;
-                switch(key){
-                    case KeyEvent.KEYCODE_DPAD_LEFT:
-                        if(column>0)target=candidates.get(index-1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        if(column<columns-1&&index+1<candidates.size())target=candidates.get(index+1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_UP:
-                        if(index>=columns)target=candidates.get(index-columns);
-                        else{
-                            headerReturnIndex=index;
-                            target=close;
-                        }
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_DOWN:
-                        if((index/columns+1)*columns<candidates.size())
-                            target=candidates.get(Math.min(index+columns,candidates.size()-1));
-                        break;
-                }
+                int next=gridNeighbor(key,index,columns,candidates.size());
+                if(next<0){
+                    headerReturnIndex=index;
+                    target=close;
+                }else target=candidates.get(next);
             }
             if(target!=null&&target!=current){
                 KeyFeedback.ownMove(target);

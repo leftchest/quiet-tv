@@ -15,7 +15,7 @@ final class AdbManagementSheet {
     private Button developer,primary,check,close;
     private DesktopSettingsRow keep;
     private ImageView icon;
-    private boolean listening;
+    private boolean listening,granting;
     AdbManagementSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;connection=ManagementAdb.get(ui);}
     void show(){
         if(sheet!=null)return;
@@ -57,9 +57,34 @@ final class AdbManagementSheet {
     }
     private void toggleKeep(){
         boolean enabled=!HomeGuardAdb.enabled(ui);
-        if(!HomeGuardPolicy.canSelectKeepAdb(enabled,HomeGuardRecovery.writeAllowed(ui))){ui.error("需要先通过电脑授权写安全设置，才能保持 ADB。");return;}
-        if(!HomeGuardAdb.setEnabled(ui,enabled)){ui.error("保持 ADB 设置未保存。");return;}
-        keep.checked(enabled);render();
+        if(!enabled){
+            if(!HomeGuardAdb.setEnabled(ui,false)){ui.error("保持 ADB 设置未保存。");return;}
+            render();
+            return;
+        }
+        if(granting)return;
+        if(!HomeGuardRecovery.writeAllowed(ui)){
+            if(connection.state()!=AdbConnectionKeeper.State.CONNECTED){ui.error("请先连接本机 ADB，再开启保持 ADB。");return;}
+            granting=true;keep.setEnabled(false);keep.value("正在授权…");
+            connection.worker.execute(()->{
+                String failure="";
+                try{HomeGuardRecovery.grantWriteAccess(ui,connection.adb);}
+                catch(Exception error){failure=error.getMessage()==null?"请检查本机 ADB 连接后重试。":error.getMessage();}
+                if(failure.isEmpty()&&!HomeGuardAdb.setEnabled(ui,true))failure="保持 ADB 设置未保存。";
+                String result=failure;
+                ui.runOnUiThread(()->{
+                    granting=false;
+                    if(sheet==null)return;
+                    keep.setEnabled(true);
+                    if(!result.isEmpty())ui.error("无法开启保持 ADB："+result);
+                    else ui.feedback("已授权写安全设置并开启保持 ADB。");
+                    render();
+                });
+            });
+            return;
+        }
+        if(!HomeGuardAdb.setEnabled(ui,true)){ui.error("保持 ADB 设置未保存。");return;}
+        render();
     }
     private TextView info(LinearLayout group,String title){
         LinearLayout row=ui.row();row.setGravity(Gravity.CENTER_VERTICAL);row.addView(ui.label(title,13),new LinearLayout.LayoutParams(0,-2,1));TextView value=ui.label("",13);value.setGravity(Gravity.END);row.addView(value,new LinearLayout.LayoutParams(-2,-2));group.addView(row,new LinearLayout.LayoutParams(-1,ui.px(34)));return value;

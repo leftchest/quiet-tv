@@ -6,7 +6,7 @@ import { type PhoneClient, type Value } from './api';
 import { EmptyState, Group, Icon, Row, SettingStatus, Switch, fileSize, type StatusTone } from './widgets';
 import { DiagnosticExport } from './DiagnosticExport';
 export type ToolView={kind:string;title:string;keys?:string[];id?:string;message?:string};
-type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>;newMemo:()=>void};
+type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>};
 type Entry={id:string;name:string;bytes:number;directory?:boolean;created?:number;kind?:string;version?:string;assets?:number;assetBytes?:number;configurationBytes?:number;archiveBytes?:number};
 type BackupCapture={phase:'idle'|'saving'|'saved'|'failed';message:string;wallpaper:boolean;recordId?:string};
 export function BackupSettingsStatus({client}:{client:PhoneClient}){
@@ -46,7 +46,7 @@ function backupDate(created:number|undefined,timeZone:string,full=false){
   }catch{return new Date(created).toLocaleString('zh-CN',{hour12:false});}
 }
 
-export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts,newMemo}:Props){
+export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts}:Props){
   const feedback=useOperationFeedback();
   const requestEpoch=useRef(0),draftKey=`${view.id||''}/${view.id==='input-test'?view.keys?.[0]||'':''}`;
   const v=client.values(),[query,setQuery]=useState(''),[places,setPlaces]=useState<{code:string;name:string;area:string}[]>(),[problem,setProblem]=useState('');
@@ -91,7 +91,11 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
         onClick={async()=>{if(await run('weather','cityCode',place.code))back();}}/>)}</Group>
       :places&&<EmptyState icon="MagnifyingGlassIcon" title="未找到匹配城市" description="请换个名称重试。"/>}
   </>;
-  if(view.id==='weather-location')return <Group>{controls(['autoLocation'])}<Row title="手动选择位置" value={String(v.city||'尚未选择')} navigate onClick={()=>open({kind:'tool',id:'city',title:'手动选择位置'},true)}/></Group>;
+  if(view.id==='weather-location'){
+    const systemWeather=v.provider==='xiaomi';
+    return <><Group>{controls(['autoLocation'])}{!systemWeather&&<Row title="手动选择位置" value={String(v.city||'尚未选择')} navigate onClick={()=>open({kind:'tool',id:'city',title:'手动选择位置'},true)}/>}</Group>
+      {systemWeather&&<p className="section-note">小米天气使用系统天气应用的当前城市。</p>}</>;
+  }
   if(view.id==='weather-sources'){
     const options=client.metadata?.fields.provider?.options||[];
     const meteoEnabled=v.provider==='openmeteo'||(v.provider==='auto'&&v.meteoFallback)||v.weatherUsesMeteo;
@@ -120,15 +124,17 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       </div>
       <Group title="天气来源"><div className="weather-source-options" role="group" aria-label="天气来源">
         {[
-          ['auto','自动切换'],['qweather','和风天气'],['uapi','UAPI'],
-          ['openweather','OpenWeather'],['openmeteo','Open-Meteo'],
+          ['auto','自动切换'],['xiaomi','小米天气'],['qweather','和风天气'],
+          ['uapi','UAPI'],['openweather','OpenWeather'],['openmeteo','Open-Meteo'],
         ].map(([id,title])=>{
           const automatic=id==='auto';
           const selected=id===v.provider;
           const available=options.some(option=>option.value===id);
           return <button key={id} type="button" className="setting-row weather-source-option" data-available={available}
             aria-pressed={selected} disabled={busy||!available} onClick={()=>{if(!selected)client.update('provider',id);}}>
-            {automatic?<Icon name="ReloadIcon" className="weather-mark blue"/>:<img className={'weather-mark weather-mark-'+id} src={client.resource('assets/weather-'+id+'.png')} alt=""/>}
+            {automatic?<Icon name="ReloadIcon" className="weather-mark blue"/>
+              :id==='xiaomi'?<Icon name="SunIcon" className="weather-mark blue"/>
+              :<img className={'weather-mark weather-mark-'+id} src={client.resource('assets/weather-'+id+'.png')} alt=""/>}
             <span className="row-title weather-source-label">
               {title}
               {automatic&&!!v.meteoFallback&&<small>Open-Meteo 最后尝试</small>}
@@ -141,7 +147,8 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       <details className="setting-group weather-service-details" open>
         <summary className="setting-row"><Icon name="InfoCircledIcon"/><span className="row-title">服务说明</span><Icon name="ChevronRightIcon" className="chevron"/></summary>
         <div className="weather-service-content">
-          <p>天气请求会向所选来源发送地点或坐标。手机输入仅在当前局域网会话中接收。</p>
+          {v.provider==='xiaomi'?<p>小米天气由系统天气应用提供，使用其当前城市。</p>
+            :<p>天气请求会向所选来源发送地点或坐标。手机输入仅在当前局域网会话中接收。</p>}
           {!!meteoEnabled&&<p>Open-Meteo 提供模型估算。<a href="https://open-meteo.com/en/terms" target="_blank" rel="noreferrer">免费接口</a>仅限非商业使用，有请求限额。</p>}
           {!!v.weatherUsesMeteo&&<p>天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> 提供，依据 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> 使用。</p>}
           <div className="weather-service-links">
@@ -157,9 +164,6 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
     return <><Group>{controls(isApp?['boot','bootWakeEnabled']:['boot'])}</Group>{!isApp&&!v.watchTested&&<p className="section-note">HDMI 需先在信号源配置中确认画面和声音。</p>}</>;
   }
   if(view.id==='management')return <AdbManagement client={client} run={run} busy={busy}/>;
-  if(view.id==='memos'){const notes=(v.notes||[]) as {id:string;text:string;done:boolean}[];return <>{notes.length>0&&<Group>{notes.map(note=><div className="setting-row memo-row" key={note.id}><button className="icon-button" aria-label={note.done?'标记未完成':'标记完成'} disabled={busy} onClick={()=>void run('memos','toggle',note.id)}><Icon name={note.done?'CheckCircledIcon':'ClockIcon'}/></button><button className={`row-title ${note.done?'memo-done':''}`} onClick={()=>open({kind:'memo-edit',title:'编辑备忘录',id:note.id,message:note.text},true)}>{note.text}</button><button className="icon-button danger" aria-label="删除备忘录" onClick={()=>confirm('删除备忘录？','memos','remove',note.id,note.text)}><Icon name="TrashIcon"/></button></div>)}</Group>}{notes.length?<button className="primary-button" onClick={newMemo}>新建备忘录</button>
-      :<EmptyState icon="FileTextIcon" title="暂无备忘录"
-        action={<button type="button" className="secondary-button" onClick={newMemo}>新建备忘录</button>}/>}</>;}
   if(view.id==='backup'||view.id?.startsWith('backup-')){
     const timeZone=String(client.metadata?.timeZone||'UTC');
     const entries=[...((v.backups||[]) as Entry[])].sort((a,b)=>(b.created||0)-(a.created||0));
@@ -288,8 +292,4 @@ export function WeatherSettings({client,open}:Pick<Props,'client'|'open'>){
     <Row title="来源与服务" icon="InfoCircledIcon" value={provider+'  '+refresh.label}
       navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},false)}/>
   </>;
-}
-
-export function WeatherSummary({client}:{client:PhoneClient}){
-  const v=client.values();return <div className="weather-background-summary" role="status"><strong>{String(v.locatedCity||v.city||'当前城市')}  {String(v.weatherSceneLabel||'天气待更新')}</strong><span>{String(v.weatherBackgroundState||'天气状态待核对')}  {String(v.weatherPeriod||'昼夜状态待核对')}</span></div>;
 }

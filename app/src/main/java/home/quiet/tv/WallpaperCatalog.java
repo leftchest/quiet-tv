@@ -180,22 +180,24 @@ final class WallpaperCatalog {
         select(start);rotationSeconds=seconds;if(video)videoRotationSeconds=seconds;else imageRotationSeconds=seconds;rotating=true;
     }
     void next() {
-        if(subset()){
-            current=selection.next(current,Collections.emptySet());
-            if(dynamic())lastVideo=current;
-            return;
-        }
-        List<Entry> pool=dynamic()?videos():pictures();
-        if (!rotating || pool.size()<2) { normalize(); return; }
-        int n=0;
-        for (int i=0;i<pool.size();i++) if (pool.get(i).id.equals(current)) n=i;
-        current=pool.get((n+1)%pool.size()).id;
+        String next=rotating?nextPlayable(current,Collections.emptySet()):null;
+        if(next==null){normalize();return;}
+        current=next;
         if(dynamic())lastVideo=current;
     }
-    String nextPlayableVideo(String after,Set<String> failed){
-        if(subset())return selection.next(after,failed);
-        List<Entry> pool=videos();int index=-1;for(int i=0;i<pool.size();i++)if(pool.get(i).id.equals(after))index=i;
-        for(int i=1;i<=pool.size();i++){String id=pool.get((index+i)%pool.size()).id;if(!failed.contains(id))return id;}return null;
+    String nextPlayable(String after,Set<String> failed){
+        if(subset()){
+            String next=selection.next(after,failed);
+            return after.equals(next)?null:next;
+        }
+        List<Entry> pool=dynamic()?videos():pictures();
+        int index=-1;
+        for(int i=0;i<pool.size();i++)if(pool.get(i).id.equals(after)){index=i;break;}
+        for(int i=1;i<=pool.size();i++){
+            String id=pool.get((index+i)%pool.size()).id;
+            if(!id.equals(after)&&!failed.contains(id))return id;
+        }
+        return null;
     }
     void remove(String id) {
         Entry entry=find(id); if (entry==null) return;

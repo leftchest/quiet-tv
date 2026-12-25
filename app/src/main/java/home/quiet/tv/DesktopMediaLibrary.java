@@ -50,6 +50,7 @@ final class DesktopMediaLibrary {
     private Button multi;
     void onMulti(Runnable open){openPicker=open;}
     void focusMulti(){if(multi!=null)multi.requestFocusFromTouch();}
+    void openMulti(){if(openPicker!=null)openPicker.run();}
     String filter(){return type;}
     void pickerViewport(ScrollView scroll){
         if(scroll!=null)for(Thumbnail thumbnail:thumbnails)thumbnail.keep(false);
@@ -84,6 +85,30 @@ final class DesktopMediaLibrary {
     private int p(float value){return ui.px(value*.75f);}
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private TextView label(String text,float size){TextView view=ui.label(text,12);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,p(size));view.setTextColor(UiPalette.SECONDARY);return view;}
+    ScreensaverModeThumbnail modeThumbnail(String mode,ScreensaverSettings settings){
+        return new ScreensaverModeThumbnail(ui,mode,settings,worker);
+    }
+    String focusedId(){
+        View card=library.findFocus();
+        if(card==null||!(card.getTag() instanceof String))return "";
+        String tag=(String)card.getTag();
+        return tag.startsWith(prefix)?tag.substring(prefix.length()):"";
+    }
+    void showType(String kind){type=kind;render();}
+    void focusSelected(){
+        String id=actions.selected();
+        View selected=library.findViewWithTag(prefix+id);
+        if(selected==null&&nextBatch!=null){
+            WallpaperCatalog.Entry item=media.snapshot().find(id);
+            if(item!=null&&item.video()=="video".equals(type)){
+                renderAll();
+                selected=library.findViewWithTag(prefix+id);
+            }
+        }
+        View card=selected!=null?selected:thumbnails.isEmpty()?library.findViewWithTag(target+"-library-type-"+type):
+            (View)thumbnails.get(0).art.getParent();
+        if(card!=null)card.post(()->{if(card.isShown())card.requestFocusFromTouch();});
+    }
     void chooseType(String id){WallpaperCatalog.Entry entry=media.snapshot().find(id);type=entry!=null&&entry.video()?"video":"image";}
     void focus(String id){View view=library.findViewWithTag(prefix+id);if(view!=null)view.post(view::requestFocusFromTouch);}
     void save(Bundle state){state.putString(target+"-library-type",type);if(removeSheet!=null)state.putString(target+"-remove",removing);}
@@ -145,8 +170,11 @@ final class DesktopMediaLibrary {
             Button restore=smallButton(tr("恢复默认素材","Restore default media"),this::restoreBuiltin);
             restore.setTag(target+"-restore-built-in");library.addView(restore,new LinearLayout.LayoutParams(-1,p(36)));
         }
-        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
-                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
+        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
+        // A display-only card. Its black ImageView needs no file or thumbnail decoder.
+        if(saver()&&type.equals("image"))entries.add(new WallpaperCatalog.Entry(
+            ScreensaverSettings.NO_MEDIA,ScreensaverSettings.blackBackgroundLabel(ui.chinese()),0,0,0));
+        entries.addAll(displayEntries(catalog));
         LinearLayout information=ui.row();information.setGravity(Gravity.CENTER_VERTICAL);information.setPadding(0,p(7.68f),0,0);TextView info=label("",11.264f);info.setTag(prefix+"info");information.addView(info,new LinearLayout.LayoutParams(0,-2,1));library.addView(information);
         appendCards(request,entries,0,staged?Math.min(QUICK_BATCH,entries.size()):entries.size(),staged);
         refreshSelection();
@@ -165,8 +193,16 @@ final class DesktopMediaLibrary {
                 caption.addView(title,new LinearLayout.LayoutParams(0,-2,1));
                 TextView badge=label(tr("默认","Default"),10);badge.setTextColor(UiPalette.TEXT);badge.setPadding(p(7),p(2),p(7),p(2));badge.setBackgroundDrawable(ui.surface(0xff33363b,0xff33363b,0,20));caption.addView(badge,new LinearLayout.LayoutParams(-2,-2));
             }else card.addView(title,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(i%2==1)cp.leftMargin=p(8.32f);line.addView(card,cp);
-            card.setOnClickListener(v->{boolean accepted=actions.select(entry.id);refreshSelection();if(accepted)KeyFeedback.confirm(ui);});if(entry.custom()||WallpaperCatalog.BUILTIN.equals(entry.id))card.setOnLongClickListener(v->{confirmRemove(entry.id);return true;});
-            thumbnails.add(new Thumbnail(entry,art));
+            card.setOnClickListener(v->{boolean accepted=actions.select(entry.id);refreshSelection();if(accepted)KeyFeedback.confirm(ui);});if(entry.custom()||WallpaperCatalog.BUILTIN.equals(entry.id)){
+                card.setOnLongClickListener(v->{confirmRemove(entry.id);return true;});
+                card.setOnKeyListener((v,key,event)->{
+                    if(RemoteKeyMap.contextMenuKey(key)&&event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                        confirmRemove(entry.id);return true;
+                    }
+                    return false;
+                });
+            }
+            if(!ScreensaverSettings.NO_MEDIA.equals(entry.id))thumbnails.add(new Thumbnail(entry,art));
         }
         if(end==entries.size()&&end%2==1){View filler=new View(ui);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,1,1);lp.leftMargin=p(8.32f);line.addView(filler,lp);}
         rewired.run();
@@ -191,14 +227,25 @@ final class DesktopMediaLibrary {
     void syncCatalog(){
         if(destroyed||nextBatch!=null)return;
         WallpaperCatalog catalog=media.snapshot();
-        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
-        for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
-                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
+        ArrayList<WallpaperCatalog.Entry> entries=displayEntries(catalog);
         boolean same=entries.size()==thumbnails.size();
         for(int i=0;same&&i<entries.size();i++)if(!entries.get(i).id.equals(thumbnails.get(i).entry.id))same=false;
         if(!same){render(false);return;}
         refreshNames();
         refreshThumbnails();
+    }
+    private boolean matchesFilter(WallpaperCatalog catalog,WallpaperCatalog.Entry entry){
+        return !WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
+                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video");
+    }
+    private ArrayList<WallpaperCatalog.Entry> displayEntries(WallpaperCatalog catalog){
+        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
+        for(int i=catalog.custom.size()-1;i>=0;i--){
+            WallpaperCatalog.Entry entry=catalog.custom.get(i);
+            if(matchesFilter(catalog,entry))entries.add(entry);
+        }
+        for(WallpaperCatalog.Entry entry:catalog.entries())if(!entry.custom()&&matchesFilter(catalog,entry))entries.add(entry);
+        return entries;
     }
     void refreshThumbnails(){
         for(Thumbnail thumbnail:thumbnails){
@@ -317,7 +364,7 @@ final class DesktopMediaLibrary {
     }
     private void confirmRemove(String id){
         WallpaperCatalog.Entry entry=media.snapshot().find(id);boolean builtin=WallpaperCatalog.BUILTIN.equals(id);if(removeSheet!=null||entry==null||!entry.custom()&&!builtin)return;removing=id;removeBusy=false;removeSheet=ui.new Sheet(target.equals("wallpaper")?tr("删除壁纸","Delete wallpaper"):tr("删除素材","Delete media"));ManagementUi.Sheet current=removeSheet;current.confirmationLayout(()->{if(!removeBusy)current.dialog.dismiss();});current.settingsActions(true);current.body.addView(label(tr("从素材库移除“","Remove “")+entry.label(ui.chinese())+tr("”？原始文件不受影响。","” from the library? The original file is retained."),17.92f));current.body.addView(label(builtin?tr("只从当前素材库移除，可恢复。正在使用时会改用其他图片；没有图片时使用备用背景。","Only removes it from this library and can be undone. If in use, another image or a fallback background is used."):tr("剩余不足两个时自动关闭轮换，间隔设置保留。","Rotation stops with fewer than two items; the interval is retained."),15.36f));TextView error=label("",15.36f);error.setTextColor(UiPalette.TEXT);error.setVisibility(View.GONE);current.body.addView(error);Button cancel=current.action(tr("取消","Cancel"),()->{if(!removeBusy)current.dialog.dismiss();});Button remove=current.action(tr("删除","Delete"),()->{if(removeBusy)return;removeBusy=true;cancel.setEnabled(false);for(int i=0;i<current.actions.getChildCount();i++)current.actions.getChildAt(i).setEnabled(false);worker.execute(()->{String failure="";try{if(builtin)media.builtinVisible(saver(),false);else media.remove(id);}catch(IOException problem){failure=problem.getMessage();}String message=failure.isEmpty()?"":tr("素材删除失败，请重试","Unable to delete media. Retry.");ui.runOnUiThread(()->{if(destroyed||removeSheet!=current)return;removeBusy=false;if(!message.isEmpty()){error.setText(message);error.setVisibility(View.VISIBLE);for(int i=0;i<current.actions.getChildCount();i++)current.actions.getChildAt(i).setEnabled(true);return;}current.dialog.dismiss();if(builtin)PhoneSettingsSession.get(ui).configurationChanged();actions.removed();render();ui.success(target.equals("wallpaper")?tr("壁纸已删除","Wallpaper deleted"):tr("素材已删除","Media deleted"));});});});
-        current.dialog.setOnKeyListener((dialog,key,event)->KeyFeedback.backKey(ui,event,!removeBusy,current.dialog::dismiss));current.dialog.setOnDismissListener(d->{if(removeSheet==current){removeSheet=null;removing="";removeBusy=false;}});current.show(cancel);
+        current.dialog.setOnKeyListener((dialog,key,event)->KeyFeedback.backKey(ui,event,!removeBusy,current.dialog::dismiss));current.dialog.setOnDismissListener(d->{if(removeSheet==current){removeSheet=null;removing="";removeBusy=false;}});current.show(remove);
     }
     private void markSelection(View view,String id){if(view.isFocusable()&&view.getTag() instanceof String&&((String)view.getTag()).startsWith(prefix))view.setSelected(view.getTag().equals(prefix+id));if(view instanceof android.view.ViewGroup)for(int i=0;i<((android.view.ViewGroup)view).getChildCount();i++)markSelection(((android.view.ViewGroup)view).getChildAt(i),id);}
 }

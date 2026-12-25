@@ -30,7 +30,31 @@ abstract class ManagementPanel extends ContextWrapper {
     }
     // A top-level tab switch restarts navigation within the destination panel.
     void resetTabEntry(){}
+    // A first-row UP returns to the header. Other edges keep focus, including a short last row.
+    static int gridNeighbor(int key,int index,int columns,int count){
+        int column=index%columns;
+        switch(key){
+            case KeyEvent.KEYCODE_DPAD_UP:return index<columns?-1:index-columns;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                return index-column+columns<count?Math.min(index+columns,count-1):index;
+            case KeyEvent.KEYCODE_DPAD_LEFT:return column>0?index-1:index;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return column<columns-1&&index+1<count?index+1:index;
+            default:return index;
+        }
+    }
     View managementEntryFocus(){return null;}
+    SettingsTabBar.Tab filterTab(SettingsTabBar tabs,String name,String tag,Runnable select){
+        SettingsTabBar.Tab tab=activity.settingsTab(tabs,name,select);
+        tab.setId(androidx.core.view.ViewCompat.generateViewId());
+        tab.setTag(tag);
+        tab.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);
+        int inset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
+        tab.setPadding(inset,0,inset,0);
+        tab.reserveLabelWidth(activity.navigationTypeface(false),activity.navigationTypeface(true));
+        tab.underlineSelection();
+        activity.marginAdd(tabs,tab,-2,AppManagementActivity.FILTER_TAB_HEIGHT,tabs.getChildCount()==0?0:12);
+        return tab;
+    }
     void focusManagementContent(){}
     void managementConnected(){}
     void activityResult(int request,int result,Intent data){}

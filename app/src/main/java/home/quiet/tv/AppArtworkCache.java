@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 /** Process-independent cache for generated app cards. Every read returns an owned bitmap. */
 final class AppArtworkCache {
     private static final String DIRECTORY="app-artwork";
-    private static final int POLICY_VERSION=4;
+    private static final int POLICY_VERSION=5;
     private static final int MAX_FILES=192;
     private static final AtomicInteger WRITES=new AtomicInteger();
     private static final Comparator<File> OLDEST_FIRST=(left,right)->Long.compare(left.lastModified(),right.lastModified());
@@ -45,25 +45,31 @@ final class AppArtworkCache {
         return created;
     }
 
+    static Bitmap loadAnySize(Context context,String source,Renderer renderer){
+        File file=source==null||source.isEmpty()?null:file(context,source,0,0);
+        Bitmap cached=read(file,0,0);
+        if(cached!=null)return cached;
+        Bitmap created=renderer.render();
+        write(file,created,0,0);
+        return created;
+    }
+
     private static File file(Context context,String source,int width,int height){
-        String identity="v"+POLICY_VERSION+"|b"+BuildConfig.VERSION_CODE+"|"+source+"|"+width+"x"+height;
+        // App sources carry the package update time; bump POLICY_VERSION when rendering rules change.
+        String identity="v"+POLICY_VERSION+"|"+source+"|"+(width>0&&height>0?width+"x"+height:"any");
         File directory=new File(context.getCacheDir(),DIRECTORY);
         return new File(directory,digest(identity)+".png");
     }
 
     private static Bitmap read(File file,int width,int height){
         if(file==null||!file.isFile()||file.length()==0||file.length()>AppCoverStore.MAX_UPLOAD)return null;
-        BitmapFactory.Options bounds=new BitmapFactory.Options();
-        bounds.inJustDecodeBounds=true;
-        BitmapFactory.decodeFile(file.getPath(),bounds);
-        if(bounds.outWidth!=width||bounds.outHeight!=height){
-            file.delete();
-            return null;
-        }
         BitmapFactory.Options options=new BitmapFactory.Options();
         options.inPreferredConfig=Bitmap.Config.ARGB_8888;
         Bitmap bitmap=BitmapFactory.decodeFile(file.getPath(),options);
-        if(bitmap==null||bitmap.getWidth()!=width||bitmap.getHeight()!=height){
+        boolean invalid=bitmap==null
+            ||(width>0&&height>0?(bitmap.getWidth()!=width||bitmap.getHeight()!=height)
+                :bitmap.getWidth()>1024||bitmap.getHeight()>1024);
+        if(invalid){
             if(bitmap!=null)bitmap.recycle();
             file.delete();
             return null;
@@ -72,7 +78,7 @@ final class AppArtworkCache {
     }
 
     private static void write(File file,Bitmap bitmap,int width,int height){
-        if(file==null||bitmap==null||bitmap.getWidth()!=width||bitmap.getHeight()!=height)return;
+        if(file==null||bitmap==null||width>0&&height>0&&(bitmap.getWidth()!=width||bitmap.getHeight()!=height))return;
         Bitmap copy;
         try{copy=bitmap.copy(Bitmap.Config.ARGB_8888,false);}
         catch(RuntimeException|OutOfMemoryError failure){return;}

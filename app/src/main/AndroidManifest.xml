@@ -20,6 +20,7 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.GET_ACCOUNTS" android:maxSdkVersion="22" />
@@ -45,6 +46,7 @@
         <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="application/vnd.android.package-archive" /></intent>
         <package android:name="com.xiaomi.mitv.settings" />
+        <package android:name="com.xiaomi.tweather" />
         <package android:name="home.quiet.tv.xiaomihelper" />
         <package android:name="com.ccos.tv.homepage" />
         <package android:name="home.quiet.tv.proxy" />
@@ -80,7 +82,7 @@
         </provider>
         <activity android:name=".FileTransferPreviewActivity" android:screenOrientation="behind" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".AboutActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
-        <activity android:name=".WeatherSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
+        <activity android:name=".WeatherSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/HomeActionsTheme" />
         <activity android:name=".DockEditorActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".HomeToolsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" android:enableOnBackInvokedCallback="false" />
         <activity android:name=".HomeAppActionsActivity" android:screenOrientation="behind" android:exported="false" android:excludeFromRecents="true" android:theme="@style/HomeActionsTheme" />

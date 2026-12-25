@@ -28,6 +28,7 @@ final class HomeGridMetrics {
             return new HomeGridMetrics(columns,column,width,width/("rectangle".equals(shape)?16/9f:1),APP_GAP,14,APP_LABEL_HEIGHT);
         }
         float gap=gridGap(columns),width=cell-gap;
+        if(!"rectangle".equals(shape))width=Math.min(DockLayout.iconSide(size),width);
         return new HomeGridMetrics(columns,cell,width,width/("rectangle".equals(shape)?16/9f:1),gap,gridLabelSize(columns),gridLabelHeight(columns));
     }
 }
