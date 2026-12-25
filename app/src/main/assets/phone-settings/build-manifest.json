@@ -6,7 +6,7 @@
     "tsconfig.json": "d5f1a8d2c850aeecb9ede6b5dd5358f448c6c881abbd917d0c65ee3ed3b5d08c",
     "vite.config.ts": "d21dad070437687df944fb87093857c7a3b02306dd752c8b01669d1eccf9e5ed",
     "index.html": "f93f9a447e2aa9e8192a788e7e8fbe0df72c32b320ddb282f379612d6e17bbbe",
-    "build.mjs": "e091a858b87fc1d62cfe4cc577397ad869a170f34795bba9c591fcab1c74aaab",
+    "build.mjs": "ddb277b860fd862da90c6a5e8f07dcd31e4680b46f3495e93917b41a84a7387f",
     "check_assets.py": "d82c3962b862791a3c01d26492d53a79cf005bfcbd9ac10105111185c69b5c2b",
     "../app/src/main/assets/fonts/outfit.ttf": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade",
     "../app/src/main/res/raw/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
@@ -89,7 +89,6 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    ".DS_Store": "15ba52914b93124315885c9e575a749acb398682018a0f11c37ab367773f0e45",
     "app.js": "7316ec6bd3ea96b69e6a5face78e01121d042707b402da72af523cb4a53cb4ae",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/holiday-birthday-art.png": "f8f4286fe7babc8c8258706936e0ebe899097392ce5a7a26140e96d546be4354",
