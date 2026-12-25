@@ -169,7 +169,7 @@ final class DesktopWallpaperControls {
         group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
         dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
         movieInfo=row(tr("显示影片信息","Show movie information"),"wall-movie-info",()->saveHomeContent(DesktopSettingsStore.MOVIE_INFO,!movieInfo.checked()));
-        weatherModeChoice=new DisplayAppearanceChoice(ui,"wall-weather-mode",tr("天气壁纸模式","Weather wallpaper mode"),
+        weatherModeChoice=new DisplayAppearanceChoice(ui,"wall-weather-mode",tr("天气壁纸类型","Weather wallpaper type"),
                 new String[]{"weather",WEATHER_STATIC},new String[]{tr("动态天气","Dynamic weather"),tr("静态天气","Static weather")},
                 new DisplayAppearanceChoice.Access(){
                     public String read(){
@@ -191,7 +191,6 @@ final class DesktopWallpaperControls {
                     }
                 },false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired)
                 .solidSelection().twoColumns().immediateSwitch().errors(this::error);
-        group.addView(weatherModeChoice,1,new LinearLayout.LayoutParams(-1,-2));
         qualityChoice=new DisplayAppearanceChoice(ui,"wall-weather-quality",tr("天气画质上限","Weather quality limit"),
                 WeatherPerformance.MODES,ui.chinese()?WeatherPerformance.LABELS:new String[]{"Auto","Smooth","Standard","HD","Ultra HD"},
                 new DisplayAppearanceChoice.Access(){
@@ -199,8 +198,9 @@ final class DesktopWallpaperControls {
                     public void save(String value)throws IOException{store.weatherQuality(value);scene();ui.refreshBackdrop();PhoneSettingsSession.get(ui).configurationChanged();}
                 },false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){}public void clear(String key){}},rewired)
                 .solidSelection().twoColumns().errors(this::error);
-        group.addView(qualityChoice);
         dayNight=row(tr("随昼夜变化","Follow day and night"),"wall-day-night",()->applyWeather(!store.snapshot().weatherDayNight));
+        group.addView(weatherModeChoice,group.indexOfChild(dayNight),new LinearLayout.LayoutParams(-1,-2));
+        group.addView(qualityChoice);
         weatherSound=row(tr("雨声和雷声","Rain and thunder"),"wall-weather-sound",()->{
             try{
                 desktop.savePhoneValue(DesktopSettingsStore.WEATHER_SOUND,!weatherSound.checked());

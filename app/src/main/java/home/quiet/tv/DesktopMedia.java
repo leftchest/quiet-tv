@@ -15,7 +15,7 @@ final class DesktopMedia {
     static String title(ManagementUi ui,String id){
         if("weather".equals(id))return ui.tr("动态天气壁纸组件","Dynamic weather wallpaper component");
         if(WEATHER_STATIC.equals(id))return ui.tr("静态天气壁纸组件","Static weather wallpaper component");
-        if("holiday".equals(id))return ui.tr("节日祝福素材","Holiday artwork");
+        if("holiday".equals(id))return ui.tr("首屏节日祝福素材","Home holiday artwork");
         if("rest".equals(id))return ui.tr("儿童休息背景","Rest backgrounds");
         if("previews".equals(id))return ui.tr("屏保预览图","Screensaver previews");
         return ui.tr("天气音效","Weather sounds");

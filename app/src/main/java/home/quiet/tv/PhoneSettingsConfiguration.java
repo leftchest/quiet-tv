@@ -269,7 +269,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));
         if(weather)fields.put("weatherSound",field("wallpaper","雨声和雷声","toggle"));
-        if(weather)choice(fields,"weatherWallpaperMode","wallpaper","天气壁纸模式",new Object[]{"weather",WEATHER_STATIC},new String[]{"动态天气","静态天气"});
+        if(weather)choice(fields,"weatherWallpaperMode","wallpaper","天气壁纸类型",new Object[]{"weather",WEATHER_STATIC},new String[]{"动态天气","静态天气"});
         if(WallpaperGpuSupport.available(context))choice(fields,"weatherQuality","wallpaper","天气画质上限",WeatherPerformance.MODES,WeatherPerformance.LABELS);
         fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
         if(catalog.dynamic()){fields.put("wallSound",field("wallpaper","背景声音","toggle"));if(catalog.rotating||catalog.weather)fields.getJSONObject("wallSound").put("disabledReason","当前方式保持静音");}
